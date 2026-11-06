@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
+import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 
 /** Partner marks NDA or SOW as signed (or lead agency updates status). */
@@ -173,6 +174,6 @@ export async function PATCH(
     return NextResponse.json({ agreement: updated })
   } catch (e) {
     console.error('agreement PATCH:', e)
-    return NextResponse.json({ error: 'Update failed' }, { status: 500 })
+    return dbRefusalResponse(e) ?? NextResponse.json({ error: 'Update failed' }, { status: 500 })
   }
 }

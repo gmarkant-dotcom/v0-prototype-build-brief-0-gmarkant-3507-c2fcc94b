@@ -16,6 +16,7 @@ import { notifyBidSubmitted } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { exactEmailIlike } from "@/lib/server/account-existence"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
+import { dbRefusalResponse } from "@/lib/server/db-refusal"
 
 export const dynamic = "force-dynamic"
 
@@ -680,8 +681,8 @@ export async function POST(req: Request) {
       )
 
       if (updateErr) {
-        console.error("[api] failure", { route, method: "POST", code: 500, message: updateErr.message })
-        return NextResponse.json({ error: "Failed to update bid" }, { status: 500 })
+        console.error("[api] failure", { route, method: "POST", code: 500, dbCode: updateErr.code, message: updateErr.message })
+        return dbRefusalResponse(updateErr) ?? NextResponse.json({ error: "Failed to update bid" }, { status: 500 })
       }
 
       const { error: tokenUpdateErr } = await supabase
@@ -785,8 +786,8 @@ export async function POST(req: Request) {
     )
 
     if (insertErr || !saved) {
-      console.error("[api] failure", { route, method: "POST", code: 500, message: insertErr?.message })
-      return NextResponse.json({ error: "Failed to save bid" }, { status: 500 })
+      console.error("[api] failure", { route, method: "POST", code: 500, dbCode: insertErr?.code, message: insertErr?.message })
+      return dbRefusalResponse(insertErr) ?? NextResponse.json({ error: "Failed to save bid" }, { status: 500 })
     }
 
     const submittedAt = new Date().toISOString()

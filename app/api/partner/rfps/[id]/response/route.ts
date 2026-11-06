@@ -16,6 +16,7 @@ import { notifyBidSubmitted } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
 import { resolveVendorBidStatus, type VendorRequestedStatus } from "@/lib/vendor-bid-status"
+import { dbRefusalResponse } from "@/lib/server/db-refusal"
 
 export const dynamic = "force-dynamic"
 
@@ -55,7 +56,14 @@ type Body = {
  *   budget_lines                       - migration 072 (P2-1)
  *   business_criteria_acknowledgments  - migration 071 (S4-1), applied
  */
-const OPTIONAL_RESPONSE_COLUMNS = ["proposal_sections", "budget_lines", "business_criteria_acknowledgments"] as const
+const SAVE_FAILED = "Your bid could not be saved. Try again."
+// 121's guard refuses a vendor save with 42501 when the bid is past the point a vendor may edit
+// it, or the change touches a field only the agency sets. Its own text is never forwarded.
+const SAVE_REFUSED = {
+  forbidden: "This bid can no longer be changed from here. Refresh the page to see its current status.",
+}
+
+const OPTIONAL_RESPONSE_COLUMNS =["proposal_sections", "budget_lines", "business_criteria_acknowledgments"] as const
 
 async function saveResponseRow<T>(
   attempt: (row: Record<string, unknown>) => PromiseLike<{ data: T | null; error: { code?: string; message: string } | null }>,
@@ -359,6 +367,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let versionWarning: string | null = null
     let saved: any
     let wasUpdate = false
     if (existing?.id) {
@@ -371,11 +380,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         statusRow
       )
       if (error) {
-        console.error("[api] failure", { route, method: "POST", userId: user.id, role: profile?.role ?? null, code: 500, message: error.message })
-        return NextResponse.json(
-          { error: error.message, detail: error.code ? `code=${error.code}` : undefined },
-          { status: 500 }
-        )
+        console.error("[api] failure", { route, method: "POST", userId: user.id, role: profile?.role ?? null, code: 500, dbCode: error.code, message: error.message })
+        // Ruling 42: a refusal is 403 or 409, and the database's own text never reaches the client.
+        return dbRefusalResponse(error, SAVE_REFUSED) ?? NextResponse.json({ error: SAVE_FAILED }, { status: 500 })
       }
       saved = data
     } else {
@@ -385,11 +392,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         insertRow
       )
       if (error) {
-        console.error("[api] failure", { route, method: "POST", userId: user.id, role: profile?.role ?? null, code: 500, message: error.message })
-        return NextResponse.json(
-          { error: error.message, detail: error.code ? `code=${error.code}` : undefined },
-          { status: 500 }
-        )
+        console.error("[api] failure", { route, method: "POST", userId: user.id, role: profile?.role ?? null, code: 500, dbCode: error.code, message: error.message })
+        return dbRefusalResponse(error, SAVE_REFUSED) ?? NextResponse.json({ error: SAVE_FAILED }, { status: 500 })
       }
       saved = data
     }
@@ -441,6 +445,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           code: versionErr.code,
           message: versionErr.message,
         })
+        // Ruling 42: the bid itself saved, so the save does not fail. The caller is told the
+        // history entry is missing, in plain words and never with the database text.
+        versionWarning = "Your bid was saved, but this version could not be added to its history."
       }
 
       // RULING S-A (2026-10-14): no AI summary is generated here. The bid saves with its summary
@@ -643,7 +650,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       savedStatus,
       attachmentCount: attachments.length,
     })
-    return NextResponse.json({ response: saved })
+    return NextResponse.json(versionWarning ? { response: saved, warning: versionWarning } : { response: saved })
   } catch (e) {
     console.error("[api] failure", {
       route: "/api/partner/rfps/[id]/response",
@@ -651,9 +658,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       code: 500,
       message: e instanceof Error ? e.message : String(e),
     })
-    return NextResponse.json(
-      { error: "Failed to save response", detail: e instanceof Error ? e.message : String(e) },
-      { status: 500 }
-    )
+    return dbRefusalResponse(e) ?? NextResponse.json({ error: "Failed to save response" }, { status: 500 })
   }
 }
