@@ -38,8 +38,12 @@ export type StoredBlobRef = {
   access: "public" | "private" | null
 }
 
-// Separators, query and fragment markers, and control characters never belong inside a segment.
-const FORBIDDEN_IN_SEGMENT = /[\\/?#\u0000-\u001f\u007f]/
+// Separators and control characters never belong inside a segment, decoded or not.
+const FORBIDDEN_IN_SEGMENT = /[\\/\u0000-\u001f\u007f]/
+// In a bare pathname a `?` or `#` would end the path when get() turns it into a URL. In a URL
+// they can only appear percent-encoded inside a name (`Brief%20%232.pdf`), which is harmless
+// because the canonical target keeps that encoding.
+const FORBIDDEN_IN_BARE_SEGMENT = /[?#]/
 // A dot segment in the raw string, plain or percent-encoded (`.`, `..`, `%2e`, `.%2E`, ...).
 const RAW_DOT_SEGMENT = /(^|\/)(\.|%2e){1,2}(\/|$)/i
 
@@ -104,7 +108,7 @@ export function parseStoredBlobRef(
   const segments: string[] = []
   for (const raw of value.split("/")) {
     const d = decodeSegment(raw)
-    if (d === null || d !== raw) return null
+    if (d === null || d !== raw || FORBIDDEN_IN_BARE_SEGMENT.test(d)) return null
     segments.push(d)
   }
   return { pathname: segments.join("/"), segments, target: segments.join("/"), kind: "pathname", access: null }
@@ -118,7 +122,7 @@ export function parseStoredBlobRef(
 export function scopePrefix(...parts: unknown[]): string | null {
   if (parts.length === 0) return null
   for (const p of parts) {
-    if (typeof p !== "string" || decodeSegment(p) !== p) return null
+    if (typeof p !== "string" || decodeSegment(p) !== p || FORBIDDEN_IN_BARE_SEGMENT.test(p)) return null
   }
   return `${parts.join("/")}/`
 }
