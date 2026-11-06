@@ -1,5 +1,13 @@
 # The actuals feeder: receipt and invoice digester (plan only)
 
+> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). PHASE 1 IS BUILT AS MIGRATION 123** (authored, not
+> applied; 122 is reserved for the vendor write pass 2). Phase 1 is agency only (scope rule
+> 2026-11-06); vendor invoice submission (ruling 5) is phase 2. Where 123 departs from the sketch in
+> section 4: the ingest fields live in an agency-only table `budget_document_ingests` (a vendor reads
+> whole `source_documents` rows it may see); `review_state` adds 'rejected' (always an R2 void);
+> `refund_of` carries ruling 6; `reviewed_by` and `uploaded_by` are stamped by guards, with no foreign
+> key to `auth.users`. Report and open questions: `docs/actuals-feeder-p1-report.md`.
+
 > **UPDATED 2026-11-06.** **Migration number: 122 or later.** 121 is the vendor write guards
 > (`supabase/migrations/121_vendor_write_guards.sql`, authored, not applied). Wherever this file says
 > "116" or "121 or later" for the feeder's migration, read "122 or later, the next free number at

@@ -1,6 +1,23 @@
 # CURRENT STATE, 2026-10-12 (read this instead of every banner below)
 
-> **UPDATED 2026-11-06 (feat/121-vendor-write-guards). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **Migrations 071-121 are applied and verified (161 public policies). 122 is RESERVED for the vendor
+> write pass 2. 123 (the actuals feeder, phase 1) is AUTHORED, NOT APPLIED; its pre-apply test (81
+> assertions) has not been run.**
+> - Phase 1 is **agency only** (scope rule 2026-11-06): upload an invoice or receipt or enter one by
+>   hand; it is read into ledger entries matched to a category or line; below 0.7 waits in a review
+>   queue (accept, re-categorise, reject). Vendor invoice submission (ruling 5) is phase 2.
+> - 123 carries rulings 1, 2, 2b, 3, 4, 6, 7, 8; 161 policies become 164; no existing policy or grant
+>   changes. The code works before 123 ("not enabled yet").
+> - Report: `docs/actuals-feeder-p1-report.md`. Test script: `docs/test-script-actuals-feeder.md`.
+>
+> **CURRENT ORDER OF WORK:**
+> 1. **122**, the vendor write pass 2 (its own branch).
+> 2. **123**: merge, deploy, P1-P3, pre-apply test, dry run, apply, V1-V6, test script part B. 122 and
+>    123 may apply in either order.
+> 3. The owner's eleven feeder questions (report section 7); phase 2 (vendor invoices) after them.
+
+> **UPDATED 2026-11-06 (feat/121-vendor-write-guards). SUPERSEDED BY THE BANNER ABOVE.**
 > **Migrations 071-120 are applied. 121 is AUTHORED, NOT APPLIED; its pre-apply test has not been run.
 > Next free number: 121 until it is applied, then 122.**
 > - **121 closes V1**, which is open in production: the vendor's whole-row UPDATE on

@@ -1,5 +1,20 @@
 # CURRENT STATE, 2026-10-12 (read this instead of every banner below)
 
+> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). MIGRATIONS 071-121 ARE APPLIED AND VERIFIED (161 public
+> policies). 122 IS RESERVED for the vendor write pass 2 (not authored on this branch). 123, THE ACTUALS
+> FEEDER PHASE 1, IS AUTHORED, NOT APPLIED; its pre-apply test has not been run.**
+> `123_budget_actuals_feeder.sql` (`COMMIT;` at line 858; body markers 161 and 857), its down file and
+> its pre-apply test (81 assertions: 72 scenarios + 8 self-checks + M; INCONCLUSIVE by design only I21,
+> I22, V4, V5 when no third-organization member exists). Agency only (scope rule 2026-11-06): the
+> `source_documents.kind` 'manual' (ruling 7), org-prefixed paths for new files with `kind` and
+> `blob_path` immutable (ruling 8), `ledger_entries.review_state` with the 0.7 rule in the database and
+> review by a person of the paid lead agency (ruling 2), pending entries counting toward Actual (2b),
+> `refund_of` (ruling 6), a duplicate flag, and the agency-only `budget_document_ingests` (ruling 1;
+> three policies through `current_user_entitled_lead_org_ids()`). **Public policies: 161 before, 164
+> after** (N + 3 if 122 lands first; 123 does not pin N). No existing policy or grant changes. The code
+> works before 123 ("not enabled yet"). Report: `docs/actuals-feeder-p1-report.md`; test script:
+> `docs/test-script-actuals-feeder.md`. Not merged, not deployed.
+
 > **UPDATED 2026-11-06 (feat/121-vendor-write-guards). 121 IS AUTHORED, NOT APPLIED; its pre-apply test
 > has not been run. NEXT FREE MIGRATION NUMBER: 121 until it is applied, then 122.**
 > `121_vendor_write_guards.sql` (`COMMIT;` at line 503), its down file and its pre-apply test (68
@@ -289,3 +304,23 @@ actuals feeder, migration 121 or later.
 - Migration 121 (vendor write guards): pre-apply 68/68 PASS, none inconclusive; dry run and rollback proven; applied. Post-apply: guard trigger on partner_rfp_responses present and enabled, SECURITY INVOKER, search_path pinned, no anon EXECUTE; delivery_reviews check adds the bid and assignment match; 19 bids and 2 reviews unchanged; 161 public policies unchanged.
 - Rulings: S1 = B+C, M1 = (i) (summary pending stays on the service-role path), reviews = (b) (no engagement requirement).
 - Open: vendor write pass 2 (ten tables with whole-row vendor write policies, design in docs/vendor-write-pass-2-design.md when complete) proposed as migration 122, which moves the budget actuals feeder to 123 or later (owner to confirm); 121 findings G1 (un-shortlisting shows the vendor "Changes Requested") and G2 (Undo decline reopens a bid to vendor edits) await a ruling; F7 damaged-row repair is an owner decision; browser verification of the four builds pending.
+
+## 2026-11-06 (feat/actuals-feeder-p1): migration 123 authored, not applied
+
+- **Numbering:** 122 reserved for the vendor write pass 2; the actuals feeder is **123**. 123 does not
+  depend on 122 and does not pin the public policy count; its post-check requires exactly +3.
+- **123** (`123_budget_actuals_feeder.sql`, `COMMIT;` line 858; down file; pre-apply test, 81 assertions,
+  not run). Phase 1, agency only: upload (content-checked PDF/JPEG/PNG/WebP/GIF, 4 MB, private Blob,
+  `budget/<orgId>/<projectId>/<documentId>/<sha256>.<ext>`, same bytes converge), extraction (paid AI
+  gate, quota counted, no tools, fixed-schema parse, failed pages dropped whole), review queue (accept,
+  re-categorise, reject; below 0.7 always waits for a person), refunds linked to their original,
+  duplicate flags, short-lived signed view links. Vendor submission (ruling 5) is phase 2.
+- **Policies:** 161 before, 164 after. No vendor policy on the new table; no DELETE anywhere new.
+- **Tests run:** `lib/budget/feeder/extraction.test.ts` 78 passed, `lib/budget/feeder/rules.test.ts` 56
+  passed; `npx tsc --noEmit` clean; no lint error in touched files.
+- **Open for the owner:** eleven questions in `docs/actuals-feeder-p1-report.md` section 7 (2b display
+  wording, the 'rejected' state, the refund cap, currency, synchronous extraction, re-reading a partial
+  document, voiding an original with refunds, HEIC, moving 103/104 policies to the paid helper, trust
+  in confidence at or above 0.7, the signed-link key).
+- **Apply order:** deploy the branch (works before 123), run P1-P3, the pre-apply test, the dry run,
+  apply, V1-V6, then `docs/test-script-actuals-feeder.md` part B.
