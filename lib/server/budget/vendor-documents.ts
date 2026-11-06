@@ -37,8 +37,9 @@ export type VendorDocumentGroup = {
   documents: VendorDocument[]
 }
 
-function typeOf(fileName: string, blobPath: string, projectId: string): string {
-  if (blobPath.startsWith(`${budgetBlobPrefix(projectId)}manual/`)) return "Manual entry"
+function typeOf(fileName: string, blobPath: string | null, projectId: string): string {
+  // 123 (ruling 7): a manual document recorded after 123 has no path at all.
+  if (blobPath === null || blobPath.startsWith(`${budgetBlobPrefix(projectId)}manual/`)) return "Manual entry"
   const m = /\.([a-z0-9]{1,8})$/i.exec(fileName.trim())
   return m ? m[1].toUpperCase() : "File"
 }
@@ -77,7 +78,7 @@ export async function listVendorBudgetDocuments(client: SupabaseClient, orgIds: 
       visible_to_vendor: boolean
       archived_at: string | null
       file_name: string
-      blob_path: string
+      blob_path: string | null
       created_at: string
     }>
   ).filter((d) => {

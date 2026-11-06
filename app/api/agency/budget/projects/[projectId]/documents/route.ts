@@ -1,4 +1,4 @@
-import { listProjectDocuments, recordDocumentUpload, setProjectDocumentsArchived } from "@/lib/server/budget/documents"
+import { listProjectDocuments, recordManualDocument, setProjectDocumentsArchived } from "@/lib/server/budget/documents"
 import { NextResponse } from "next/server"
 import { budgetResponse, budgetRouteProject, includeArchived, noStore, readJson, serverError } from "@/lib/server/budget/http"
 
@@ -20,8 +20,8 @@ export async function GET(req: Request, { params }: Ctx) {
 }
 
 /**
- * POST { action: "record", fileName, blobPath, partnershipId? }: records an AGENCY document's
- *   metadata. Nothing is uploaded here; blobPath must sit under budget/<projectId>/.
+ * POST { action: "manual", fileName }: records the "no file" document behind a manual ledger entry
+ *   (ruling 7). No path is accepted from the browser. Files are uploaded through ../feeder/upload.
  * POST { action: "archive" | "unarchive" }: R3, every document of the project. Files are kept.
  */
 export async function POST(req: Request, { params }: Ctx) {
@@ -31,17 +31,8 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!gate.ok) return gate.response
     const { session, project } = gate.value
     const body = await readJson(req)
-    if (body.action === "record") {
-      return budgetResponse(
-        await recordDocumentUpload(session.client, project, {
-          fileName: body.fileName,
-          blobPath: body.blobPath,
-          partnershipId: body.partnershipId,
-        }),
-        "document",
-        "documents POST record",
-        201
-      )
+    if (body.action === "manual") {
+      return budgetResponse(await recordManualDocument(session.client, project, { fileName: body.fileName }), "document", "documents POST manual", 201)
     }
     if (body.action === "archive" || body.action === "unarchive") {
       return budgetResponse(await setProjectDocumentsArchived(session.client, project, body.action === "archive"), "result", `documents POST ${body.action}`)

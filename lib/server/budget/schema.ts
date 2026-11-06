@@ -18,6 +18,8 @@ export const BUDGET_TABLES = {
   merges: "budget_category_merges",
   sourceDocuments: "source_documents",
   ledgerEntries: "ledger_entries",
+  /** 123 (the actuals feeder). Agency only, through the paid lead agency helper. */
+  documentIngests: "budget_document_ingests",
 } as const
 
 export const BUDGET_RPCS = {
@@ -27,6 +29,9 @@ export const BUDGET_RPCS = {
   archiveProjectDocuments: "budget_archive_project_documents",
   /** 104, R3. (p_project_id uuid) RETURNS integer. 42501 not the agency. */
   unarchiveProjectDocuments: "budget_unarchive_project_documents",
+  /** 123. (p_project_id, p_document_id, p_file_name, p_blob_path, p_sha256, p_content_type, p_byte_size)
+   *  RETURNS TABLE (r_document_id uuid, r_created boolean). 42501 not the paid lead agency. */
+  registerFeederDocument: "budget_feeder_register_document",
 } as const
 
 /** The single argument name both RPC families take. */
@@ -82,6 +87,26 @@ export const LEDGER_ENTRY_COLUMNS = [
   "void_reason",
   "duplicate_of",
   "created_at",
+] as const
+/**
+ * 123 (the actuals feeder). Read only when the columns exist: ledger.ts and documents.ts drop them on
+ * 42703 / PGRST204, so the code runs before 123 with every entry accepted and every document a file.
+ */
+export const LEDGER_FEEDER_COLUMNS = ["review_state", "reviewed_at", "reviewed_by", "suspected_duplicate_of", "refund_of"] as const
+export const DOCUMENT_FEEDER_COLUMNS = ["kind"] as const
+export const INGEST_COLUMNS = [
+  "document_id",
+  "project_id",
+  "state",
+  "error_code",
+  "pages_total",
+  "pages_failed",
+  "entries_found",
+  "content_type",
+  "byte_size",
+  "attempts",
+  "created_at",
+  "updated_at",
 ] as const
 
 export const cols = (list: readonly string[]) => list.join(", ")
@@ -154,9 +179,32 @@ export type SourceDocument = {
   visible_to_vendor: boolean
   archived_at: string | null
   file_name: string
-  blob_path: string
+  /** NULL only for a 'manual' document recorded after 123 (ruling 7). */
+  blob_path: string | null
   created_at: string
+  /** 123, ruling 7. Absent before 123 (every document then reads as a file or a placeholder). */
+  kind?: "file" | "manual"
 }
+
+export type IngestState = "queued" | "extracting" | "extracted" | "failed" | "partial"
+
+/** 123. One row per uploaded file document. No hash, path or uploader is sent to the browser. */
+export type DocumentIngest = {
+  document_id: string
+  project_id: string
+  state: IngestState
+  error_code: string | null
+  pages_total: number | null
+  pages_failed: number | null
+  entries_found: number | null
+  content_type: string
+  byte_size: number
+  attempts: number
+  created_at: string
+  updated_at: string
+}
+
+export type ReviewState = "needs_review" | "accepted" | "rejected"
 
 export type LedgerEntry = {
   id: string
@@ -174,6 +222,12 @@ export type LedgerEntry = {
   void_reason: string | null
   duplicate_of: string | null
   created_at: string
+  /** 123. Before 123 every entry reads 'accepted' with the other four null. */
+  review_state: ReviewState
+  reviewed_at: string | null
+  reviewed_by: string | null
+  suspected_duplicate_of: string | null
+  refund_of: string | null
 }
 
 /**
