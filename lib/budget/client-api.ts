@@ -86,6 +86,24 @@ export const budgetPatch = <T = Record<string, unknown>>(url: string, body: unkn
 
 export const budgetDelete = <T = Record<string, unknown>>(url: string) => budgetFetch<T>(url, { method: "DELETE" })
 
+/** Multipart upload (the feeder). The browser sets the multipart Content-Type, so none is sent here. */
+export async function budgetUpload<T = Record<string, unknown>>(url: string, form: FormData): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, { method: "POST", body: form, cache: "no-store" })
+  } catch {
+    throw new BudgetApiError("error", 0, "Could not reach the server. Check your connection and try again.")
+  }
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  if (!res.ok) {
+    const kind = res.status === 413 ? "invalid" : kindFor(res.status, body)
+    const raw = typeof body.error === "string" ? body.error : ""
+    const message = kind === "upgrade" || kind === "not_enabled" || !raw ? DEFAULT_MESSAGE[kind] : raw
+    throw new BudgetApiError(kind, res.status, message, typeof body.code === "string" ? body.code : null)
+  }
+  return body as T
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof BudgetApiError) return e.message
   if (e instanceof Error) return e.message

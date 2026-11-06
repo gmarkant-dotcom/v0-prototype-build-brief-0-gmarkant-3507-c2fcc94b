@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { BudgetDialog } from "./budget-dialog"
+import { FeederPanel } from "./feeder-panel"
 import { ActionMessage, BudgetErrorState, BudgetLoading, labelClass, QuietEmpty, selectClass } from "./budget-states"
 import { isManualDocument, useDocuments, usePartnerships } from "@/lib/budget/hooks"
 import { useRefreshProject } from "@/lib/budget/use-refresh"
@@ -12,7 +13,8 @@ import { formatDateTime } from "@/lib/utils"
 import type { SourceDocument } from "@/lib/server/budget/schema"
 
 /**
- * DOCUMENTS: recorded metadata only (no storage upload in this run).
+ * DOCUMENTS. Uploads and reading receipts are the feeder panel's (./feeder-panel.tsx, migration 123);
+ * this table lists every document's metadata.
  *
  * R4: a vendor sees an agency document only when it is toggled visible AND its partnership is
  * active or suspended; a vendor always sees what its own side uploaded. Row level security
@@ -107,6 +109,8 @@ export function DocumentsTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-6">
+      <FeederPanel projectId={projectId} />
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">
           {model.liveCount} {model.liveCount === 1 ? "document" : "documents"} · {model.archivedCount} archived
@@ -131,7 +135,7 @@ export function DocumentsTab({ projectId }: { projectId: string }) {
       {model.visible.length === 0 ? (
         <QuietEmpty>
           {model.all.length === 0
-            ? "No documents recorded yet. Manual ledger entries record a reference here; file upload comes later."
+            ? "No documents recorded yet. Uploaded files and manual ledger entries are listed here."
             : "Every document is archived. Turn on Show archived to see them."}
         </QuietEmpty>
       ) : (

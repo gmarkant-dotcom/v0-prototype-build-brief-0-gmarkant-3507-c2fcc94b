@@ -84,7 +84,11 @@ export async function POST(_req: Request, { params }: Ctx) {
     }
     const entitlementId = await agencyEntitlementId(session.userId, session.client)
     const usage = await checkUsageLimit(entitlementId, session.client, "ai_analyses")
-    if (!usage.allowed) return usageLimitResponse(usage)
+    if (!usage.allowed) {
+      // The shared 402 body, plus a code so the budget client can tell the quota from the plan gate.
+      const body = await usageLimitResponse(usage).json()
+      return NextResponse.json({ ...body, code: "usage_limit_reached" }, { status: 402, headers: noStore })
+    }
 
     const chart = await extractionChart(session.client, project)
     if (!chart.ok) return failureResponse(chart, `${where} chart`)
