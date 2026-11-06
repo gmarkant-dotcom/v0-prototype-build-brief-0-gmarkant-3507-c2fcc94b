@@ -2,6 +2,7 @@ import { del } from '@vercel/blob'
 import { requireAuth } from "@/lib/api-auth"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { parseOurBlobUrl } from '@/lib/server/storage-ownership'
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -15,15 +16,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'No URL provided' }, { status: 400 })
     }
 
-    let parsed: URL
-    try {
-      parsed = new URL(url)
-    } catch {
-      return NextResponse.json({ error: 'Invalid URL' }, { status: 400 })
+    // Only THIS deployment's store, parsed with no traversal. del() receives the canonical URL
+    // that the ownership rule below was checked against, never the raw request value.
+    const ref = parseOurBlobUrl(url)
+    if (!ref) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const path = parsed.pathname.replace(/^\/+/, '')
-    const parts = path.split('/').filter(Boolean)
+    const parts = ref.segments
     const ownedByUser =
       // upload route: {folder}/{userId}/{timestamp-filename}
       (parts.length >= 2 && parts[1] === user.id) ||
@@ -34,7 +34,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    await del(url)
+    await del(ref.target)
 
     return NextResponse.json({ success: true })
   } catch (error) {
