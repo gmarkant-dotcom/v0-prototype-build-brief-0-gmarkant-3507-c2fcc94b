@@ -366,8 +366,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ...statusRow,
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let versionWarning: string | null = null
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let saved: any
     let wasUpdate = false
     if (existing?.id) {
