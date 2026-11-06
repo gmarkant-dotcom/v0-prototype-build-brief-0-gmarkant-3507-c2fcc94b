@@ -2,7 +2,13 @@ import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
 import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
-import { displayFilenameFromBlobUrl, isVercelBlobStorageUrl } from "@/lib/vercel-blob-url"
+import { displayFilenameFromBlobUrl, ourBlobStoreAccess } from "@/lib/vercel-blob-url"
+import { resolveOrgMemberUserIds } from "@/lib/notifications"
+import {
+  blobWithinScope,
+  onboardingDocumentLegacyUploader,
+  onboardingDocumentOrgScoped,
+} from "@/lib/server/storage-ownership"
 
 export const dynamic = "force-dynamic"
 
@@ -56,7 +62,7 @@ export async function GET(request: NextRequest) {
 
     const { data: ship } = await supabase
       .from("partnerships")
-      .select("vendor_org_id")
+      .select("vendor_org_id, lead_org_id")
       .eq("id", pkg.partnership_id as string)
       .single()
 
@@ -69,12 +75,39 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid stored url" }, { status: 400 })
     }
 
-    if (!isVercelBlobStorageUrl(url)) {
+    // Anything outside THIS deployment's store is an external link the agency attached. It is
+    // redirected to, never fetched with the app's token.
+    if (!ourBlobStoreAccess(url)) {
       return NextResponse.redirect(url)
     }
 
-    const result = await get(url, {
-      access: "private",
+    // Ruling 10: the checks above prove the vendor may see this ROW. The file must also belong
+    // to the partnership's lead agency, or an agency could attach another tenant's private file
+    // and have the server read it for its vendor.
+    //   - Organization-prefixed (`{agency-library|reference-materials}/org/{orgId}/...`): the
+    //     path's org must be the lead organization.
+    //   - Legacy shapes with no org (agency onboarding uploads, older library files): the
+    //     uploader the path names must be a member of the lead organization. That roster read
+    //     needs the service role (org_members is not readable across organizations), which
+    //     resolveOrgMemberUserIds uses; without it the check fails closed.
+    // Anything else, including every vendor-side folder, is a 404.
+    let file = onboardingDocumentOrgScoped(url, ship.lead_org_id)
+    if (!file) {
+      const legacy = onboardingDocumentLegacyUploader(url)
+      if (legacy) {
+        const members = await resolveOrgMemberUserIds(supabase, ship.lead_org_id as string)
+        if (members.includes(legacy.uploaderId)) {
+          file = blobWithinScope(url, { prefixes: [], grandfatheredPathname: legacy.pathname, accept: "url" })
+        }
+      }
+    }
+    if (!file) {
+      console.error("[partner/onboarding/file] blob outside the lead organization", { documentId, userId: user.id })
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    }
+
+    const result = await get(file.target, {
+      access: file.access ?? "private",
       ifNoneMatch: request.headers.get("if-none-match") ?? undefined,
     })
     if (!result) {
