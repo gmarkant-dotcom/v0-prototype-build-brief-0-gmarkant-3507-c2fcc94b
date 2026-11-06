@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/api-auth"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { validateDocumentUploadFile } from '@/lib/upload-validation'
+import { dbRefusalResponse } from '@/lib/server/db-refusal'
 
 export async function POST(request: NextRequest) {
   try {
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
 
     if (dbError) {
       console.error('Database error:', dbError)
-      return NextResponse.json({ error: 'Failed to save document record' }, { status: 500 })
+      return dbRefusalResponse(dbError) ?? NextResponse.json({ error: 'Failed to save document record' }, { status: 500 })
     }
 
     return NextResponse.json({ 

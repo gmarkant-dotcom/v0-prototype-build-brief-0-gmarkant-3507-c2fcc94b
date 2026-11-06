@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/api-auth"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { proveProjectDocumentFile } from '@/lib/server/storage-ownership'
+import { DB_REFUSAL_FORBIDDEN, dbRefusalResponse } from '@/lib/server/db-refusal'
 
 export async function DELETE(request: NextRequest) {
   try {
@@ -37,18 +38,37 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Document not found or access denied' }, { status: 404 })
     }
 
-    // Delete from Blob storage
-    await del(file.url)
-
-    // Delete from database
-    await supabase
+    // Ruling 42: delete the ROW first and check it. The file used to go first and the row's
+    // result was never read, so a refused row delete left a row pointing at a deleted file and
+    // still answered success. Row level security filters a refused DELETE to zero rows rather
+    // than raising, so zero rows is a refusal too.
+    const { data: deleted, error: deleteError } = await supabase
       .from('project_documents')
       .delete()
       .eq('id', documentId)
+      .select('id')
+
+    if (deleteError) {
+      console.error('[api/documents/delete] row delete failed', { documentId, code: deleteError.code })
+      return dbRefusalResponse(deleteError) ?? NextResponse.json({ error: 'Delete failed' }, { status: 500 })
+    }
+    if (!deleted || deleted.length === 0) {
+      return NextResponse.json({ error: DB_REFUSAL_FORBIDDEN }, { status: 403 })
+    }
+
+    // Delete from Blob storage. A failure here leaves an orphaned file, never a dangling row.
+    try {
+      await del(file.url)
+    } catch (blobError) {
+      console.error('[api/documents/delete] blob delete failed after the row was removed', {
+        documentId,
+        message: blobError instanceof Error ? blobError.message : String(blobError),
+      })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Delete error:', error)
-    return NextResponse.json({ error: 'Delete failed' }, { status: 500 })
+    return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Delete failed' }, { status: 500 })
   }
 }
