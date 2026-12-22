@@ -175,7 +175,7 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
   }
 
   const service = serviceClient(cfg)
-  const api = new Api(cfg.appBaseUrl!)
+  const api = new Api(cfg.appBaseUrl!, cfg.vercelBypass)
   const results: CheckResult[] = []
   const trace: string[] = []
   let stoppedAt: string | null = null

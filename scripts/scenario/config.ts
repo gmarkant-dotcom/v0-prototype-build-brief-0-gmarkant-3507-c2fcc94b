@@ -33,6 +33,8 @@ export type ScenarioConfig = {
   servePort: number
   /** The owner confirms a remote target has no RESEND_API_KEY (no email can leave it). */
   remoteEmailDisabled: boolean
+  /** Vercel "Protection Bypass for Automation" secret, for a protected preview. Sent as a header. */
+  vercelBypass: string | undefined
 }
 
 /** Refuses any env file other than .env.scenario (or a sibling starting with .env.scenario). */
@@ -89,6 +91,7 @@ export function configFromValues(v: Record<string, string | undefined>): Scenari
     anthropicKey: v.SCENARIO_ANTHROPIC_API_KEY || undefined,
     servePort: Number(v.SCENARIO_SERVE_PORT || 3100),
     remoteEmailDisabled: v.SCENARIO_REMOTE_EMAIL_DISABLED === "yes",
+    vercelBypass: v.SCENARIO_VERCEL_BYPASS_SECRET || undefined,
   }
 }
 

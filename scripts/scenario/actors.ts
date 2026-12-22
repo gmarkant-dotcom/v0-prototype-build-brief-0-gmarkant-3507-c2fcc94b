@@ -79,12 +79,16 @@ export class Actor {
 
 export class Api {
   readonly log: CallLog[] = []
-  constructor(private readonly baseUrl: string) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly bypassSecret?: string
+  ) {}
 
   async call(actor: Actor | null, method: string, path: string, body?: unknown): Promise<ApiResult> {
     const started = Date.now()
     const headers: Record<string, string> = { origin: this.baseUrl }
     if (actor) headers.cookie = actor.cookieHeader()
+    if (this.bypassSecret) headers["x-vercel-protection-bypass"] = this.bypassSecret
     let payload: BodyInit | undefined
     if (body instanceof FormData) {
       payload = body

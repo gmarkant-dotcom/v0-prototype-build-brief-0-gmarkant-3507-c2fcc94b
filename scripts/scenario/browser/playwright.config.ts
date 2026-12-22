@@ -27,6 +27,7 @@ export default defineConfig({
   use: {
     baseURL: cfg.appBaseUrl,
     trace: "retain-on-failure",
+    extraHTTPHeaders: cfg.vercelBypass ? { "x-vercel-protection-bypass": cfg.vercelBypass, "x-vercel-set-bypass-cookie": "true" } : undefined,
     screenshot: "only-on-failure",
   },
   projects: [

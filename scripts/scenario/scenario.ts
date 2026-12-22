@@ -43,12 +43,13 @@ export function fixtures(runId: string) {
     clientB: "Quillfeather Outdoor",
     projectA: `Spring Launch Film ${runId}`,
     projectB: `Autumn Catalog Shoot ${runId}`,
-    /** The program budget the agency keeps to itself. */
+    /** The program budget the agency keeps to itself. The checks search for the formatted figure
+   * only: bare digits such as 85000 also occur inside Postgres microsecond timestamps. */
     masterBudget: "$120,000",
-    masterBudgetDigits: ["120,000", "120000"],
+    masterBudgetDigits: ["120,000"],
     /** The line budget, not released to vendors. */
     lineBudget: "$85,000",
-    lineBudgetDigits: ["85,000", "85000"],
+    lineBudgetDigits: ["85,000"],
     privateNote: `Private test note ${runId}: day rate is negotiable.`,
     scopeId: `scope-film-${runId}`,
     scopeName: "Launch film production",
