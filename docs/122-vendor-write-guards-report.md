@@ -1,8 +1,8 @@
 # 122: vendor write guards, pass 2 (report)
 
 Branch `feat/122-vendor-write-guards`, from `main` at `c2ce27f`. Authored 2026-11-06, unattended.
-**Migration only.** Nothing was applied or run against a database, nothing was pushed or merged, and no
-application code changed. Specification: `docs/vendor-write-pass-2-design.md` (the design).
+**Repaired 2026-12-22** after the first live run of the test; read section 10 first.
+**Migration only.** Nothing is applied, nothing was pushed or merged, and no application code changed. Specification: `docs/vendor-write-pass-2-design.md` (the design).
 
 Files on this branch, and nothing else:
 
@@ -66,7 +66,7 @@ never made (079:1329-1331). The unique pair (`vendor_org_id`, `lead_org_id`) the
 request to that organization. Agency Z never sees anything. Ruling 35's guard closes both forms, so this
 is not a stop condition, but the severity in the design overstates it.
 
-**Live state not read.** The design's section 12 asks for the live catalog to be read first. I could not
+**Live state not read in the 2026-11-06 run.** The design's section 12 asks for the live catalog to be read first. I could not
 do that. The pre-flight and the drift check (section 5) read it at apply time and refuse if it differs.
 
 ### 2b. Every legitimate writer, per table
@@ -111,7 +111,7 @@ VS is a vendor session, AS an agency session, SR the service role, TP a trusted 
 
 ### 2c. The drift counts the rulings depend on
 
-These could not be read live. `supabase/sql-checks/122-drift.sql` counts them, and section 5 lists
+The owner ran the check live on 2026-12-22: B1 to B13 are all 0. `supabase/sql-checks/122-drift.sql` counts them, and section 5 lists
 them. Ruling 5 depends on B1 and ruling 6 on B2. The pre-flight refuses while any of B1 to B13 is above
 zero.
 
@@ -125,7 +125,7 @@ zero.
 | 4 | (B) | vendor UPDATE: `status` and `updated_at` only, `invited` to `accepted` or `declined` only |
 | 5 | (a) | every non-trusted session: `id`, `project_id`, `partnership_id`, `created_at` fixed; on insert the project's org must be the partnership's lead. Pre-flight B1 |
 | 6 | (a) | ALTER POLICY "Agencies can create partnerships" adds `AND (vendor_org_id IS NULL OR vendor_org_id <> lead_org_id)` to 087's check, which is otherwise kept whole. Pre-flight B2. See residual R1 |
-| 7 | yes | `awarded_at`, `completed_at`, `bid_*` are outside the vendor allow-list |
+| 7 | yes | `awarded_at`, `invited_at`, `notes`, `responded_at` are outside the vendor allow-list. The ruling also named `completed_at` and `bid_*`; production has neither (section 10.3) |
 | 8 | no | the only vendor move is from `invited` |
 | 9 | (a) | DROP "Uploaders can update their documents" and "Senders can update their messages"; the guards also refuse UPDATE |
 | 10 | (a), trigger half | on insert, for every session: `blob_path` under `projects/{project_id}/` (prefix compared in lower case) and `blob_url` ending in `/` + `blob_path`. The route half is F1 (the parallel build) |
@@ -159,14 +159,11 @@ zero.
 
 ## 4. Migration 122
 
-- **Transaction.** `BEGIN;` is at line 184 and the only `COMMIT;` at line 1398. The markers are
-  `-- >>> 122 BODY START` at line 185 and `-- <<< 122 BODY END` at line 1397.
-- **The test copy.** In `122_preapply_test.sql` the markers are at lines 852 and 2064 (BEGIN 135,
-  ROLLBACK 2277). Byte identity was checked by machine:
-  - `grep -b` gave START offsets 13767 and 67282 and END offsets 79637 and 133152, so both bodies are
-    65870 bytes;
-  - `cmp <mig> <test> 13767 67282` reports the first difference at byte 65891, line 1214. That is the
-    first byte after the END marker line (65870 + 20).
+- **Transaction.** `BEGIN;` is at line 184 and the only `COMMIT;` at line 1401. The markers are
+  `-- >>> 122 BODY START` at line 185 and `-- <<< 122 BODY END` at line 1400.
+- **The test copy.** In `122_preapply_test.sql` the markers are at lines 868 and 2083 (BEGIN 139,
+  ROLLBACK 2307). A script compared the two marked blocks byte for byte: identical, 66182 bytes, sha256
+  `4d479a3ed02ec26668f9f245de0637ee6836117485867c4f9eaaa0173f6437b1`.
 - **Down file.** `BEGIN;` is at line 26 and `COMMIT;` at line 139.
 - **The eight functions.** Each is SECURITY INVOKER with `SET search_path = public, pg_temp`, and
   EXECUTE is revoked from PUBLIC, anon and authenticated. Each trigger is `CREATE OR REPLACE TRIGGER
@@ -185,8 +182,9 @@ zero.
     authenticated;
   - the four altered policies read as 079 and 087 wrote them;
   - no other trigger is on the guarded tables;
-  - the exact column lists of the six deny-by-default tables match (scripts/010, 012, 021-022, 024,
-    027, 028 and 008, as 079 renamed them);
+  - the exact column lists of the six deny-by-default tables match (`project_assignments`: the live
+    list measured 2026-12-22; the other five: scripts/012, 021-022, 024, 028 and 008, as 079 renamed
+    them);
   - the columns the guards read exist;
   - the `now()` defaults are in place where a guard compares with `now()`;
   - the four copied version columns have the same types;
@@ -196,15 +194,15 @@ zero.
 
 ### Pre-apply test
 
-- **Expected assertions: 102 scenarios + 8 self-checks + M = 111.** The scenarios break down as PA 21,
-  PD 19, AG 13, OB 13, SU 13, RV 13, OM 3, AR 7.
+- **Expected assertions: 103 scenarios + 8 self-checks + M = 112.** The scenarios break down as PA 21,
+  PD 20, AG 13, OB 13, SU 13, RV 13, OM 3, AR 7.
 - **INCONCLUSIVE by design: none.** NO SUBJECT is possible if production lacks one of these: a third
   organization with no partnership or access request with either side, or a profile email for the vendor
   (PA18) or for the agency member (OM3).
-- **Not discriminating by design.** These are the legitimate writes, with the same expectation before
-  and after:
+- **Not discriminating by design.** These are the legitimate writes, and three refusals that already hold
+  (PA21, PD7, RV12), with the same expectation before and after:
   - PA1, PA2, PA13, PA14, PA15, PA20, PA21;
-  - PD1, PD2, PD11, PD12, PD14, PD17, PD19;
+  - PD1, PD2, PD7, PD11, PD12, PD14, PD17, PD19;
   - AG1, AG3, AG4, AG10, AG13;
   - OB1, OB11;
   - SU1, SU12, SU13;
@@ -226,7 +224,8 @@ zero.
   - S7: no row written.
   - S8: the org_members writers are SECURITY DEFINER, and the three dropped policies were present before
     and are gone after.
-- **Not run.** Expect a typo on the first paste. The test header lists what is unverified.
+- **Run live once, before the repair** (34 PASS, 76 FAIL, 1 INCONCLUSIVE). The repaired test has run only
+  locally: 112 PASS. See section 10.
 
 ## 5. Drift check
 
@@ -312,22 +311,22 @@ closes something a trigger cannot.
 
 All references are to `supabase/migrations/122_vendor_write_guards_pass2.sql` unless named.
 
-1. **The trusted-path tests**, the first statement of every guard: :514, :611, :690, :766, :883, :987,
-   :1097, :1186. A caller with no uid that is not anon or authenticated passes untouched.
-2. **The agency tests, before and after**: :545, :642, :714, :780-781, :908, :997-998, :1204. The PA,
+1. **The trusted-path tests**, the first statement of every guard: :517, :614, :693, :769, :886, :990,
+   :1100, :1189. A caller with no uid that is not anon or authenticated passes untouched.
+2. **The agency tests, before and after**: :548, :645, :717, :783-784, :911, :1000-1001, :1207. The PA,
    OB and AR guards test one organization, because the link column is fixed earlier in the same guard
-   (:519-529, :888-906, :1191-1201).
-3. **Lead lookups under the caller's row level security**: :531, :535 (PA), :641 (documents), :713
-   (messages), :770-777 (AG), :900 (OB), :991-994 (SU). If the lookup returns nothing, the caller fails
+   (:522-532, :891-909, :1194-1204).
+3. **Lead lookups under the caller's row level security**: :534, :538 (PA), :644 (documents), :716
+   (messages), :773-780 (AG), :903 (OB), :994-997 (SU). If the lookup returns nothing, the caller fails
    closed.
-4. **Stamping instead of comparing**: :839-840 (signature), :945 (`partner_reviewed_at`), :1128-1132
-   (content copied under `FOR UPDATE`), :1146 (`version_number`).
-5. **The document path rule**: :624-634. The prefix is compared in lower case, and `blob_url` must end
+4. **Stamping instead of comparing**: :842-843 (signature), :948 (`partner_reviewed_at`), :1131-1135
+   (content copied under `FOR UPDATE`), :1149 (`version_number`).
+5. **The document path rule**: :627-637. The prefix is compared in lower case, and `blob_url` must end
    in `/` + `blob_path` (A3).
-6. **The policies**: DROP at :1283, :1284, :1287; ALTER at :1291-1305 and :1308-1314 (ruling 12),
-   :1319-1326 (versions), :1329-1337 (ruling 6; the new clause is :1336).
-7. **Pre-flight LG122**: :189-491. Ruling 37 is at :406-422 and the drift checks at :424-485.
-8. **Post-check**: :1343-1396.
+6. **The policies**: DROP at :1286, :1287, :1290; ALTER at :1294-1308 and :1311-1317 (ruling 12),
+   :1322-1329 (versions), :1332-1340 (ruling 6; the new clause is :1339).
+7. **Pre-flight LG122**: :189-494. Ruling 37 is at :409-425 and the drift checks at :427-488.
+8. **Post-check**: :1346-1399.
 9. **Down file**: `122_vendor_write_guards_pass2_down.sql:61-117` restores the baseline (:1134-1139,
    :1183-1188), 079 (:1740-1742, :1607-1621, :1631-1637, :1371-1373) and 087 (:566-578), verbatim.
 
@@ -347,10 +346,10 @@ All references are to `supabase/migrations/122_vendor_write_guards_pass2.sql` un
 1. The owner confirms every ruling in section 3.
 2. Deploy F1 (the parallel build). F2 to F8 are recommended first: they work both before and after 122.
 3. Run `supabase/sql-checks/122-drift.sql`. Decide every B row, and compare the 3 COLUMNS rows with the
-   lists pinned in the pre-flight (:319-335).
+   lists pinned in the pre-flight (:322-338).
 4. Run the migration header's P1 to P3 and record the answers.
-5. Paste `122_preapply_test.sql` once. The first line must read "SAFE TO APPLY 122." (111 assertions).
-6. Dry run: change the COMMIT at line 1398 to ROLLBACK and run the file. P3 must be unchanged.
+5. Paste `122_preapply_test.sql` once. The first line must read "SAFE TO APPLY 122." (112 assertions).
+6. Dry run: change the COMMIT at line 1401 to ROLLBACK and run the file. P3 must be unchanged.
 7. Restore COMMIT and run the file for real. Then run V1 to V4; V4 expects 158.
 8. Update the migrations table in `LIGAMENT_CONTEXT.md` and the state of record. This branch does not.
    The next free number is 124.
@@ -363,8 +362,8 @@ Rollback: `122_vendor_write_guards_pass2_down.sql`, which takes 158 back to 161.
 - **Stopped on.** Nothing. S1 to S3 were checked (section 2).
 - **Assumptions.**
   - **A1.** Migrations 071 to 121 are applied and there are 161 public policies (the brief). The live
-    catalog was not read; the pre-flight checks it.
-  - **A2.** The live columns match scripts 010, 012, 021, 022, 024, 027, 028 and 008 as 079 renamed
+    catalog was not read; the pre-flight checks it. Confirmed live 2026-12-22: 161.
+  - **A2.** (**Wrong for `project_assignments`**, corrected in section 10.3.) The live columns match scripts 010, 012, 021, 022, 024, 027, 028 and 008 as 079 renamed
     them. If not, the pre-flight refuses.
   - **A3.** For a private store, Vercel Blob's `put().url` is the store origin, then `/`, then
     `pathname`, with no query string. The upload route's path characters (`[a-zA-Z0-9._/-]` and UUIDs)
@@ -379,3 +378,124 @@ Rollback: `122_vendor_write_guards_pass2_down.sql`, which takes 158 back to 161.
     not split into vendor and agency.
 - **Not done, by instruction.** No application code, no push, no merge, no apply, no database run, and
   no edits to LIGAMENT_CONTEXT, the roadmap, the state of record or the test scripts.
+
+## 10. Repair, 2026-12-22
+
+The owner ran the pre-apply test in the Supabase SQL Editor. It rolled back with 34 PASS, 76 FAIL and 1
+INCONCLUSIVE. The repair was done against a local embedded Postgres (PGlite 0.6.4, PostgreSQL 19.0). It
+is not the live database; section 10.6 lists what it cannot prove. The original test, unmodified, gives
+the same 34, 76 and 1 there.
+
+### 10.1 Root cause of 42601
+
+**The fault was in the migration, not in the test's wrapper.** Run directly, the original migration file
+fails at line 265:
+
+```sql
+IF v_n <> CASE WHEN v_present THEN 158 ELSE 161 END THEN
+```
+
+PL/pgSQL ends an `IF` condition at the first `THEN` that is not inside parentheses. It therefore read
+`v_n <> CASE WHEN v_present` as the whole condition: "syntax error at end of input". Two more conditions
+had the same fault (original lines 282 and 1351). All three now have the `CASE` in parentheses (lines
+266, 283 and 1354). Nothing about what they check changed.
+
+Because the migration never took effect, phase 2 repeated the old behavior. That is why nearly every row
+that expects a change read FAIL.
+
+### 10.2 Test harness
+
+If the migration raises, the test now stops and reports only that error: code, message, detail, hint and
+context. A syntax error carries no line number there. To get one, run the migration file itself with
+COMMIT changed to ROLLBACK.
+
+### 10.3 Column corrections
+
+| Where | Was | Now |
+|---|---|---|
+| migration, pinned `project_assignments` list (:324) | the scripts/010 list, with `completed_at` and `bid_*` | the ten live columns |
+| migration, comments (:318, :510) | named `completed_at` and `bid_*` | name the live columns |
+| test PA10 | vendor sets `completed_at` | vendor sets `responded_at` |
+| test PA11 | vendor overwrites `bid_notes` | vendor overwrites `notes` |
+| test PA15 | agency invites with `bid_notes` | agency invites with `notes` |
+
+The pinned list was a second blocker: with only the syntax fixed, the pre-flight would have refused the
+live table. The down file and the drift check name no absent column. The other nine tables needed no
+change that the evidence supports, but see section 10.6. No expectation was weakened.
+
+### 10.4 PD7
+
+PD7 is a vendor filing a document under another vendor's assignment. The design expected it to succeed
+before 122. It is already refused: the insert policy from 083 (:252-259) looks the assignment up in a
+subquery, and that subquery runs under the caller's own row level security, so the vendor cannot see the
+other vendor's assignment and the check fails with 42501. Proved locally: the vendor sees 0 such rows,
+and when a temporary policy made that one row visible the insert succeeded.
+
+PD7 now expects 42501 in both phases, with PD1 (the same insert with the vendor's own assignment,
+accepted in both) as its control. PD7 can therefore no longer show that 122 changed anything, so **PD20**
+was added: a vendor files a document with no assignment, accepted before 122 and refused after (ruling
+13). That is why the count is 112 and not 111.
+
+### 10.5 Local results
+
+| Step | Result | Public policies |
+|---|---|---|
+| drift check | B1 to B13 all 0 | 161 |
+| pre-apply test | 112 PASS, 0 FAIL, 0 INCONCLUSIVE | 161 before, 158 after, 161 once rolled back |
+| apply 122 | applied | 161 to 158 |
+| run 122 again on top | "already applied", unchanged | 158 |
+| down file | policies, triggers and functions identical to before 122 | 158 to 161 |
+| test again after down | 112 PASS | 161 |
+| apply 122 again | applied | 161 to 158 |
+
+The pre-flight also refused, with LG122, each of six deliberately altered databases: an extra column, a
+missing column, a B1 row, an extra policy, an extra status value and a missing status CHECK.
+
+### 10.6 Still unproven
+
+- Anything about the live database beyond the facts the owner measured. The repaired test has not run
+  live.
+- The exact live columns of the other five pinned tables. The local tables come from the same scripts as
+  the pinned lists, so their agreement proves nothing. Compare the drift check's 3 COLUMNS rows with
+  :326-337. The pre-flight refuses if they differ.
+- The live types and defaults of `notes`, `invited_at` and `responded_at`, the status CHECKs and the
+  `now()` defaults. The pre-flight checks the last two.
+- Behavior on production's Postgres version and under the SQL Editor's role.
+- Two sessions submitting a version at once (the local database has one connection).
+- The app itself, and A3 (the format of `blob.url`) beyond B5 being 0.
+
+### 10.7 App code using the missing columns (not changed)
+
+| Where | Use | Today | Smallest fix |
+|---|---|---|---|
+| `app/api/projects/[id]/assignments/route.ts:170` | writes `bid_notes` when the agency invites with a note | fails: 500 "Failed to create assignment". Without a note this line is skipped. No screen calls it | `insertPayload.notes = notes` |
+| `app/api/projects/[id]/partner/route.ts:56`, `:133` | reads and returns `bid_notes` | always fails: 500 "Failed to load project". No caller | select and return `notes`, or delete the route |
+
+Nothing in the app reads or writes `completed_at`, `bid_amount` or `bid_submitted_at` on
+`project_assignments`. Outside the app, `scripts/sql/sweep-confirm.sql:328-330` counts `bid_notes` and
+would fail with 42703.
+
+**A second fault hides the first.** Both routes also select `projects.title` (assignments `:124` and
+`:300`; partner `:60`). `lib/engagement-history.ts:37-40` records a live check of 2026-08-14 that the
+column does not exist. If that is still true, inviting returns 404 "Project not found or access denied",
+with or without a note, and a status change returns 404 "Assignment not found", before `bid_notes` is
+reached. Both routes would then also need `title` changed to `name`. Not re-checked live.
+
+### 10.8 Migrations 123 and 125 (report only)
+
+Both were read with `git show` from `feat/actuals-feeder-p1` and `feat/vendor-expertise` and run in the
+same local database, in order after 122. **Neither raised an error, and neither has the 10.1 fault.**
+
+| Step | Result | Public policies |
+|---|---|---|
+| 123 test | 81 PASS, 0 FAIL, 0 INCONCLUSIVE | 158 before, 161 after |
+| 123 apply | applied; 1 placeholder row converted | 158 to 161 |
+| 125 test | 58 PASS, 0 FAIL, 0 INCONCLUSIVE | 161 before, 168 after |
+| 125 apply | applied | 161 to 168 |
+| 125, 123 and 122 down files | each restored its count | 168, 161, 158, 161 |
+
+- With no second paid agency in the data, the 125 test reads 55 PASS and 3 INCONCLUSIVE (X8, X9, X10), as
+  its header says it will.
+- Both tests share the weakness fixed in 10.2: if the migration raises, they carry on and cut the message
+  to 300 characters (`123_preapply_test.sql:1349-1350`, `:1521-1523`; `125_preapply_test.sql:829-830`,
+  `:1018-1020`). Proposed fix: the same early stop.
