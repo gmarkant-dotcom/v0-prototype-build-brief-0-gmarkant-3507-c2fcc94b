@@ -120,14 +120,17 @@ const MILESTONE_LABEL: Record<string,string> = {
   payment_sent:"Payment Sent", need_more_info:"Need More Info",
 }
 
+/** Dark green on pale green, as in components/vendor-work-status.tsx: text-success is too faint on this light page. */
+const GOOD_BADGE = "bg-green-100 text-green-900 border-green-300"
+
 const ON_TIME_BADGE: Record<string, { label: string; className: string }> = {
-  yes:     { label: "On Time",         className: "bg-success/15 text-success border-success/30" },
+  yes:     { label: "On Time",         className: GOOD_BADGE },
   partial: { label: "Partially On Time", className: "bg-amber-50 text-amber-700 border-amber-200" },
   no:      { label: "Not On Time",     className: "bg-red-50 text-red-700 border-red-200" },
 }
 const ON_BUDGET_BADGE: Record<string, { label: string; className: string }> = {
-  yes:   { label: "On Budget",    className: "bg-success/15 text-success border-success/30" },
-  under: { label: "Under Budget", className: "bg-success/15 text-success border-success/30" },
+  yes:   { label: "On Budget",    className: GOOD_BADGE },
+  under: { label: "Under Budget", className: GOOD_BADGE },
   over:  { label: "Over Budget",  className: "bg-red-50 text-red-700 border-red-200" },
   no:    { label: "Not On Budget", className: "bg-red-50 text-red-700 border-red-200" },
 }
@@ -270,7 +273,7 @@ function StatusTab({ project }: { project: PartnerProject }) {
             placeholder="Progress update, blockers, next steps…"
             className="w-full rounded-lg border border-vendor-border bg-vendor-surface px-3 py-2 text-sm text-vendor-foreground placeholder:text-vendor-muted/70 resize-none" />
         </div>
-        {submitMsg && <p className={cn("text-sm", submitMsg.includes("success") ? "text-success" : "text-red-600")}>{submitMsg}</p>}
+        {submitMsg && <p className={cn("text-sm", submitMsg.includes("success") ? "text-green-900" : "text-red-600")}>{submitMsg}</p>}
         <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-vendor-foreground hover:bg-vendor-foreground/90 text-white">
           {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
           {submitting ? "Submitting…" : "Submit Status Update"}
@@ -293,7 +296,7 @@ function StatusTab({ project }: { project: PartnerProject }) {
                     <VendorStatusPill status={u.status} />
                     <span className="font-mono text-2xs text-vendor-muted">{BUDGET_LABEL[u.budget_status]||u.budget_status}</span>
                     <span className="font-mono text-2xs text-vendor-muted">{u.completion_pct}% complete</span>
-                    {u.is_resolved && <span className="flex items-center gap-1 font-mono text-2xs text-success"><CheckCircle className="w-2.5 h-2.5" />Resolved</span>}
+                    {u.is_resolved && <span className="flex items-center gap-1 font-mono text-2xs text-green-900"><CheckCircle className="w-2.5 h-2.5" />Resolved</span>}
                   </div>
                   {u.notes && <p className="text-xs text-vendor-foreground">{u.notes}</p>}
                   <p className="font-mono text-2xs text-vendor-muted/70">{fmtDate(u.created_at)}</p>
