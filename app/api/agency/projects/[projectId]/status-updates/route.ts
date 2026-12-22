@@ -11,7 +11,7 @@ import {
   resolveOrgContact,
   type OrgEmbed,
 } from "@/lib/org-contact"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 
 export const dynamic = "force-dynamic"
 
@@ -200,55 +200,34 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ projec
       // and the breadcrumb is still written, just without a company name on the line.
       let resolvedVendorOrgId: string | null = null
       try {
+        // The recipient lookup is not limited by the caller's own access, so the partnership must be
+        // one led by the organization that owns this project, which is the caller's (checked above).
         const { data: partnership } = await supabase
           .from("partnerships")
           .select("vendor_org_id")
           .eq("id", updated.partnership_id)
+          .eq("lead_org_id", project.org_id)
           .maybeSingle()
 
         const partnerId = partnership?.vendor_org_id
         resolvedVendorOrgId = (partnerId as string | null) ?? null
         if (partnerId) {
-          // 079: partnerId is a vendor ORGANISATION id. Resolve it to that organization's
-          // notification recipients rather than to a profile row of the same id.
-          const [partnerRecipients, { data: agencyProfile }] = await Promise.all([
-            resolveOrgNotificationRecipients(partnerId, supabase),
-            supabase
-              .from("profiles")
-              .select("full_name, company_name")
-              .eq("id", project.org_id)
-              .maybeSingle(),
+          const [partnerRecipients, { data: agencyOrg }] = await Promise.all([
+            resolveOrgNotificationRecipients(orgIdFromColumn(partnerId), supabase, { excludeUserId: user.id }),
+            supabase.from("organizations").select("name").eq("id", project.org_id).maybeSingle(),
           ])
-          if (partnerRecipients.length === 0) {
-            console.error("[api] status-update resolve: no recipients for the vendor organization", {
-              projectId,
-              vendorOrgId: partnerId,
-            })
-          }
-          const partnerProfile = partnerRecipients[0] ?? null
-          const recipientEmail = partnerProfile?.email?.trim()
-          if (recipientEmail) {
-            const agencyName =
-              agencyProfile?.company_name?.trim() || agencyProfile?.full_name?.trim() || "Your lead agency"
-            const projectName = project.name?.trim() || "Project"
-            const viewUrl = `${siteBaseUrl()}/partner/projects`
-            const recipientName =
-              partnerProfile?.company_name?.trim() ||
-              partnerProfile?.full_name?.trim() ||
-              recipientEmail
-            const body = `${agencyName} has reviewed and resolved your status update for ${projectName}. Log in to view any notes or next steps.`
-            await sendTransactionalEmail({
-              to: recipientEmail,
-              subject: `Your status update on ${projectName} has been reviewed`,
-              html: buildBrandedEmailHtml({
-                title: "Status Update Reviewed",
-                recipientName,
-                body,
-                ctaText: "View Project",
-                ctaUrl: viewUrl,
-              }),
-            })
-          }
+          const agencyName = (agencyOrg?.name as string | null | undefined)?.trim() || "Your lead agency"
+          const projectName = project.name?.trim() || "Project"
+          await sendToOrgRecipients(partnerRecipients, (recipientName) => ({
+            subject: `Your status update on ${projectName} has been reviewed`,
+            html: buildBrandedEmailHtml({
+              title: "Status Update Reviewed",
+              recipientName,
+              body: `${agencyName} has reviewed and resolved your status update for ${projectName}. Log in to view any notes or next steps.`,
+              ctaText: "View Project",
+              ctaUrl: `${siteBaseUrl()}/partner/projects`,
+            }),
+          }))
         }
       } catch (emailError) {
         console.error("[agency/status-updates] PATCH notification email failed", emailError)

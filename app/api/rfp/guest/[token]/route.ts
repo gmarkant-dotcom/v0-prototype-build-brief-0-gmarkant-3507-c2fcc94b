@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { resolveVendorBidStatus } from "@/lib/vendor-bid-status"
 import { createClient as createServiceClient, SupabaseClient } from "@supabase/supabase-js"
 import { serializeBudget, formatBudgetForDisplay } from "@/lib/rfp-response-fields"
-import { buildAgencyBidNotificationEmail, buildAgencyPoolNotificationEmail, buildVendorConfirmationEmail, resolveOrgNotificationRecipients, sendTransactionalEmail } from "@/lib/email"
+import { buildAgencyBidNotificationEmail, buildAgencyPoolNotificationEmail, buildVendorConfirmationEmail, resolveOrgNotificationRecipients, sendToOrgRecipients, sendTransactionalEmail } from "@/lib/email"
 import { normalizeBusinessCriteriaRequired, withBusinessCriteriaDefaults, normalizeAcknowledgments } from "@/lib/business-criteria"
 import { normalizeBudgetCategories, normalizeBudgetLines } from "@/lib/budget-categories"
 import { isBiddingClosed, BIDDING_CLOSED_API_MESSAGE } from "@/lib/bid-close"
@@ -704,54 +704,25 @@ export async function POST(req: Request) {
       // the mirror-image gap of the portal path, which only notified on revision, not on
       // first submission. Both paths now notify on every submitted transition.
       // 079: tokenRow.org_id is a lead agency ORGANISATION id (rfp_magic_tokens is a
-      // one-company table). The guest path is the largest surface in the rename and this
-      // send is guarded by `if (editAgencyProfile?.email)` - silent on failure. See
-      // resolveOrgNotificationRecipients() in lib/email.ts.
-      //
-      // display_name is deliberately dropped: the resolver returns full_name and
-      // company_name, which is what the recipient line below falls back through anyway.
+      // one-company table). The token is the guest's right to this agency's request.
       const [{ data: editProject }, editAgencyRecipients] = await Promise.all([
         supabase.from("projects").select("name").eq("id", tokenRow.project_id).maybeSingle(),
-        resolveOrgNotificationRecipients(orgIdFromColumn(tokenRow.org_id), supabase),
+        resolveOrgNotificationRecipients(orgIdFromColumn(tokenRow.org_id), supabase, { excludeEmail: vendorEmail }),
       ])
-      if (editAgencyRecipients.length === 0) {
-        console.error("[api] guest bid revision: no notification recipients for the lead agency", {
-          route,
-          orgId: tokenRow.org_id,
-        })
-      }
-      const editAgencyProfile = editAgencyRecipients[0] ?? null
       const editVendorName = (tokenRow.vendor_name || "").trim() || vendorEmail
       const editScopeItemName = (tokenRow.scope_item_name as string | null) || "Scope item"
-      if (editAgencyProfile?.email) {
-        try {
-          const editAgencyRecipient =
-            editAgencyProfile.company_name?.trim() ||
-            editAgencyProfile.full_name?.trim() ||
-            "there"
-          const editNotification = buildAgencyBidNotificationEmail({
-            agencyRecipientName: editAgencyRecipient,
-            vendorNameOrEmail: editVendorName,
-            projectName: editProject?.name || "Project",
-            scopeItemName: editScopeItemName,
-            proposalText: proposal_text,
-            budgetSummary: formatBudgetForDisplay(budget_proposal),
-            timelineSummary: timeline_proposal,
-            isRevision: true,
-          })
-          await sendTransactionalEmail({ to: editAgencyProfile.email, ...editNotification })
-        } catch (emailErr) {
-          console.error("[api] guest bid revision: agency notification email failed", {
-            route,
-            message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-          })
-        }
-      } else {
-        console.error("[api] guest bid revision: agency has no email on file, notification skipped", {
-          route,
-          agencyId: tokenRow.org_id,
+      await sendToOrgRecipients(editAgencyRecipients, (agencyRecipientName) =>
+        buildAgencyBidNotificationEmail({
+          agencyRecipientName,
+          vendorNameOrEmail: editVendorName,
+          projectName: editProject?.name || "Project",
+          scopeItemName: editScopeItemName,
+          proposalText: proposal_text,
+          budgetSummary: formatBudgetForDisplay(budget_proposal),
+          timelineSummary: timeline_proposal,
+          isRevision: true,
         })
-      }
+      )
       try {
         await notifyBidSubmitted(
           supabase,
@@ -865,14 +836,9 @@ export async function POST(req: Request) {
       .eq("id", tokenRow.project_id)
       .maybeSingle()
     // 079: as above. Organization recipients, not a profile row of the same id.
-    const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(tokenRow.org_id), supabase)
-    if (agencyRecipients.length === 0) {
-      console.error("[api] guest bid submit: no notification recipients for the lead agency", {
-        route,
-        orgId: tokenRow.org_id,
-      })
-    }
-    const agencyProfile = agencyRecipients[0] ?? null
+    const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(tokenRow.org_id), supabase, {
+      excludeEmail: vendorEmail,
+    })
 
     const projectName = project?.name || "Project"
     const budgetSummary = formatBudgetForDisplay(budget_proposal)
@@ -894,36 +860,21 @@ export async function POST(req: Request) {
       })
     }
 
-    const agencyRecipient =
-      agencyProfile?.company_name?.trim() || agencyProfile?.full_name?.trim() || "there"
     const submissionVendorName = (tokenRow.vendor_name || "").trim() || vendorEmail
     const submissionScopeItemName = (tokenRow.scope_item_name as string | null) || "Scope item"
 
-    if (agencyProfile?.email) {
-      try {
-        const notification = buildAgencyBidNotificationEmail({
-          agencyRecipientName: agencyRecipient,
-          vendorNameOrEmail: submissionVendorName,
-          projectName,
-          scopeItemName: submissionScopeItemName,
-          proposalText: proposal_text,
-          budgetSummary,
-          timelineSummary: timeline_proposal,
-          isRevision: false,
-        })
-        await sendTransactionalEmail({ to: agencyProfile.email, ...notification })
-      } catch (emailErr) {
-        console.error("[api] agency notification email failed", {
-          route,
-          message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-        })
-      }
-    } else {
-      console.error("[api] guest bid submission: agency has no email on file, notification skipped", {
-        route,
-        agencyId: tokenRow.org_id,
+    await sendToOrgRecipients(agencyRecipients, (agencyRecipientName) =>
+      buildAgencyBidNotificationEmail({
+        agencyRecipientName,
+        vendorNameOrEmail: submissionVendorName,
+        projectName,
+        scopeItemName: submissionScopeItemName,
+        proposalText: proposal_text,
+        budgetSummary,
+        timelineSummary: timeline_proposal,
+        isRevision: false,
       })
-    }
+    )
 
     try {
       await notifyBidSubmitted(supabase, tokenRow.org_id as string, submissionVendorName, submissionScopeItemName, saved.id as string, false)
@@ -935,27 +886,16 @@ export async function POST(req: Request) {
     }
 
     if (poolClassification && poolClassification.poolStatus !== "domain_match_flagged") {
-      try {
-        if (agencyProfile?.email) {
-          const poolNotification = buildAgencyPoolNotificationEmail({
-            agencyRecipientName: agencyRecipient,
-            vendorNameOrEmail: (tokenRow.vendor_name || "").trim() || vendorEmail,
-            vendorEmail,
-            proposalText: proposal_text,
-            budgetSummary,
-            timelineSummary: timeline_proposal,
-          })
-          const sent = await sendTransactionalEmail({ to: agencyProfile.email, ...poolNotification })
-          if (!sent) {
-            console.error("[api] agency pool notification email not sent", { route })
-          }
-        }
-      } catch (emailErr) {
-        console.error("[api] agency pool notification email failed", {
-          route,
-          message: emailErr instanceof Error ? emailErr.message : String(emailErr),
+      await sendToOrgRecipients(agencyRecipients, (agencyRecipientName) =>
+        buildAgencyPoolNotificationEmail({
+          agencyRecipientName,
+          vendorNameOrEmail: (tokenRow.vendor_name || "").trim() || vendorEmail,
+          vendorEmail,
+          proposalText: proposal_text,
+          budgetSummary,
+          timelineSummary: timeline_proposal,
         })
-      }
+      )
     }
 
     /**

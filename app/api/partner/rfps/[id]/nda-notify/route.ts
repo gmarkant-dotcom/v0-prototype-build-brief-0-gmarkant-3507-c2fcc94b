@@ -1,7 +1,7 @@
 import { resolveCallerOrgIds, callerOwnsOrg, orgIdFromColumn, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { recordMilestone } from "@/lib/milestone-events"
 import { NextResponse } from "next/server"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, lookupOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 import { NDA_NOTIFY_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { requirePartnerRole } from "@/lib/api-auth"
 
@@ -73,10 +73,16 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
     // 079: an ORGANISATION id. This is the one of the eleven that already failed loudly
     // (it 500s below rather than skipping), and it keeps doing so.
-    const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(inbox.lead_org_id), supabase)
-    const agencyProfile = agencyRecipients[0] ?? null
+    const { recipients: agencyRecipients, outcome } = await lookupOrgNotificationRecipients(
+      orgIdFromColumn(inbox.lead_org_id),
+      supabase,
+      { excludeUserId: user.id }
+    )
+    // One person on both sides, with no colleague to tell: they know already, so nothing is sent
+    // and the confirmation still goes through.
+    const onlyTheActor = outcome === "withheld" && callerOwnsOrg(callerOrgIds, inbox.lead_org_id)
 
-    if (!agencyProfile?.email) {
+    if (agencyRecipients.length === 0 && !onlyTheActor) {
       console.error("[api] nda-notify: no notification recipients for the lead agency", {
         leadOrgId: inbox.lead_org_id,
       })
@@ -87,30 +93,19 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const scopeName = inbox.scope_item_name || "Scope"
     const projectName = inbox.project_name?.trim() || "Project"
     const baseUrl = siteBaseUrl()
-    const agencyRecipient =
-      agencyProfile.company_name?.trim() ||
-      agencyProfile.full_name?.trim() ||
-      agencyProfile.email.trim()
-    // Telling the agency IS this action, and the stamp below blocks a retry for 24 hours, so a
-    // refused email returns before the stamp.
-    let sent = false
-    try {
-      sent = await sendTransactionalEmail({
-        to: agencyProfile.email,
-        subject: `${partnerName} has signed the NDA for ${scopeName}`,
-        html: buildBrandedEmailHtml({
-          title: "NDA completed by vendor",
-          recipientName: agencyRecipient,
-          body: `${partnerName} has completed the NDA for ${scopeName} on ${projectName}.\n\nLog in to confirm the NDA and unlock their access to the RFP.`,
-          ctaText: "Confirm NDA",
-          ctaUrl: `${baseUrl}/agency/pool`,
-        }),
-      })
-    } catch (emailErr) {
-      console.error("[nda-notify] email send failed", emailErr)
-      return NextResponse.json({ error: "Failed to send agency notification" }, { status: 500 })
-    }
-    if (!sent) return NextResponse.json({ error: NDA_NOTIFY_NOT_EMAILED }, { status: 500 })
+    // Telling the agency IS this action, and the stamp below blocks a retry for 24 hours, so when
+    // nobody at the agency was emailed this returns before the stamp.
+    const accepted = await sendToOrgRecipients(agencyRecipients, (recipientName) => ({
+      subject: `${partnerName} has signed the NDA for ${scopeName}`,
+      html: buildBrandedEmailHtml({
+        title: "NDA completed by vendor",
+        recipientName,
+        body: `${partnerName} has completed the NDA for ${scopeName} on ${projectName}.\n\nLog in to confirm the NDA and unlock their access to the RFP.`,
+        ctaText: "Confirm NDA",
+        ctaUrl: `${baseUrl}/agency/pool`,
+      }),
+    }))
+    if (accepted === 0 && !onlyTheActor) return NextResponse.json({ error: NDA_NOTIFY_NOT_EMAILED }, { status: 500 })
 
     const now = new Date().toISOString()
     const { error: updateError } = await supabase

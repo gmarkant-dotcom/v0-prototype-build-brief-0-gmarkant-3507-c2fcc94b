@@ -10,7 +10,7 @@ import {
   unwrapOne,
   type OrgEmbed,
 } from "@/lib/org-contact"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 import { createOrgNotification } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
@@ -405,7 +405,9 @@ export async function POST(
     // resolveOrgNotificationRecipients() in lib/email.ts for why the old
     // `profiles WHERE id = <company id>` lookup silently stops working for every
     // organization created after 079.
-    const partnerRecipients = await resolveOrgNotificationRecipients(partnership.vendor_org_id, supabase)
+    const partnerRecipients = await resolveOrgNotificationRecipients(partnership.vendor_org_id, supabase, {
+      excludeUserId: user.id,
+    })
     if (partnerRecipients.length === 0) {
       console.error(`${logPrefix} no notification recipients for the vendor organization`, {
         projectId,
@@ -414,9 +416,7 @@ export async function POST(
         vendorOrgId: partnership.vendor_org_id,
       })
     }
-    const partnerProfile = partnerRecipients[0] ?? null
 
-    const partnerEmail = partnerProfile?.email
     const agencyName = profile?.company_name || profile?.full_name || "Your lead agency"
     const projectTitle = project.name || "Project"
     const packageSubject = projectTitle
@@ -436,14 +436,8 @@ export async function POST(
     }
 
     // Reported, never fatal: the package and the in-app notification stand without the email.
-    let emailSent = false
-    if (partnerEmail) {
-      const recipientName =
-        partnerProfile?.company_name?.trim() ||
-        partnerProfile?.full_name?.trim() ||
-        partnerEmail.trim()
-      emailSent = await sendTransactionalEmail({
-        to: partnerEmail,
+    const emailSent =
+      (await sendToOrgRecipients(partnerRecipients, (recipientName) => ({
         subject: packageSubject,
         html: buildBrandedEmailHtml({
           title: "Onboarding documents ready",
@@ -452,8 +446,7 @@ export async function POST(
           ctaText: "View Documents",
           ctaUrl: onboardingUrl,
         }),
-      })
-    }
+      }))) > 0
 
     // Was createNotification({ userId: partnership.vendor_org_id }) - an ORGANIZATION id
     // in a USER id column. Now fans out over the vendor organization's members. See the

@@ -177,10 +177,9 @@ const ALLOWED = [
   {
     file: "lib/email.ts",
     why:
-      "resolveOrgNotificationRecipients(). The ids are org_members.user_id - real user ids " +
-      "resolved from the organization one line earlier. The single-element [orgId] fallback " +
-      "is deliberate, is reached only when org_members is absent (pre-079), logs at warn, " +
-      "and is documented at the call site as byte-for-byte today's behaviour.",
+      "readOrgRecipients(). The ids are org_members.user_id - real user ids resolved from the " +
+      "organization just above. The single-element [orgId] fallback is deliberate and is " +
+      "reached only on the caller's own client, when the service role is missing or failed.",
   },
   {
     // RENAMED, not re-scoped. The roster is now a client component beside a one-line server
@@ -266,7 +265,6 @@ const KNOWN_OPEN = [
   { file: "app/api/agency/msa/route.ts", count: 1 },
   { file: "app/api/agency/payment-synthesis/route.ts", count: 1 },
   { file: "app/api/agency/pool/[partnerId]/route.ts", count: 2 },
-  { file: "app/api/agency/projects/[projectId]/status-updates/route.ts", count: 1 },
   { file: "app/api/agency/rfp-responses/route.ts", count: 1 },
   { file: "app/api/partner/network/[agencyId]/route.ts", count: 1 },
   { file: "app/api/projects/[id]/assignments/route.ts", count: 2 },

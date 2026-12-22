@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail } from "@/lib/email"
+import { buildBrandedEmailHtml, lookupOrgNotificationRecipients, sendTransactionalEmail } from "@/lib/email"
 import { orgIdFromColumn } from "@/lib/entitlements"
 
 /**
@@ -73,18 +73,21 @@ export type ResolvedRelationshipAudience = {
  *
  * 1. vendor_org_id set -> resolveOrgNotificationRecipients(), which SKIPS any member whose
  *    notification_preferences.email is exactly false. That is the preference toggle, respected.
- * 2. It resolved nobody and the row carries partner_email -> that address, with the opt-out
- *    unreadable and said so in the log. org_members has a self-row-only SELECT policy, so an
- *    agency reading a vendor organization's members legitimately gets zero rows; without this
- *    branch the vendors it matters most to would never be told. This is lib/email.ts:370-372's
- *    standing ruling ("send one too many, never go quiet") and the rfp-closure route's
- *    precedent, applied unchanged.
+ * 2. Nobody could be FOUND there and the row carries partner_email -> that address, with the
+ *    opt-out unreadable and said so in the log. When people were found and all of them opted out,
+ *    nothing is sent: partner_email is usually one of those same people.
  */
 export async function resolveRelationshipAudience(
   supabase: SupabaseClient,
-  params: { leadOrgId: string; vendorOrgId: string | null; partnerEmail: string | null; route: string }
+  params: {
+    leadOrgId: string
+    vendorOrgId: string | null
+    partnerEmail: string | null
+    actorUserId: string
+    route: string
+  }
 ): Promise<ResolvedRelationshipAudience> {
-  const { leadOrgId, vendorOrgId, partnerEmail, route } = params
+  const { leadOrgId, vendorOrgId, partnerEmail, actorUserId, route } = params
 
   // Falls back to a neutral noun: "  has ended their vendor partnership" is worse than
   // "The lead agency has ended ...", and a subject line with a hole in it is worse still.
@@ -108,19 +111,12 @@ export async function resolveRelationshipAudience(
   let preferenceChecked = true
   const vendorId = orgIdFromColumn(vendorOrgId)
   if (vendorId) {
-    try {
-      const found = await resolveOrgNotificationRecipients(vendorId, supabase)
-      recipients = found.map((r) => ({
-        email: r.email,
-        name: (r.full_name || r.company_name || "").trim() || "there",
-      }))
-    } catch (lookupErr) {
-      console.error("[relationship-notifications] recipient lookup threw", {
-        route,
-        vendorOrgId,
-        message: lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
-      })
-    }
+    const found = await lookupOrgNotificationRecipients(vendorId, supabase, { excludeUserId: actorUserId })
+    if (found.outcome === "withheld") return { agencyName, recipients: [], preferenceChecked: true }
+    recipients = found.recipients.map((r) => ({
+      email: r.email,
+      name: (r.full_name || r.company_name || "").trim() || "there",
+    }))
   }
 
   if (recipients.length === 0 && partnerEmail && partnerEmail.trim()) {
@@ -130,7 +126,7 @@ export async function resolveRelationshipAudience(
       console.warn(
         "[relationship-notifications] falling back to partner_email because the vendor organization " +
           "resolved no recipients. The notification_preferences opt-out could NOT be checked for this " +
-          "send. See lib/email.ts:370-372 for why sending anyway is the ruling.",
+          "send. See the opt-out ruling in lib/email.ts for why sending anyway is right.",
         { route, vendorOrgId }
       )
     }

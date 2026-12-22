@@ -10,7 +10,7 @@ import {
 } from "@/lib/rfp-closure"
 import {
   buildBrandedEmailHtml,
-  resolveOrgNotificationRecipients,
+  lookupOrgNotificationRecipients,
   sendTransactionalEmail,
   siteBaseUrl,
 } from "@/lib/email"
@@ -278,6 +278,7 @@ export async function POST(req: Request) {
       rows: affectedRows,
       status: nextStatus,
       leadOrgId: writeOrgId,
+      actorUserId: user.id,
       route,
     })
 
@@ -325,20 +326,16 @@ type ClosureRow = {
  * ---------------------------------------------------------------------------
  * HOW A RECIPIENT IS RESOLVED, AND WHY THE ORDER IS THIS WAY ROUND
  *
- * 1. vendor_org_id set -> resolveOrgNotificationRecipients(). THIS IS THE PATH
+ * 1. vendor_org_id set -> lookupOrgNotificationRecipients(). THIS IS THE PATH
  *    THAT RESPECTS THE PREFERENCE TOGGLE: that helper skips any profile whose
- *    notification_preferences.email is exactly false (lib/email.ts:449). Reading
+ *    notification_preferences.email is exactly false (lib/email.ts). Reading
  *    recipient_email directly would bypass it, which is why that is not the
  *    first branch even though it is the simpler one.
  *
- * 2. It returned nobody AND recipient_email is set -> send to recipient_email,
- *    and LOG THAT THE PREFERENCE COULD NOT BE CHECKED. This is not a loophole,
- *    it is lib/email.ts:370-372's own standing ruling applied here: "the failure
- *    direction for a notification system is to send one too many, never to go
- *    quiet." It matters because org_members has a self-row-only SELECT policy,
- *    so an AGENCY reading a VENDOR organization's members legitimately gets zero
- *    rows, and without this branch a closure would go unannounced to exactly the
- *    vendors it most needs to reach.
+ * 2. Nobody could be FOUND there AND recipient_email is set -> send to
+ *    recipient_email, and LOG THAT THE PREFERENCE COULD NOT BE CHECKED. When
+ *    people were found and every one of them opted out, nothing is sent:
+ *    recipient_email is usually one of those same people.
  *
  * 3. vendor_org_id null -> recipient_email. A manual or magic-link recipient
  *    with no account has no preference to respect. This is the same population
@@ -364,12 +361,14 @@ async function emitClosureNotifications({
   rows,
   status,
   leadOrgId,
+  actorUserId,
   route,
 }: {
   supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>
   rows: ClosureRow[]
   status: RfpClosureStatus
   leadOrgId: string
+  actorUserId: string
   route: string
 }): Promise<{ emailed: number; inApp: number; unreachable: number }> {
   let emailed = 0
@@ -396,6 +395,7 @@ async function emitClosureNotifications({
   }
 
   const baseUrl = siteBaseUrl()
+  const alreadyTold = new Set<string>()
 
   for (const row of rows) {
     const scopeItemName = (row.scope_item_name || "").trim() || "a scope item"
@@ -429,18 +429,13 @@ async function emitClosureNotifications({
     let preferenceChecked = true
     const vendorOrgId = orgIdFromColumn(row.vendor_org_id)
     if (vendorOrgId) {
-      try {
-        const recipients = await resolveOrgNotificationRecipients(vendorOrgId, supabase)
-        addresses = recipients.map((r) => ({
-          email: r.email,
-          name: (r.full_name || r.company_name || "").trim() || "there",
-        }))
-      } catch (lookupErr) {
-        console.error("[api] rfp-closure: recipient lookup threw", {
-          route, inboxItemId: row.id, vendorOrgId: row.vendor_org_id,
-          message: lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
-        })
-      }
+      const found = await lookupOrgNotificationRecipients(vendorOrgId, supabase, { excludeUserId: actorUserId })
+      // Everybody there opted out, or is the person who closed it. Not unreachable: left alone.
+      if (found.outcome === "withheld") continue
+      addresses = found.recipients.map((r) => ({
+        email: r.email,
+        name: (r.full_name || r.company_name || "").trim() || "there",
+      }))
     }
     if (addresses.length === 0 && row.recipient_email && row.recipient_email.trim()) {
       addresses = [{ email: row.recipient_email.trim(), name: "there" }]
@@ -449,7 +444,7 @@ async function emitClosureNotifications({
         console.warn(
           "[api] rfp-closure: falling back to recipient_email because the vendor organization " +
             "resolved no recipients. The notification_preferences opt-out could NOT be checked " +
-            "for this send. See lib/email.ts:370-372 for why sending anyway is the ruling.",
+            "for this send. See the opt-out ruling in lib/email.ts for why sending anyway is right.",
           { route, inboxItemId: row.id, vendorOrgId: row.vendor_org_id }
         )
       }
@@ -466,6 +461,10 @@ async function emitClosureNotifications({
     }
 
     for (const to of addresses) {
+      // Two rows of one closure can reach the same person about the same scope: tell them once.
+      const told = `${to.email.trim().toLowerCase()} ${scopeItemName}`
+      if (alreadyTold.has(told)) continue
+      alreadyTold.add(told)
       try {
         const sent = await sendTransactionalEmail({
           to: to.email,

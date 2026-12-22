@@ -5,7 +5,7 @@ import { createClient as createServiceClient, type SupabaseClient } from "@supab
 import { selectVendorResponse } from "@/lib/server/rfp-response-private"
 import { partnerCanAccessPartnerRfpInbox } from "@/lib/partner-inbox-access"
 import { isBudgetValidForSubmit, isTimelineValidForSubmit, formatBudgetForDisplay, formatTimelineForDisplay } from "@/lib/rfp-response-fields"
-import { buildAgencyBidNotificationEmail, resolveOrgNotificationRecipients, sendTransactionalEmail } from "@/lib/email"
+import { buildAgencyBidNotificationEmail, resolveOrgNotificationRecipients, sendToOrgRecipients } from "@/lib/email"
 import { withBusinessCriteriaDefaults, normalizeAcknowledgments } from "@/lib/business-criteria"
 import { normalizeBudgetLines } from "@/lib/budget-categories"
 import { buildProposalSectionsForSave, normalizeProposalSections } from "@/lib/proposal-sections"
@@ -473,10 +473,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // submission previously sent nothing at all here (only revisions did); both now
       // notify the same way the guest/magic-link path does, via the shared email builder.
       // 079: inbox.lead_org_id is an ORGANISATION id, resolved to that organization's
-      // notification recipients. This send is guarded by `if (agencyProfile?.email)`, so
-      // the pre-079 lookup would have failed silently for a new organization.
+      // notification recipients. The caller's right to this inbox row was proved above.
       const [agencyRecipients, { data: inboxDetail }] = await Promise.all([
-        resolveOrgNotificationRecipients(inbox.lead_org_id, supabase),
+        resolveOrgNotificationRecipients(inbox.lead_org_id, supabase, { excludeUserId: user.id }),
         // Step C: only the one allow-listed key this email uses, not the whole vendor copy.
         supabase
           .from("partner_rfp_inbox")
@@ -484,23 +483,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           .eq("id", inboxId)
           .maybeSingle(),
       ])
-      if (agencyRecipients.length === 0) {
-        console.error("[api] bid submit: no notification recipients for the lead agency", {
-          inboxId,
-          leadOrgId: inbox.lead_org_id,
-        })
-      }
-      const agencyProfile = agencyRecipients[0] ?? null
       const projectName = (inboxDetail?.project_name as string | null | undefined)?.toString?.() || "Project"
       const scopeItemName = (inboxDetail?.scope_item_name as string | null | undefined) || "Scope item"
-      if (agencyProfile?.email) {
-        try {
-          const agencyRecipient =
-            agencyProfile.company_name?.trim() ||
-            agencyProfile.full_name?.trim() ||
-            agencyProfile.email.trim()
-          const notification = buildAgencyBidNotificationEmail({
-            agencyRecipientName: agencyRecipient,
+      await sendToOrgRecipients(
+        agencyRecipients,
+        (agencyRecipientName) =>
+          buildAgencyBidNotificationEmail({
+            agencyRecipientName,
             vendorNameOrEmail: partner_display_name,
             projectName,
             scopeItemName,
@@ -508,21 +497,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             budgetSummary: formatBudgetForDisplay(budget_proposal),
             timelineSummary: formatTimelineForDisplay(timeline_proposal),
             isRevision: wasUpdate,
-          })
-          await sendTransactionalEmail({ to: agencyProfile.email, cc: "hello@withligament.com", ...notification })
-        } catch (emailErr) {
-          console.error("[api] bid submission: agency notification email failed", {
-            route,
-            responseId: saved.id,
-            message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-          })
-        }
-      } else {
-        console.error("[api] bid submission: agency has no email on file, notification skipped", {
-          route,
-          agencyId: inbox.lead_org_id,
-        })
-      }
+          }),
+        { cc: "hello@withligament.com" }
+      )
       try {
         await notifyBidSubmitted(supabase, inbox.lead_org_id, partner_display_name, scopeItemName, saved.id, wasUpdate)
       } catch (notifyErr) {

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, readOrgContactAsCaller, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 import { notifyProjectAwarded } from "@/lib/notifications"
 import { resolvePartnershipForAward } from "@/lib/award-partnership-resolution"
 import { mapResponseStatusToInboxStatus } from "@/lib/bid-status"
@@ -561,9 +561,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         let vendorDisplayName = "Vendor"
         let vendorContactName: string | null = null
         if (partnerIdForResolution) {
-          // 079: a vendor ORGANISATION id, not a profile id. See lib/email.ts.
-          const partnerProfile =
-            (await resolveOrgNotificationRecipients(partnerIdForResolution, supabase))[0] ?? null
+          // 079: a vendor ORGANISATION id, not a profile id. Read as the CALLER on purpose: this
+          // address is stored on the partnership, where the agency can read it, so it must be one
+          // the agency may already see.
+          const partnerProfile = await readOrgContactAsCaller(partnerIdForResolution, supabase)
           vendorEmail = (partnerProfile?.email as string | null) || null
           vendorDisplayName =
             partnerProfile?.company_name?.trim() ||
@@ -573,7 +574,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           vendorContactName = (partnerProfile?.full_name as string | null) || null
 
           // THE PROFILE READ ABOVE IS ALLOWED TO RETURN NOTHING, AND USUALLY DOES.
-          // resolveOrgNotificationRecipients() runs on the session client. Its org_members
+          // readOrgContactAsCaller() runs on the session client. Its org_members
           // read is scoped to the caller's own organizations and its profiles fallback needs
           // either an existing partnership - which is precisely what does not exist on this
           // branch - or is_discoverable = true on the vendor. So for a non-discoverable
@@ -765,7 +766,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             inboxId: inboxRow.id,
             projectId,
             partnerIdForResolution,
-            vendorEmail,
+            hasEmail: Boolean(vendorEmail),
             message: resolution.error,
           })
           // The resolver refuses for two unrelated reasons and they are not the same news:
@@ -907,7 +908,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       // an empty result is logged inside the resolver rather than skipped silently here.
       const [partnerRecipients, { data: inboxRow, error: inboxErr }] =
         await Promise.all([
-          resolveOrgNotificationRecipients(existing.vendor_org_id, supabase),
+          resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, { excludeUserId: user.id }),
           existing.inbox_item_id
             ? supabase
                 .from("partner_rfp_inbox")
@@ -920,14 +921,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             : Promise.resolve({ data: null, error: null }),
         ])
 
-      const partner = partnerRecipients[0] ?? null
-      if (partnerRecipients.length === 0) {
-        console.error("[api] feedback email: no notification recipients for the vendor organization", {
-          route,
-          responseId: id,
-          vendorOrgId: existing.vendor_org_id,
-        })
-      }
       if (inboxErr) {
         console.error("[api] feedback email: inbox select failed", {
           route,
@@ -950,47 +943,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         ? `Feedback received on your bid for ${scopeName}`
         : "Feedback received on your recent bid submission"
       const baseUrl = siteBaseUrl()
-      if (partner?.email) {
-        try {
-          const partnerRecipient =
-            partner.company_name?.trim() || partner.full_name?.trim() || partner.email.trim()
-          await sendTransactionalEmail({
-            to: partner.email,
-            cc: "hello@withligament.com",
-            subject: feedbackSubject,
-            html: buildBrandedEmailHtml({
-              title: "Feedback on your bid",
-              recipientName: partnerRecipient,
-              body: `${agencyName} has reviewed your bid for ${scopeName || "this scope"} and left feedback for your consideration.\n\nLog in to your Ligament vendor portal to view the feedback and update your submission if needed.`,
-              ctaText: "View Feedback",
-              /**
-               * /partner/rfps/null WAS THE COMMON SHAPE HERE, NOT AN EDGE CASE.
-               *
-               * `existing.inbox_item_id` is NULL on every guest / magic-link bid - eight
-               * response rows carry a null one - and interpolating it produced the literal
-               * string "/partner/rfps/null", a route that resolves to nothing. The block
-               * twenty lines above already knows this: it is why `guest` is resolved at all.
-               *
-               * WHERE A GUEST WITH NO INBOX ROW SHOULD ACTUALLY LAND IS A PRODUCT QUESTION
-               * AND IT IS NOT ANSWERED HERE. Sending them to the unparameterised list is the
-               * SAFE half, and it is not invented: the decline mail on this same route
-               * (:1053) and the award mail (:1187) both link exactly this way, so a guest
-               * following this link now gets what the other two already give them. It is
-               * reported rather than guessed - see docs/089-invitation-session-report.md.
-               */
-              ctaUrl: existing.inbox_item_id
-                ? `${baseUrl}/partner/rfps/${existing.inbox_item_id}`
-                : `${baseUrl}/partner/rfps`,
-            }),
-          })
-        } catch (emailErr) {
-          console.error("[api] feedback email: Resend send failed", {
-            route,
-            responseId: id,
-            message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-          })
-        }
-      }
+      await sendToOrgRecipients(
+        partnerRecipients,
+        (recipientName) => ({
+          subject: feedbackSubject,
+          html: buildBrandedEmailHtml({
+            title: "Feedback on your bid",
+            recipientName,
+            body: `${agencyName} has reviewed your bid for ${scopeName || "this scope"} and left feedback for your consideration.\n\nLog in to your Ligament vendor portal to view the feedback and update your submission if needed.`,
+            ctaText: "View Feedback",
+            // inbox_item_id is null on every guest bid, so the link falls back to the list, as the
+            // decline and award emails do. Where a guest should land is an open product question:
+            // docs/089-invitation-session-report.md.
+            ctaUrl: existing.inbox_item_id
+              ? `${baseUrl}/partner/rfps/${existing.inbox_item_id}`
+              : `${baseUrl}/partner/rfps`,
+          }),
+        }),
+        { cc: "hello@withligament.com" }
+      )
 
       // Milestone: bid.feedback. The single clearest case for attribution in the product -
       // the vendor is reading a human judgement that today is signed by nobody. Vendor
@@ -1101,15 +1072,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
 
       // 079: organization recipients, not a profile row of the same id.
-      const awardRecipients = await resolveOrgNotificationRecipients(existing.vendor_org_id, supabase)
-      const partner = awardRecipients[0] ?? null
-      if (awardRecipients.length === 0) {
-        console.error("[api] bid award: no notification recipients for the vendor organization", {
-          route,
-          responseId: id,
-          vendorOrgId: existing.vendor_org_id,
-        })
-      }
+      const awardRecipients = await resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, {
+        excludeUserId: user.id,
+      })
 
       const rawProjectName = awardContext.projectName || ""
       const rawScopeItemName = awardContext.scopeItemName || ""
@@ -1121,30 +1086,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           ? `You've been awarded ${scopeItemName} - ${projectName}`
           : "You've been selected for this project"
       const baseUrl = siteBaseUrl()
-      if (partner?.email) {
-        try {
-          const partnerRecipient =
-            partner.company_name?.trim() || partner.full_name?.trim() || partner.email.trim()
-          await sendTransactionalEmail({
-            to: partner.email,
-            cc: "hello@withligament.com",
-            subject: awardSubject,
-            html: buildBrandedEmailHtml({
-              title: "You have been awarded",
-              recipientName: partnerRecipient,
-              body: `Congratulations, ${leadAgencyName} has selected your bid for ${scopeItemName}.\n\nYou are officially on board for ${projectName}. Expect onboarding materials from ${leadAgencyName} shortly with next steps, kickoff details, and project documents.`,
-              ctaText: "View Project",
-              ctaUrl: `${baseUrl}/partner/rfps`,
-            }),
-          })
-        } catch (emailErr) {
-          console.error("[api] bid award: Resend send failed (award already recorded)", {
-            route,
-            responseId: id,
-            message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-          })
-        }
-      }
+      await sendToOrgRecipients(
+        awardRecipients,
+        (recipientName) => ({
+          subject: awardSubject,
+          html: buildBrandedEmailHtml({
+            title: "You have been awarded",
+            recipientName,
+            body: `Congratulations, ${leadAgencyName} has selected your bid for ${scopeItemName}.\n\nYou are officially on board for ${projectName}. Expect onboarding materials from ${leadAgencyName} shortly with next steps, kickoff details, and project documents.`,
+            ctaText: "View Project",
+            ctaUrl: `${baseUrl}/partner/rfps`,
+          }),
+        }),
+        { cc: "hello@withligament.com" }
+      )
 
       if (existing.vendor_org_id) {
         try {
@@ -1207,7 +1162,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       // entirely rather than send `.eq("id", null)`, which errors on a uuid column.
       // 079: organization recipients, not a profile row of the same id.
       const [declineRecipients, inboxRes] = await Promise.all([
-        resolveOrgNotificationRecipients(existing.vendor_org_id, supabase),
+        resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, { excludeUserId: user.id }),
         existing.inbox_item_id
           ? supabase
               .from("partner_rfp_inbox")
@@ -1217,15 +1172,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
       ])
-      const partner = declineRecipients[0] ?? null
       const inbox = inboxRes.data
-      if (declineRecipients.length === 0) {
-        console.error("[api] decline email: no notification recipients for the vendor organization", {
-          route,
-          responseId: id,
-          vendorOrgId: existing.vendor_org_id,
-        })
-      }
       if (inboxRes.error) {
         console.error("[api] decline email: partner_rfp_inbox select failed", {
           route,
@@ -1263,38 +1210,29 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         (declineRecord.linked ? declineRecord.view?.scopeItemName || inboxScopeItemName : inboxScopeItemName ?? guest?.scopeItemName) || ""
       const projectName = rawProjectName || "Project"
       const scopeItemName = rawScopeItemName || "Scope item"
-      const partnerName = partner?.company_name || partner?.full_name || partner?.email || "Vendor"
       const leadAgencyName = profile.company_name || profile.full_name || "Lead agency"
       const declineSubject = rawScopeItemName
         ? `Update on your bid for ${scopeItemName}`
         : "Update on your recent bid submission"
       const baseUrl = siteBaseUrl()
-      if (partner?.email) {
-        try {
-          let declineBody = `Thank you for submitting your bid. After careful review, ${leadAgencyName} has decided to move forward with another vendor for this scope.\n\nWe appreciate your time and the quality of your submission. We hope to work together on a future project.`
-          if (declineReason && String(declineReason).trim()) {
-            declineBody += `\n\nReason: ${String(declineReason).trim()}`
-          }
-          await sendTransactionalEmail({
-            to: partner.email,
-            cc: "hello@withligament.com",
-            subject: declineSubject,
-            html: buildBrandedEmailHtml({
-              title: "Update on your bid",
-              recipientName: partnerName,
-              body: declineBody,
-              ctaText: "View Update",
-              ctaUrl: `${baseUrl}/partner/rfps`,
-            }),
-          })
-        } catch (emailErr) {
-          console.error("[api] decline: Resend send failed", {
-            route,
-            responseId: id,
-            message: emailErr instanceof Error ? emailErr.message : String(emailErr),
-          })
-        }
+      let declineBody = `Thank you for submitting your bid. After careful review, ${leadAgencyName} has decided to move forward with another vendor for this scope.\n\nWe appreciate your time and the quality of your submission. We hope to work together on a future project.`
+      if (declineReason && String(declineReason).trim()) {
+        declineBody += `\n\nReason: ${String(declineReason).trim()}`
       }
+      await sendToOrgRecipients(
+        declineRecipients,
+        (recipientName) => ({
+          subject: declineSubject,
+          html: buildBrandedEmailHtml({
+            title: "Update on your bid",
+            recipientName,
+            body: declineBody,
+            ctaText: "View Update",
+            ctaUrl: `${baseUrl}/partner/rfps`,
+          }),
+        }),
+        { cc: "hello@withligament.com" }
+      )
 
       // Milestone: bid.decline. Vendor visible by whitelist. The decline reason is
       // deliberately NOT in the payload: it is already composed into agency_feedback and

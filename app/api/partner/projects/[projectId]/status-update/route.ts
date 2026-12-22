@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { recordMilestone } from "@/lib/milestone-events"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 import {
   PARTNER_BUDGET_STATUSES,
   PARTNER_WORKFLOW_STATUSES,
@@ -244,39 +244,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
       }
       const project = vendorProjects[0] ?? null
       if (project?.org_id) {
-        // 079: project.org_id is a lead agency ORGANISATION id. The old
-        // `profiles WHERE id = <company id>` lookup returns nothing for any organization
-        // created after 079, and this send is guarded by `if (recipientEmail)` - so it
-        // would have gone quiet with no log line. See lib/email.ts.
-        const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(project.org_id), supabase)
-        if (agencyRecipients.length === 0) {
-          console.error("[api] status-update: no notification recipients for the lead agency", {
-            projectId,
-            orgId: project.org_id,
-          })
-        }
-        const agencyProfile = agencyRecipients[0] ?? null
-        const recipientEmail = agencyProfile?.email?.trim()
-        if (recipientEmail) {
-          const projectName = project.name?.trim() || "Project"
-          const reviewUrl = `${siteBaseUrl()}/agency/dashboard`
-          const statusFlag = body.status.replace(/_/g, " ")
-          const agencyRecipient =
-            agencyProfile?.company_name?.trim() ||
-            agencyProfile?.full_name?.trim() ||
-            recipientEmail
-          await sendTransactionalEmail({
-            to: recipientEmail,
-            subject: `${partnerName} submitted a status update on ${projectName}`,
-            html: buildBrandedEmailHtml({
-              title: "Vendor status update",
-              recipientName: agencyRecipient,
-              body: `${partnerName} has submitted a project status update for ${projectName}.\n\nCompletion: ${body.completion_pct}%\nStatus: ${statusFlag}\n\nLog in to review the update and respond.`,
-              ctaText: "Review Update",
-              ctaUrl: reviewUrl,
-            }),
-          })
-        }
+        // project.org_id is the lead ORGANIZATION. The read above is the caller's right to it.
+        const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(project.org_id), supabase, {
+          excludeUserId: user.id,
+        })
+        const projectName = project.name?.trim() || "Project"
+        const statusFlag = body.status.replace(/_/g, " ")
+        await sendToOrgRecipients(agencyRecipients, (recipientName) => ({
+          subject: `${partnerName} submitted a status update on ${projectName}`,
+          html: buildBrandedEmailHtml({
+            title: "Vendor status update",
+            recipientName,
+            body: `${partnerName} has submitted a project status update for ${projectName}.\n\nCompletion: ${body.completion_pct}%\nStatus: ${statusFlag}\n\nLog in to review the update and respond.`,
+            ctaText: "Review Update",
+            ctaUrl: `${siteBaseUrl()}/agency/dashboard`,
+          }),
+        }))
       }
     } catch (emailError) {
       console.error("[partner/status-update] notification email failed", emailError)

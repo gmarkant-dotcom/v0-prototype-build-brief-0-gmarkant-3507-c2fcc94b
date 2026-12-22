@@ -1,3 +1,4 @@
+import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { Resend } from "resend"
 import { formatDateTime } from "@/lib/utils"
 import type { OrgId } from "@/lib/entitlements"
@@ -358,6 +359,7 @@ export type RecipientLookupClient = {
 }
 
 export type OrgRecipient = {
+  user_id: string
   email: string
   full_name: string | null
   company_name: string | null
@@ -396,90 +398,218 @@ export type OrgRecipient = {
  * failure direction for a notification system is to send one too many, never to go quiet.
  *
  * ---------------------------------------------------------------------------
- * THE FALLBACK, AND WHY IT IS NOT A BUG
+ * WHY THE LOOKUP RUNS ON THE SERVICE ROLE (2026-12-22)
  *
- * When org_members yields nothing - a lookup failure, or an org id that is really a
- * pre-079 user id passed by a caller not yet converted - this falls back to
- * `profiles WHERE id = orgId`, which is exactly the pre-079 behaviour and is CORRECT for
- * all sixteen backfilled organizations, whose id equals their founder's user id. It logs
- * when it does so. The fallback is what keeps the eleven sites working through the release
- * window rather than going silent in it; it is not a substitute for membership and it will
- * return nothing for an organization created after 079, which is exactly when the log line
- * matters.
+ * org_members can be read by a person for their OWN row only ("Members read their own membership
+ * row", user_id = auth.uid()). Read with the caller's session, the other company always came back
+ * empty and its email was never sent, for every company whose id is not its founder's user id.
+ * So this reads on the service role, as lib/notifications.ts does for the in-app row.
  *
- * Returns [] when there is genuinely nobody to write to. Callers must log that rather than
- * skipping quietly - `if (recipients.length === 0)` is the guard that used to be
- * `if (recipientEmail)` and used to say nothing.
+ * THE LOOKUP IS THEREFORE NOT LIMITED BY THE CALLER'S OWN ACCESS. A caller must have proved its
+ * right to act on this company BEFORE calling, and must never return an address, a name or a
+ * member count from here to the person who asked. readOrgContactAsCaller() below is for a caller
+ * that wants to store or show the identity rather than write to it.
+ *
+ * NO MEMBERS MEANS NOBODY. The old `profiles WHERE id = orgId` fallback is used only when the
+ * service role is not configured or its read failed. When the membership read works and is empty,
+ * writing to the person whose id happens to equal the company's could reach somebody who has left.
+ * An older company has an owner row like any other, so it resolves through membership, once.
+ *
+ * LOGS CARRY IDS AND CODES ONLY, never an address.
  */
-export async function resolveOrgNotificationRecipients(
-  orgId: OrgId | null | undefined,
-  client: RecipientLookupClient
-): Promise<OrgRecipient[]> {
-  if (!orgId) return []
+export type OrgRecipientLookup = {
+  recipients: OrgRecipient[]
+  /**
+   * found       somebody is to be written to.
+   * withheld    the company has people with an address, and every one of them opted out or is the
+   *             person who acted. A caller must NOT fall back to another address: that would
+   *             override an opt-out.
+   * unresolved  nobody could be found. A caller holding an address of its own may use it.
+   */
+  outcome: "found" | "withheld" | "unresolved"
+}
 
-  const { data: members, error: memberErr } = await client
-    .from("org_members")
-    .select("user_id")
-    .eq("org_id", orgId)
+export type OrgRecipientOptions = {
+  /** The person who acted. They are never told about their own action. */
+  excludeUserId?: string | null
+  /** The same, for a person known only by address (a guest bid). */
+  excludeEmail?: string | null
+  /** For tests. Omitted, the service-role client is built from the environment. */
+  serviceClient?: RecipientLookupClient | null
+}
 
+const NOBODY: OrgRecipientLookup = { recipients: [], outcome: "unresolved" }
+
+/** Built per call, so that importing this file never needs the key. */
+function recipientServiceClient(): RecipientLookupClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return null
+  return createServiceClient(url, key, { auth: { persistSession: false } })
+}
+
+type RecipientProfileRow = {
+  id?: string | null
+  email?: string | null
+  full_name?: string | null
+  company_name?: string | null
+  notification_preferences?: { email?: unknown } | null
+}
+
+/** One pass with one client. null means a read failed, which is not the same as finding nobody. */
+async function readOrgRecipients(
+  orgId: string,
+  client: RecipientLookupClient,
+  via: "service" | "caller",
+  options: OrgRecipientOptions
+): Promise<OrgRecipientLookup | null> {
+  const { data: members, error: memberErr } = await client.from("org_members").select("user_id").eq("org_id", orgId)
   if (memberErr) {
-    console.error("[email] resolveOrgNotificationRecipients: org_members lookup failed", {
-      orgId,
-      code: memberErr.code,
-      message: memberErr.message,
-    })
+    console.error("[email] org_members lookup failed", { orgId, via, code: memberErr.code })
+    if (via === "service") return null
   }
 
-  const userIds = ((members ?? []) as Array<{ user_id?: string | null }>)
-    .map((m) => m.user_id)
-    .filter((id): id is string => Boolean(id))
-
-  const lookupIds = userIds.length > 0 ? userIds : [orgId]
-  if (userIds.length === 0) {
-    console.warn(
-      "[email] resolveOrgNotificationRecipients: no org_members rows, falling back to the " +
-        "pre-079 profiles lookup. Correct for a backfilled organization, silent for one " +
-        "created after 079.",
-      { orgId }
+  let userIds = Array.from(
+    new Set(
+      ((members ?? []) as Array<{ user_id?: string | null }>)
+        .map((m) => m.user_id)
+        .filter((id): id is string => Boolean(id))
     )
+  )
+  if (userIds.length === 0) {
+    if (via === "service") {
+      console.error("[email] the organization has no members, so nobody can be written to", { orgId })
+      return NOBODY
+    }
+    // The caller's own client sees no other company's members. The id is tried as a person's,
+    // which is right only for a company created before migration 079.
+    userIds = [orgId]
   }
 
   const { data: profiles, error: profileErr } = await client
     .from("profiles")
     .select("id, email, full_name, company_name, notification_preferences")
-    .in("id", lookupIds)
-
+    .in("id", userIds)
   if (profileErr) {
-    console.error("[email] resolveOrgNotificationRecipients: profiles lookup failed", {
-      orgId,
-      code: profileErr.code,
-      message: profileErr.message,
-    })
-    return []
+    console.error("[email] recipient profiles lookup failed", { orgId, via, code: profileErr.code })
+    return null
   }
 
-  type Row = {
-    email?: string | null
-    full_name?: string | null
-    company_name?: string | null
-    notification_preferences?: { email?: unknown } | null
-  }
-
+  const actorEmail = options.excludeEmail?.trim().toLowerCase() || null
+  const seen = new Set<string>()
   const recipients: OrgRecipient[] = []
-  for (const row of (profiles ?? []) as Row[]) {
+  let withheld = 0
+  for (const row of (profiles ?? []) as RecipientProfileRow[]) {
     const email = row.email?.trim()
-    if (!email) continue
+    if (!row.id || !email) continue
+    const key = email.toLowerCase()
+    const isActor = (options.excludeUserId && row.id === options.excludeUserId) || key === actorEmail
     // Opted out only on an explicit false. Absent, null and malformed all mean opted in.
-    if (row.notification_preferences?.email === false) continue
+    if (isActor || row.notification_preferences?.email === false) {
+      withheld += 1
+      continue
+    }
+    // One email per person: two accounts may share an address.
+    if (seen.has(key)) continue
+    seen.add(key)
     recipients.push({
+      user_id: row.id,
       email,
       full_name: row.full_name ?? null,
       company_name: row.company_name ?? null,
     })
   }
 
-  if (recipients.length === 0) {
-    console.warn("[email] resolveOrgNotificationRecipients resolved nobody", { orgId, lookupIds })
+  if (recipients.length > 0) return { recipients, outcome: "found" }
+  return { recipients, outcome: withheld > 0 ? "withheld" : "unresolved" }
+}
+
+/**
+ * Everybody at an organization who is to be written to, and why the list is empty when it is.
+ * Never throws: a failed lookup must not undo what the user did.
+ *
+ * `client` is the caller's own client. It is used only when the service role cannot be.
+ */
+export async function lookupOrgNotificationRecipients(
+  orgId: OrgId | null | undefined,
+  client: RecipientLookupClient,
+  options: OrgRecipientOptions = {}
+): Promise<OrgRecipientLookup> {
+  if (!orgId) return NOBODY
+  try {
+    const service = options.serviceClient === undefined ? recipientServiceClient() : options.serviceClient
+    if (!service) {
+      console.error("[email] SUPABASE_SERVICE_ROLE_KEY is not configured, so another company's members cannot be read", {
+        orgId,
+      })
+    }
+    const found =
+      (service ? await readOrgRecipients(orgId, service, "service", options) : null) ??
+      (await readOrgRecipients(orgId, client, "caller", options)) ??
+      NOBODY
+    if (found.recipients.length === 0) {
+      console.warn("[email] an organization notification has no recipients", { orgId, outcome: found.outcome })
+    }
+    return found
+  } catch (e) {
+    console.error("[email] recipient lookup threw", { orgId, code: e instanceof Error ? e.name : "unknown" })
+    return NOBODY
   }
-  return recipients
+}
+
+/** The people only. For a caller that has no other address to fall back to. */
+export async function resolveOrgNotificationRecipients(
+  orgId: OrgId | null | undefined,
+  client: RecipientLookupClient,
+  options: OrgRecipientOptions = {}
+): Promise<OrgRecipient[]> {
+  return (await lookupOrgNotificationRecipients(orgId, client, options)).recipients
+}
+
+/**
+ * The first person the CALLER can already see at an organization, or null. Not a notification
+ * lookup: for a caller that stores or shows the address. It stays inside row level security, so it
+ * can never give a company an address it was not already allowed to read.
+ */
+export async function readOrgContactAsCaller(
+  orgId: OrgId | null | undefined,
+  client: RecipientLookupClient
+): Promise<OrgRecipient | null> {
+  if (!orgId) return null
+  return (await readOrgRecipients(orgId, client, "caller", {}))?.recipients[0] ?? null
+}
+
+/** How a recipient is greeted. Never blank, and never their address. */
+export function orgRecipientName(recipient: OrgRecipient): string {
+  return recipient.company_name?.trim() || recipient.full_name?.trim() || "there"
+}
+
+/**
+ * One separate email per recipient, so nobody sees a colleague's address. Resolves to how many
+ * Resend accepted, and never throws. `cc` goes on the first ACCEPTED email only: the copy is of the
+ * event, not of each person told.
+ */
+export async function sendToOrgRecipients(
+  recipients: OrgRecipient[],
+  build: (recipientName: string) => { subject: string; html: string; text?: string },
+  options: { cc?: string } = {},
+  send: typeof sendTransactionalEmail = sendTransactionalEmail
+): Promise<number> {
+  let accepted = 0
+  for (const recipient of recipients) {
+    try {
+      const sent = await send({
+        to: recipient.email,
+        ...(options.cc && accepted === 0 ? { cc: options.cc } : {}),
+        ...build(orgRecipientName(recipient)),
+      })
+      if (sent) accepted += 1
+    } catch (e) {
+      console.error("[email] not sent: building the message threw", { code: e instanceof Error ? e.name : "unknown" })
+    }
+  }
+  if (accepted < recipients.length) {
+    console.error("[email] some organization recipients were not emailed", { accepted, of: recipients.length })
+  }
+  return accepted
 }

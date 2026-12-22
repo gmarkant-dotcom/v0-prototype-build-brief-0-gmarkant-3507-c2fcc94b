@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { notifyPartnershipInvitation, notifyPartnershipAccepted } from '@/lib/notifications'
-import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { POOL_INVITE_NOT_EMAILED } from '@/lib/email-outcome-copy'
 import { hasLigamentAccount } from '@/lib/server/account-existence'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
@@ -952,31 +952,17 @@ export async function PATCH(request: NextRequest) {
         .eq('nda_gate_enforced', true)
         .is('nda_confirmed_at', null)
 
-      const partnerEmailFromInbox = (inboxRows || [])
-        .map((row) => (row.recipient_email || '').trim().toLowerCase())
-        .find(Boolean)
-      let partnerEmail = partnerEmailFromInbox || null
-      if (!partnerEmail && partnership.vendor_org_id) {
-        // PHASE 5: was `.from('profiles').eq('id', partnership.vendor_org_id)` - an
-        // ORGANIZATION id against the profiles table, resolving only while the two ids
-        // coincide. It returned nothing for any vendor created after 079 and the
-        // confirmation email was skipped in silence. resolveOrgNotificationRecipients() is
-        // the helper that already answers "who do we email for this organization".
-        const recipients = await resolveOrgNotificationRecipients(
-          orgIdFromColumn(partnership.vendor_org_id),
-          supabase
-        )
-        partnerEmail = (recipients[0]?.email || '').trim().toLowerCase() || null
-        if (!partnerEmail) {
-          console.error('[api] PATCH /partnerships: no notification recipient for the vendor organization', {
-            route,
-            partnershipId,
-            vendorOrgId: partnership.vendor_org_id,
+      // The address the RFP was sent to, when there is one. Otherwise everybody at the vendor
+      // organization, which this caller has just been proved to lead a partnership with.
+      const partnerEmailFromInbox =
+        (inboxRows || []).map((row) => (row.recipient_email || '').trim().toLowerCase()).find(Boolean) || null
+      const vendorRecipients = partnerEmailFromInbox
+        ? []
+        : await resolveOrgNotificationRecipients(orgIdFromColumn(partnership.vendor_org_id), supabase, {
+            excludeUserId: user.id,
           })
-        }
-      }
 
-      if (partnerEmail) {
+      if (partnerEmailFromInbox || vendorRecipients.length > 0) {
         const baseUrl = siteBaseUrl()
         const { data: agencyProfile } = await supabase
           .from('profiles')
@@ -986,17 +972,21 @@ export async function PATCH(request: NextRequest) {
         const agencyLabel =
           (agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency')
         const scopeName = (inboxRows?.[0]?.scope_item_name as string | undefined) || 'this scope'
-        await sendTransactionalEmail({
-          to: partnerEmail,
+        const ndaEmail = (recipientName: string) => ({
           subject: `Your NDA has been confirmed, ${scopeName} is now accessible`,
           html: buildBrandedEmailHtml({
             title: "NDA confirmed",
-            recipientName: partnerEmail,
+            recipientName,
             body: `${agencyLabel} has confirmed your NDA for ${scopeName}.\n\nYou can now log in and view the full RFP details and submit your bid.`,
             ctaText: "View RFP",
             ctaUrl: `${baseUrl}/partner/rfps`,
           }),
         })
+        if (partnerEmailFromInbox) {
+          await sendTransactionalEmail({ to: partnerEmailFromInbox, ...ndaEmail(partnerEmailFromInbox) })
+        } else {
+          await sendToOrgRecipients(vendorRecipients, ndaEmail)
+        }
       }
 
       return NextResponse.json({ partnership: updated })
@@ -1020,28 +1010,13 @@ export async function PATCH(request: NextRequest) {
         .single()
       if (error) throw error
 
-      let partnerEmail: string | null = null
-      if (partnership.vendor_org_id) {
-        // PHASE 5: was `.from('profiles').eq('id', partnership.vendor_org_id)` - an
-        // ORGANIZATION id against the profiles table, resolving only while the two ids
-        // coincide. It returned nothing for any vendor created after 079 and the
-        // confirmation email was skipped in silence. resolveOrgNotificationRecipients() is
-        // the helper that already answers "who do we email for this organization".
-        const recipients = await resolveOrgNotificationRecipients(
-          orgIdFromColumn(partnership.vendor_org_id),
-          supabase
-        )
-        partnerEmail = (recipients[0]?.email || '').trim().toLowerCase() || null
-        if (!partnerEmail) {
-          console.error('[api] PATCH /partnerships: no notification recipient for the vendor organization', {
-            route,
-            partnershipId,
-            vendorOrgId: partnership.vendor_org_id,
-          })
-        }
-      }
+      const vendorRecipients = await resolveOrgNotificationRecipients(
+        orgIdFromColumn(partnership.vendor_org_id),
+        supabase,
+        { excludeUserId: user.id }
+      )
 
-      if (partnerEmail) {
+      if (vendorRecipients.length > 0) {
         const baseUrl = siteBaseUrl()
         const { data: agencyProfile } = await supabase
           .from('profiles')
@@ -1049,17 +1024,16 @@ export async function PATCH(request: NextRequest) {
           .eq('id', user.id)
           .maybeSingle()
         const agencyLabel = (agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency')
-        await sendTransactionalEmail({
-          to: partnerEmail,
+        await sendToOrgRecipients(vendorRecipients, (recipientName) => ({
           subject: `${agencyLabel} has confirmed your MSA`,
           html: buildBrandedEmailHtml({
             title: "MSA confirmed",
-            recipientName: partnerEmail,
+            recipientName,
             body: `${agencyLabel} has confirmed your MSA on Ligament. Your partnership agreement is now on file.`,
             ctaText: "View Partnership",
             ctaUrl: `${baseUrl}/partner`,
           }),
-        })
+        }))
       }
 
       // Milestone: msa.confirm. This is the one milestone in the product that already had an
@@ -1191,37 +1165,23 @@ export async function PATCH(request: NextRequest) {
         // agency up in `profiles` by an ORGANIZATION id, ignored the error, and skipped the
         // email when it resolved to nothing - so a vendor accepting an invitation from any
         // agency created after 079 told that agency nothing at all.
-        const agencyProfile = (await resolveOrgNotificationRecipients(
+        const agencyRecipients = await resolveOrgNotificationRecipients(
           orgIdFromColumn(partnership.lead_org_id),
-          supabase
-        ))[0] ?? null
-        if (!agencyProfile?.email) {
-          console.error('[api] PATCH /partnerships: no notification recipient for the lead organization', {
-            route,
-            partnershipId,
-            leadOrgId: partnership.lead_org_id,
-            action: 'accept',
-          })
-        }
+          supabase,
+          { excludeUserId: user.id }
+        )
+        await sendToOrgRecipients(agencyRecipients, (recipientName) => ({
+          subject: `${partnerName} accepted your partnership invitation`,
+          html: buildBrandedEmailHtml({
+            title: "Vendor accepted invitation",
+            recipientName,
+            body: `${partnerName} has accepted your invitation and joined your vendor network on Ligament.\n\nThey are now available to receive RFP broadcasts from your agency.`,
+            ctaText: "View Vendor",
+            ctaUrl: `${siteBaseUrl()}/agency/pool`,
+          }),
+        }))
 
-        if (agencyProfile?.email) {
-          await sendTransactionalEmail({
-            to: agencyProfile.email,
-            subject: `${partnerName} accepted your partnership invitation`,
-            html: buildBrandedEmailHtml({
-              title: "Vendor accepted invitation",
-              recipientName:
-                agencyProfile.company_name?.trim() ||
-                agencyProfile.full_name?.trim() ||
-                agencyProfile.email?.trim() ||
-                "there",
-              body: `${partnerName} has accepted your invitation and joined your vendor network on Ligament.\n\nThey are now available to receive RFP broadcasts from your agency.`,
-              ctaText: "View Vendor",
-              ctaUrl: `${siteBaseUrl()}/agency/pool`,
-            }),
-          })
-        }
-        
+
         return NextResponse.json({ partnership: withoutPrivateReliability(withoutPrivateNotes(updated)) })
       } else if (status === 'terminated') {
         // Decline invitation.
@@ -1257,12 +1217,13 @@ export async function PATCH(request: NextRequest) {
         // handed it that power - a throw here would 500 the request and the vendor's decline
         // would not happen at all. Notifying the agency is strictly less important than
         // recording what the vendor did.
-        let declineRecipient: Awaited<ReturnType<typeof resolveOrgNotificationRecipients>>[number] | null = null
+        let declineRecipients: Awaited<ReturnType<typeof resolveOrgNotificationRecipients>> = []
         try {
-          declineRecipient = (await resolveOrgNotificationRecipients(
+          declineRecipients = await resolveOrgNotificationRecipients(
             orgIdFromColumn(partnership.lead_org_id),
-            supabase
-          ))[0] ?? null
+            supabase,
+            { excludeUserId: user.id }
+          )
         } catch (recipientErr) {
           console.error('[api] PATCH /partnerships: decline recipient lookup threw, declining anyway', {
             route,
@@ -1339,33 +1300,16 @@ export async function PATCH(request: NextRequest) {
           // agency could see it. That is the half of "a vendor cannot clear an invitation"
           // that was actually broken, and it is the half that gets worse the moment Phase 2
           // starts creating invitations nobody chose to send.
-          const agencyProfile = declineRecipient
-          if (!agencyProfile?.email) {
-            console.error('[api] PATCH /partnerships: no notification recipient for the lead organization', {
-              route,
-              partnershipId,
-              leadOrgId: partnership.lead_org_id,
-              action: 'decline',
-            })
-          }
-
-          if (agencyProfile?.email) {
-            await sendTransactionalEmail({
-              to: agencyProfile.email,
-              subject: `${partnerName} declined your partnership invitation`,
-              html: buildBrandedEmailHtml({
-                title: "Partnership invitation declined",
-                recipientName:
-                  agencyProfile.company_name?.trim() ||
-                  agencyProfile.full_name?.trim() ||
-                  agencyProfile.email?.trim() ||
-                  "there",
-                body: `${partnerName} has declined your partnership invitation on Ligament.\n\nYou can invite other vendors from your vendor pool or discover new ones in the marketplace.`,
-                ctaText: "View Vendor Pool",
-                ctaUrl: `${siteBaseUrl()}/agency/pool`,
-              }),
-            })
-          }
+          await sendToOrgRecipients(declineRecipients, (recipientName) => ({
+            subject: `${partnerName} declined your partnership invitation`,
+            html: buildBrandedEmailHtml({
+              title: "Partnership invitation declined",
+              recipientName,
+              body: `${partnerName} has declined your partnership invitation on Ligament.\n\nYou can invite other vendors from your vendor pool or discover new ones in the marketplace.`,
+              ctaText: "View Vendor Pool",
+              ctaUrl: `${siteBaseUrl()}/agency/pool`,
+            }),
+          }))
         } catch (emailErr) {
           console.error('Error sending partnership declined email:', emailErr)
         }
@@ -1450,6 +1394,7 @@ export async function PATCH(request: NextRequest) {
               leadOrgId: writeOrgId,
               vendorOrgId: (partnership.vendor_org_id as string | null) ?? null,
               partnerEmail: (partnership.partner_email as string | null) ?? null,
+              actorUserId: user.id,
               route,
             })
           } catch (audienceErr) {
