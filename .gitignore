@@ -19,3 +19,9 @@ node_modules/
 tsconfig.tsbuildinfo
 .env*
 tsconfig.tsbuildinfo
+
+# Scenario tool (scripts/scenario): run records, test passwords, captured email, saved browser sessions
+.scenario/
+!.env.scenario.example
+scripts/scenario/browser/test-results/
+scripts/scenario/browser/playwright-report/
