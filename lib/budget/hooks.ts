@@ -5,6 +5,7 @@ import { budgetFetch, BudgetApiError, projectBase } from "./client-api"
 import type {
   BudgetLine,
   CategoryMerge,
+  DocumentIngest,
   LedgerEntry,
   ProjectCategory,
   SourceDocument,
@@ -53,8 +54,9 @@ export const useLines = (projectId: string, includeArchived: boolean) =>
 export const useSummary = (projectId: string) =>
   useBudget<{ summary: EstimateVsActual }>(projectId ? `${projectBase(projectId)}/summary` : null)
 
+/** `feeder` is false until migration 123 adds the review columns (every entry then reads accepted). */
 export const useLedger = (projectId: string) =>
-  useBudget<{ entries: LedgerEntry[] }>(projectId ? `${projectBase(projectId)}/ledger?include_voided=1` : null)
+  useBudget<{ entries: LedgerEntry[]; feeder?: boolean }>(projectId ? `${projectBase(projectId)}/ledger?include_voided=1` : null)
 
 export const useDocuments = (projectId: string, includeArchived: boolean) =>
   useBudget<{ documents: SourceDocument[] }>(
@@ -67,11 +69,27 @@ export const usePartnerships = (projectId: string) =>
 export const useTemplate = (includeArchived: boolean) =>
   useBudget<{ categories: TemplateCategory[] }>(`/api/agency/budget/templates${includeArchived ? "?include_archived=1" : ""}`)
 
-/** The manual-reference prefix: a document row recorded for a manual ledger entry, with no file. */
+/** The manual-reference prefix: a document row recorded for a manual ledger entry, with no file (before 123). */
 export const manualBlobPrefix = (projectId: string) => `budget/${projectId}/manual/`
 
-export const isManualDocument = (doc: Pick<SourceDocument, "project_id" | "blob_path">) =>
-  doc.blob_path.startsWith(manualBlobPrefix(doc.project_id))
+/** Ruling 7: kind 'manual' after 123; before it, the placeholder prefix. */
+export const isManualDocument = (doc: Pick<SourceDocument, "project_id" | "blob_path" | "kind">) =>
+  doc.kind === "manual" || doc.blob_path === null || doc.blob_path.startsWith(manualBlobPrefix(doc.project_id))
+
+type FeederState = { enabled: boolean; ingests: DocumentIngest[] }
+
+/** How often the feeder is asked again while a document is being read. */
+export const FEEDER_POLL_MS = 30_000
+
+/**
+ * 123. The feeder's state for the project: no ingests and enabled false before 123. Asked again while a
+ * document is being read, so a read that finished elsewhere is never shown as stopped.
+ */
+export const useFeeder = (projectId: string) =>
+  useSWR<FeederState>(projectId ? `${projectBase(projectId)}/feeder` : null, (u: string) => budgetFetch<FeederState>(u), {
+    ...options,
+    refreshInterval: (data?: FeederState) => (data?.ingests.some((i) => i.state === "extracting") ? FEEDER_POLL_MS : 0),
+  })
 
 /** A date-only value ("2026-10-01") shown without a timezone shift. */
 export function formatDateOnly(value: string | null | undefined): string {

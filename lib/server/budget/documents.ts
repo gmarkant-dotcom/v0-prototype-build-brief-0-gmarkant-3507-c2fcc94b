@@ -2,13 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   BUDGET_RPCS,
   BUDGET_TABLES,
+  DOCUMENT_FEEDER_COLUMNS,
   RPC_PROJECT_ARG,
   SOURCE_DOCUMENT_COLUMNS,
   budgetBlobPrefix,
   cols,
   type SourceDocument,
 } from "./schema"
-import { fail, fromDbError, ok, type BudgetResult } from "./result"
+import { fail, fromDbError, isMissingColumn, ok, type BudgetResult } from "./result"
 import type { AgencyProject } from "./scope"
 
 /**
@@ -16,59 +17,61 @@ import type { AgencyProject } from "./scope"
  * a file. There is no vendor helper and no vendor route; a vendor's read of source_documents is
  * its own policy's business and is not exposed by this layer.
  *
- *  - recordDocumentUpload files an AGENCY document (uploader_side 'agency'; the INSERT policy
- *    admits nothing else). Vendor-provided documents are written by trusted server code that does
- *    not exist yet; that path is out of scope (docs/budget-spine-server-report.md).
+ *  - recordManualDocument files the "no file" document a manual ledger entry needs (ruling 7). After
+ *    123 it is kind 'manual' with no blob_path. Before 123 the kind column does not exist, so it
+ *    falls back to the UI run's placeholder path under budget/<projectId>/manual/ (no bytes). Files
+ *    are recorded only by the feeder's upload route (./feeder.ts), under ruling 8's path.
  *  - The visibility toggle needs a partnership (CHECK source_documents_toggle_needs_partnership).
  *  - Archive and unarchive go through 104's R3 functions, per project. They touch archived_at only
  *    and change no one's access.
  */
 
-function validBlobPath(projectId: string, blobPath: unknown): string | null {
-  if (typeof blobPath !== "string") return null
-  const path = blobPath.trim()
-  if (!path.startsWith(budgetBlobPrefix(projectId))) return null
-  if (path.includes("..") || path.includes("://") || path.length > 500) return null
-  return path
-}
+const SELECT_WITH_KIND = cols([...SOURCE_DOCUMENT_COLUMNS, ...DOCUMENT_FEEDER_COLUMNS])
 
 export async function listProjectDocuments(
   client: SupabaseClient,
   project: AgencyProject,
   opts: { includeArchived?: boolean } = {}
 ): Promise<BudgetResult<SourceDocument[]>> {
-  let query = client
-    .from(BUDGET_TABLES.sourceDocuments)
-    .select(cols(SOURCE_DOCUMENT_COLUMNS))
-    .eq("project_id", project.projectId)
-    .order("created_at", { ascending: true })
-  if (!opts.includeArchived) query = query.is("archived_at", null)
-  const { data, error } = await query
+  const read = (withKind: boolean) => {
+    let query = client
+      .from(BUDGET_TABLES.sourceDocuments)
+      .select(withKind ? SELECT_WITH_KIND : cols(SOURCE_DOCUMENT_COLUMNS))
+      .eq("project_id", project.projectId)
+      .order("created_at", { ascending: true })
+    if (!opts.includeArchived) query = query.is("archived_at", null)
+    return query
+  }
+  let { data, error } = await read(true)
+  if (error && isMissingColumn(error, DOCUMENT_FEEDER_COLUMNS)) ({ data, error } = await read(false))
   if (error) return fromDbError(error)
   return ok((data ?? []) as unknown as SourceDocument[])
 }
 
-export async function recordDocumentUpload(
+/** Ruling 7: the document behind a manual ledger entry. No file, no path from the browser. */
+export async function recordManualDocument(
   client: SupabaseClient,
   project: AgencyProject,
-  input: { fileName: unknown; blobPath: unknown; partnershipId?: unknown }
+  input: { fileName: unknown }
 ): Promise<BudgetResult<SourceDocument>> {
   const file_name = typeof input.fileName === "string" ? input.fileName.trim() : ""
-  if (!file_name || file_name.length > 300) return fail("invalid", "A document needs a file name")
-  const blob_path = validBlobPath(project.projectId, input.blobPath)
-  if (!blob_path) return fail("invalid", `The file must be stored under ${budgetBlobPrefix(project.projectId)}`)
-  let partnership_id: string | null = null
-  if (input.partnershipId !== undefined && input.partnershipId !== null) {
-    if (typeof input.partnershipId !== "string" || !input.partnershipId) return fail("invalid", "Invalid partnership")
-    partnership_id = input.partnershipId
-  }
+  if (!file_name || file_name.length > 300) return fail("invalid", "A document needs a name")
+  const base = { project_id: project.projectId, partnership_id: null, uploader_side: "agency", visible_to_vendor: false, file_name }
 
+  const after = await client
+    .from(BUDGET_TABLES.sourceDocuments)
+    .insert({ ...base, kind: "manual", blob_path: null })
+    .select(SELECT_WITH_KIND)
+    .single()
+  if (!after.error) return ok(after.data as unknown as SourceDocument)
+  if (!isMissingColumn(after.error, DOCUMENT_FEEDER_COLUMNS)) return fromDbError(after.error)
+
+  // Before 123: the placeholder path, generated here (never taken from the request).
   const { data, error } = await client
     .from(BUDGET_TABLES.sourceDocuments)
-    .insert({ project_id: project.projectId, partnership_id, uploader_side: "agency", visible_to_vendor: false, file_name, blob_path })
+    .insert({ ...base, blob_path: `${budgetBlobPrefix(project.projectId)}manual/${crypto.randomUUID()}` })
     .select(cols(SOURCE_DOCUMENT_COLUMNS))
     .single()
-  // 23514 from source_documents_guard: the partnership is not this project's agency's.
   if (error) return fromDbError(error)
   return ok(data as unknown as SourceDocument)
 }

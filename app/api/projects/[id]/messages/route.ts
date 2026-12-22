@@ -5,6 +5,7 @@ import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/li
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
+import { readVendorProjects } from '@/lib/server/vendor-projects'
 
 export const dynamic = 'force-dynamic'
 
@@ -189,13 +190,7 @@ export async function POST(
     console.log('[api] start', { route, method: 'POST', userId: user.id, role: profile?.role ?? null, acting })
 
     let counterpartUserId: string | null = null
-    let projectMeta: { title: string | null; org_id: string | null } | null = null
-    const { data: projectForEmail } = await supabase
-      .from('projects')
-      .select('title, org_id')
-      .eq('id', projectId)
-      .maybeSingle()
-    projectMeta = projectForEmail
+    let projectMeta: { name: string | null; org_id: string | null } | null = null
 
     if (acting === 'agency') {
       // G1: active_role only CHOOSES this branch; the gate decides whether it is served.
@@ -204,7 +199,7 @@ export async function POST(
       // Agency must own the project
       const { data: project } = await supabase
         .from('projects')
-        .select('id')
+        .select('id, name, org_id')
         .eq('id', projectId)
         .in('org_id', callerOrgIds)
         .single()
@@ -212,6 +207,7 @@ export async function POST(
       if (!project) {
         return NextResponse.json({ error: 'Project not found' }, { status: 404 })
       }
+      projectMeta = project
       if (assignmentId) {
         const { data: assignOnProject } = await supabase
           .from('project_assignments')
@@ -256,6 +252,11 @@ export async function POST(
           return NextResponse.json({ error: 'Assignment not found' }, { status: 404 })
         }
       }
+      // 126: the vendor-safe read, awarded work only. On work not yet awarded the message is saved and
+      // no email is sent.
+      const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+      if (projectErr) console.error('[messages] project read failed, no email', { projectId, code: projectErr.code })
+      projectMeta = vendorProjects[0] ?? null
       counterpartUserId = projectMeta?.org_id || null
     } else {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
@@ -292,7 +293,7 @@ export async function POST(
         if (recipientEmail) {
           const senderName =
             profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
-          const projectName = projectMeta?.title?.trim() || 'Project'
+          const projectName = projectMeta?.name?.trim() || 'Project'
           const viewPath =
             acting === 'agency'
               ? `/partner/projects`

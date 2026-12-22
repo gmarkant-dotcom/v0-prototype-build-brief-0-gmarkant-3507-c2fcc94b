@@ -145,7 +145,7 @@ export async function GET() {
     // their results and nothing else.
     // -----------------------------------------------------------------
     const [projectResult, memberResult, partnershipResult] = await Promise.all([
-      supabase.from("projects").select("id, title").eq("org_id", orgId),
+      supabase.from("projects").select("id, name").eq("org_id", orgId),
       supabase.from("org_members").select("user_id").eq("org_id", orgId),
       // QUERY E. lead_org_id, never vendor_org_id: a partnership row is readable from both
       // sides, and scoping on "an org on this partnership" would let the vendor's own
@@ -183,7 +183,7 @@ export async function GET() {
     }
     const projectTitleById = new Map<string, string>()
     for (const row of (projectResult.data ?? []) as Array<Record<string, unknown>>) {
-      if (typeof row.id === "string") projectTitleById.set(row.id, String(row.title ?? "").trim())
+      if (typeof row.id === "string") projectTitleById.set(row.id, String(row.name ?? "").trim())
     }
     const projectIds = [...projectTitleById.keys()]
 

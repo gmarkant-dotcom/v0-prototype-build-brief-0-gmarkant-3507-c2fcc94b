@@ -18,6 +18,7 @@ import {
 } from '@/lib/notifications'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
+import { readVendorProjects } from '@/lib/server/vendor-projects'
 
 export const dynamic = 'force-dynamic'
 
@@ -122,7 +123,7 @@ export async function POST(
 
     const { data: project } = await supabase
       .from('projects')
-      .select('org_id, status, title')
+      .select('org_id, status, name')
       .eq('id', projectId)
       .single()
 
@@ -168,7 +169,7 @@ export async function POST(
       status: 'invited',
     }
     if (notes) {
-      insertPayload.bid_notes = notes
+      insertPayload.notes = notes
     }
 
     const { data: assignment, error } = await supabase
@@ -203,7 +204,7 @@ export async function POST(
       .single()
 
     const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency'
-    const projectName = project.title || 'Project'
+    const projectName = project.name || 'Project'
 
     await notifyProjectAssignment(
       supabase,
@@ -297,8 +298,7 @@ export async function PATCH(
       .from('project_assignments')
       .select(`
         *,
-        partnership:partnerships(lead_org_id, vendor_org_id),
-        project:projects(id, org_id, title, status)
+        partnership:partnerships(lead_org_id, vendor_org_id)
       `)
       .eq('id', assignmentId)
       .eq('project_id', projectId)
@@ -308,8 +308,19 @@ export async function PATCH(
       return NextResponse.json({ error: 'Assignment not found' }, { status: 404 })
     }
 
-    const isAgency = callerOwnsOrg(callerOrgIds, assignment.project.org_id)
-    const isPartner = callerOwnsOrg(callerOrgIds, assignment.partnership.vendor_org_id)
+    // 126: the project is not embedded above, because a vendor cannot read the project row. Only the
+    // partnership's lead organization reads it here, and only its own project.
+    const { data: project } = callerOwnsOrg(callerOrgIds, assignment.partnership?.lead_org_id)
+      ? await supabase
+          .from('projects')
+          .select('id, org_id, name, status')
+          .eq('id', projectId)
+          .in('org_id', callerOrgIds)
+          .maybeSingle()
+      : { data: null }
+
+    const isAgency = Boolean(project)
+    const isPartner = callerOwnsOrg(callerOrgIds, assignment.partnership?.vendor_org_id)
 
     if (!isAgency && !isPartner) {
       return NextResponse.json({ error: 'Access denied' }, { status: 403 })
@@ -339,7 +350,10 @@ export async function PATCH(
         .single()
 
       const partnerName = partnerProfile?.company_name || partnerProfile?.full_name || 'Vendor'
-      const projectTitle = assignment.project?.title || 'Project'
+      // 126: the vendor-safe read answers only for awarded work, so an invited vendor usually gets no
+      // name here. The reader is the agency that owns the project, hence "your project".
+      const { data: vendorProjects } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+      const projectTitle = vendorProjects[0]?.name?.trim() || 'your project'
 
       await notifyProjectResponse(
         supabase,
@@ -412,8 +426,7 @@ export async function PATCH(
 
       if (status === 'awarded') {
         const preAward = new Set(['draft', 'onboarding'])
-        const proj = assignment.project as { status?: string | null } | null | undefined
-        const ps = String(proj?.status ?? '').toLowerCase()
+        const ps = String(project?.status ?? '').toLowerCase()
         if (preAward.has(ps)) {
           const { error: projUpdErr } = await supabase
             .from('projects')
@@ -438,7 +451,7 @@ export async function PATCH(
           .single()
 
         const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency'
-        const projectTitle = assignment.project?.title || 'Project'
+        const projectTitle = project?.name || 'Project'
 
         await notifyProjectAwarded(
           supabase,

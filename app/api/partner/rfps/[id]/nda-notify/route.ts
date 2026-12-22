@@ -32,8 +32,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const { data: inbox, error: inboxError } = await supabase
       .from("partner_rfp_inbox")
       .select(
-        // Step C: master_rfp_json was selected here and never read.
-        "id, lead_org_id, vendor_org_id, recipient_email, project_id, scope_item_name, nda_gate_enforced, agency_nda_notified_at"
+        // The project name comes from the vendor's own copy of the RFP. This is before an award, so
+        // the vendor cannot read the project (126).
+        "id, lead_org_id, vendor_org_id, recipient_email, scope_item_name, nda_gate_enforced, agency_nda_notified_at, project_name:master_rfp_json->>projectName"
       )
       .eq("id", id)
       .maybeSingle<{
@@ -41,10 +42,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         lead_org_id: string
         vendor_org_id: string | null
         recipient_email: string | null
-        project_id: string | null
         scope_item_name: string | null
         nda_gate_enforced: boolean | null
         agency_nda_notified_at: string | null
+        project_name: string | null
       }>()
 
     if (inboxError) return NextResponse.json({ error: "Failed to load RFP" }, { status: 500 })
@@ -72,12 +73,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
     // 079: an ORGANISATION id. This is the one of the eleven that already failed loudly
     // (it 500s below rather than skipping), and it keeps doing so.
-    const [agencyRecipients, { data: projectRow }] = await Promise.all([
-      resolveOrgNotificationRecipients(orgIdFromColumn(inbox.lead_org_id), supabase),
-      inbox.project_id
-        ? supabase.from("projects").select("id, title").eq("id", inbox.project_id).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ])
+    const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(inbox.lead_org_id), supabase)
     const agencyProfile = agencyRecipients[0] ?? null
 
     if (!agencyProfile?.email) {
@@ -89,7 +85,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
     const partnerName = profile?.company_name || profile?.full_name || profile?.email || "Vendor"
     const scopeName = inbox.scope_item_name || "Scope"
-    const projectName = (projectRow as { title?: string } | null)?.title || "Project"
+    const projectName = inbox.project_name?.trim() || "Project"
     const baseUrl = siteBaseUrl()
     const agencyRecipient =
       agencyProfile.company_name?.trim() ||

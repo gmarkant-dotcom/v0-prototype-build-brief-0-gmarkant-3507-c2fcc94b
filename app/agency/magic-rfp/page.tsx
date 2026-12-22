@@ -49,6 +49,7 @@ import { HelpTerm } from "@/components/help-term"
 import {
   RELEASE_BUDGET_HINT,
   RELEASE_BUDGET_LABEL,
+  RELEASE_BUDGET_NO_FIGURE,
   SHOW_CLIENT_TO_VENDORS_HINT,
 } from "@/lib/rfp-record-copy"
 import { MAX_RFP_EVALUATION_CRITERIA, type RfpEvaluationCriterion } from "@/lib/rfp-evaluation-criteria"
@@ -289,7 +290,6 @@ function MagicRfpContent() {
           projectName: parsed.projectName || prev.projectName,
           clientName: parsed.clientName || prev.clientName,
           scopeDescription: parsed.scopeDescription || prev.scopeDescription,
-          budgetRange: parsed.budgetRange || prev.budgetRange,
           timeline: parsed.timeline || prev.timeline,
         }))
         sessionStorage.removeItem("magic_rfp_prefill")
@@ -310,14 +310,17 @@ function MagicRfpContent() {
     supabase.auth.getUser().then(({ data: { user } }) => setAgencyId(user?.id ?? null))
   }, [])
 
-  const useSelectedProjectData = async () => {
+  // The project's overall budget is never read here: the budget box goes to the vendor when "release
+  // budget" is on, so it holds only what someone typed (owner ruling 2026-12-22). A figure typed for
+  // one project is cleared when another is selected.
+  const useSelectedProjectData = async (opts: { keepTypedBudget: boolean }) => {
     if (!selectedProject?.id) return
     setLoadingProjectData(true)
     try {
       const supabase = createClient()
       const { data } = await supabase
         .from("projects")
-        .select("id, name, client_name, description, budget_range, start_date, end_date")
+        .select("id, name, client_name, description, start_date, end_date")
         .eq("id", selectedProject.id)
         .maybeSingle()
 
@@ -327,13 +330,13 @@ function MagicRfpContent() {
             .join(" – ")
         : ""
 
-      setBrief({
+      setBrief((prev) => ({
         projectName: (data?.name as string) || selectedProject.name || "",
         clientName: (data?.client_name as string) || selectedProject.client || "",
         scopeDescription: (data?.description as string) || "",
-        budgetRange: (data?.budget_range as string) || "",
+        budgetRange: opts.keepTypedBudget ? prev.budgetRange : "",
         timeline: dateRange,
-      })
+      }))
     } finally {
       setLoadingProjectData(false)
     }
@@ -343,7 +346,7 @@ function MagicRfpContent() {
   // but only if "Use Selected Project" was already clicked once for this session.
   useEffect(() => {
     if (hasUsedSelectedProject && selectedProject?.id) {
-      void useSelectedProjectData()
+      void useSelectedProjectData({ keepTypedBudget: false })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProject?.id])
@@ -544,8 +547,9 @@ function MagicRfpContent() {
   const briefValid =
     brief.projectName.trim().length > 0 &&
     brief.clientName.trim().length > 0 &&
-    brief.scopeDescription.trim().length > 0 &&
-    brief.budgetRange.trim().length > 0
+    brief.scopeDescription.trim().length > 0
+  // The budget is optional: empty means none is shared, and the form says so.
+  const budgetEntered = brief.budgetRange.trim().length > 0
 
   const handleEmailChange = (id: string, email: string) => {
     setRecipients((prev) => prev.map((r) => (r.id === id ? { ...r, email, checkResult: null } : r)))
@@ -810,7 +814,7 @@ function MagicRfpContent() {
                   disabled={!selectedProject?.id || loadingProjectData}
                   onClick={() => {
                     setHasUsedSelectedProject(true)
-                    void useSelectedProjectData()
+                    void useSelectedProjectData({ keepTypedBudget: true })
                   }}
                   className="border-border text-foreground-muted hover:bg-white/5 flex items-center gap-2"
                 >
@@ -865,7 +869,7 @@ function MagicRfpContent() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
-                      Budget range
+                      Budget range <span className="text-foreground-muted/60 normal-case">(optional)</span>
                     </label>
                     <Input
                       value={brief.budgetRange}
@@ -1096,6 +1100,9 @@ function MagicRfpContent() {
                       <span className="font-mono text-xs text-foreground">{RELEASE_BUDGET_LABEL}</span>
                     </label>
                     <p className="font-mono text-2xs text-foreground-muted">{RELEASE_BUDGET_HINT}</p>
+                    {releaseBudget && !budgetEntered && (
+                      <p role="status" className="font-mono text-2xs text-amber-300">{RELEASE_BUDGET_NO_FIGURE}</p>
+                    )}
                   </div>
                 </div>
 
@@ -1276,7 +1283,7 @@ function MagicRfpContent() {
                     key: LIGHTNING_LINE_KEY,
                     name: brief.projectName,
                     description: brief.scopeDescription,
-                    budgetReleased: releaseBudget,
+                    budgetReleased: releaseBudget && budgetEntered,
                   }),
                 ],
               }}

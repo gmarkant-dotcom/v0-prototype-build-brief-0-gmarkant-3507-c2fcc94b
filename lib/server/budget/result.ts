@@ -42,6 +42,18 @@ export function isBudgetSpineMissing(err: DbError): boolean {
 
 export const DISABLED = fail("disabled", "Budget spine not enabled")
 
+/**
+ * 42703 (undefined column) or PGRST204 (column not in the schema cache) naming one of `names`, or
+ * naming nothing at all. Used for optional columns added by a later migration (116, 117, 123): the
+ * caller retries without them. Checked BEFORE fromDbError, which would read the message as "spine
+ * not enabled".
+ */
+export function isMissingColumn(err: DbError, names: readonly string[]): boolean {
+  if (!err || (err.code !== "42703" && err.code !== "PGRST204")) return false
+  const text = `${err.message ?? ""} ${err.details ?? ""}`
+  return text.trim() === "" || names.some((n) => text.includes(n))
+}
+
 export function fromDbError(err: NonNullable<DbError>): BudgetFail {
   if (isBudgetSpineMissing(err)) return DISABLED
   const code = err.code ?? null

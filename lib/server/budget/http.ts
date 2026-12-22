@@ -92,3 +92,6 @@ export function serverError(where: string, e: unknown): NextResponse {
 }
 
 export const includeArchived = (req: Request) => new URL(req.url).searchParams.get("include_archived") === "1"
+
+/** The same-origin path of a project's budget routes (lib/budget/client-api.ts projectBase, server side). */
+export const projectBaseUrl = (projectId: string) => `/api/agency/budget/projects/${encodeURIComponent(projectId)}`

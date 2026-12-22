@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { BUDGET_TABLES, LEDGER_ENTRY_COLUMNS, cols, type LedgerEntry } from "./schema"
-import { fail, fromDbError, ok, parseMoney, toNumber, type BudgetResult } from "./result"
+import { BUDGET_TABLES, LEDGER_ENTRY_COLUMNS, LEDGER_FEEDER_COLUMNS, cols, type LedgerEntry, type ReviewState } from "./schema"
+import { fail, fromDbError, isMissingColumn, ok, parseMoney, toNumber, type BudgetResult } from "./result"
 import type { AgencyProject } from "./scope"
 
 /**
@@ -12,31 +12,55 @@ import type { AgencyProject } from "./scope"
  *
  * original_category_id is never sent: 104's trigger sets it from category_id on insert and
  * refuses any change afterwards.
+ *
+ * 123 (the actuals feeder) adds review_state, reviewed_at, reviewed_by, suspected_duplicate_of and
+ * refund_of. They are read when they exist; before 123 every entry reads 'accepted' with the other
+ * four null. Nothing here sends review_state: 123's guard files any entry with a confidence below
+ * 0.7 for review on its own (ruling 2). Review actions live in ./feeder.ts.
  */
 
-function normalizeEntry(row: Record<string, unknown>): LedgerEntry {
+const REVIEW_STATES: readonly ReviewState[] = ["needs_review", "accepted", "rejected"]
+
+export function normalizeEntry(row: Record<string, unknown>): LedgerEntry {
   const entry = row as unknown as LedgerEntry
+  const state = REVIEW_STATES.includes(row.review_state as ReviewState) ? (row.review_state as ReviewState) : "accepted"
+  const str = (v: unknown) => (typeof v === "string" ? v : null)
   return {
     ...entry,
     amount: toNumber(row.amount),
     category_confidence: row.category_confidence === null || row.category_confidence === undefined ? null : toNumber(row.category_confidence),
+    review_state: state,
+    reviewed_at: str(row.reviewed_at),
+    reviewed_by: str(row.reviewed_by),
+    suspected_duplicate_of: str(row.suspected_duplicate_of),
+    refund_of: str(row.refund_of),
   }
 }
+
+export const LEDGER_SELECT_WITH_FEEDER = cols([...LEDGER_ENTRY_COLUMNS, ...LEDGER_FEEDER_COLUMNS])
 
 export async function listLedgerEntries(
   client: SupabaseClient,
   project: AgencyProject,
   opts: { includeVoided?: boolean } = {}
-): Promise<BudgetResult<LedgerEntry[]>> {
-  let query = client
-    .from(BUDGET_TABLES.ledgerEntries)
-    .select(cols(LEDGER_ENTRY_COLUMNS))
-    .eq("project_id", project.projectId)
-    .order("created_at", { ascending: true })
-  if (!opts.includeVoided) query = query.is("voided_at", null)
-  const { data, error } = await query
+): Promise<BudgetResult<LedgerEntry[]> & { feeder?: boolean }> {
+  const read = (withFeeder: boolean) => {
+    let query = client
+      .from(BUDGET_TABLES.ledgerEntries)
+      .select(withFeeder ? LEDGER_SELECT_WITH_FEEDER : cols(LEDGER_ENTRY_COLUMNS))
+      .eq("project_id", project.projectId)
+      .order("created_at", { ascending: true })
+    if (!opts.includeVoided) query = query.is("voided_at", null)
+    return query
+  }
+  let feeder = true
+  let { data, error } = await read(true)
+  if (error && isMissingColumn(error, LEDGER_FEEDER_COLUMNS)) {
+    feeder = false
+    ;({ data, error } = await read(false))
+  }
   if (error) return fromDbError(error)
-  return ok(((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeEntry))
+  return { ...ok(((data ?? []) as unknown as Record<string, unknown>[]).map(normalizeEntry)), feeder }
 }
 
 const optionalText = (v: unknown, max: number): string | null =>

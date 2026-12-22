@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
+import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 
 /** Partner marks NDA or SOW as signed (or lead agency updates status). */
@@ -59,12 +60,6 @@ export async function PATCH(
       .eq('id', user.id)
       .single()
 
-    const { data: projectRow } = await supabase
-      .from('projects')
-      .select('org_id, title')
-      .eq('id', projectId)
-      .single()
-
     // Acting role, not signup role - see lib/acting-role.ts. Branching on role denied a
     // dual-role vendor (role='agency', active_role='partner') the right to sign their own
     // assignment agreement, because isPartner could never be true for them.
@@ -75,6 +70,18 @@ export async function PATCH(
     // authorization check should fail.
     const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
     const isPartner = acting === 'partner' && callerOwnsOrg(callerOrgIds, partnership?.vendor_org_id)
+
+    // 126: a vendor reads a project only through readVendorProjects, which answers only for awarded
+    // work. On work not yet awarded the agreement still saves, and no email is sent.
+    let projectRow: { org_id: string; name: string | null } | null = null
+    if (isPartner) {
+      const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+      if (projectErr) console.error('agreement PATCH: project read failed, no email', { projectId, code: projectErr.code })
+      projectRow = vendorProjects[0] ?? null
+    } else if (acting === 'agency') {
+      const { data } = await supabase.from('projects').select('org_id, name').eq('id', projectId).maybeSingle()
+      projectRow = data
+    }
     const isAgency = acting === 'agency' && callerOwnsOrg(callerOrgIds, projectRow?.org_id)
 
     if (!isPartner && !isAgency) {
@@ -108,7 +115,7 @@ export async function PATCH(
     const counterpartUserId = isPartner ? projectRow?.org_id || null : partnership?.vendor_org_id || null
     const partyName =
       profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
-    const projectName = projectRow?.title?.trim() || 'Project'
+    const projectName = projectRow?.name?.trim() || 'Project'
     try {
       if (counterpartUserId) {
         const { data: counterpartProfile } = await supabase

@@ -1,16 +1,17 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Ban } from "lucide-react"
+import { Ban, Check, Link2, Tags, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { BudgetDialog } from "./budget-dialog"
 import { ActionMessage, BudgetErrorState, BudgetLoading, labelClass, QuietEmpty, selectClass } from "./budget-states"
-import { formatDateOnly, isManualDocument, manualBlobPrefix, useChart, useDocuments, useLedger, useLines } from "@/lib/budget/hooks"
+import { formatDateOnly, isManualDocument, useChart, useDocuments, useLedger, useLines } from "@/lib/budget/hooks"
 import { useRefreshProject } from "@/lib/budget/use-refresh"
 import { budgetPost, errorMessage, projectBase } from "@/lib/budget/client-api"
 import { centsToDecimalString, formatCents, parseMoneyToCents, toCentsFromApi } from "@/lib/budget/money"
+import { summarizeActual } from "@/lib/budget/feeder/rules"
 import type { LedgerEntry, SourceDocument } from "@/lib/server/budget/schema"
 
 /**
@@ -18,13 +19,27 @@ import type { LedgerEntry, SourceDocument } from "@/lib/server/budget/schema"
  * kept, with a reason; voided entries stay listed, struck through, and are excluded from Actual.
  *
  * Every entry needs a source document (ledger_entries.source_document_id is NOT NULL in 104). A
- * manual entry with no file records a "manual reference" document first, under
- * budget/<projectId>/manual/, with no bytes behind it. docs/budget-actuals-feeder-plan.md proposes
- * a real document kind for this.
+ * manual entry records a manual document first (ruling 7: kind 'manual' after migration 123; the old
+ * placeholder path before it, chosen by the server).
+ *
+ * THE REVIEW QUEUE (the actuals feeder, migration 123). Entries read from an upload that need a
+ * person: confidence below 0.7 (ruling 2), refunds, other currencies, suggested new categories,
+ * missing dates or payees, suspected duplicates. Lowest confidence first. Accept, change the
+ * category (ruling 3: an accepted entry may be re-categorised too; the original category is kept),
+ * or reject (an R2 void). Pending entries COUNT toward Actual (ruling 2b) and the total says how much
+ * of it is pending. The model's reasoning is shown as plain text only.
  */
 
 const MANUAL = "__manual__"
 const th = "px-3 py-2 font-mono text-2xs uppercase tracking-wider text-foreground-muted"
+const chip = "inline-flex rounded-full border px-2 py-0.5 font-mono text-2xs uppercase tracking-wider"
+
+type Dialog =
+  | { kind: "void"; entry: LedgerEntry }
+  | { kind: "recategorise"; entry: LedgerEntry }
+  | { kind: "reject"; entry: LedgerEntry }
+  | { kind: "refund"; entry: LedgerEntry }
+  | null
 
 export function LedgerTab({ projectId }: { projectId: string }) {
   const ledger = useLedger(projectId)
@@ -37,9 +52,13 @@ export function LedgerTab({ projectId }: { projectId: string }) {
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({ date: "", payee: "", amount: "", categoryId: "", lineId: "", documentId: "" })
-  const [voiding, setVoiding] = useState<LedgerEntry | null>(null)
+  const [dialog, setDialog] = useState<Dialog>(null)
   const [keepId, setKeepId] = useState("")
   const [reason, setReason] = useState("")
+  const [moveTo, setMoveTo] = useState({ categoryId: "", lineId: "" })
+  const [originalId, setOriginalId] = useState("")
+
+  const feeder = ledger.data?.feeder === true
 
   const model = useMemo(() => {
     const entries = (() => {
@@ -56,8 +75,12 @@ export function LedgerTab({ projectId }: { projectId: string }) {
     const docs = documents.data?.documents ?? []
     const docById = new Map(docs.map((d) => [d.id, d]))
     const active = entries.filter((e) => !e.voided_at)
-    const activeCents = active.reduce((a, e) => a + toCentsFromApi(e.amount), 0)
-    return { entries, categoryName, liveCategories, allLines, lineName, docs, docById, active, activeCents }
+    const actual = summarizeActual(entries.map((e) => ({ amountCents: toCentsFromApi(e.amount), voided: Boolean(e.voided_at), reviewState: e.review_state })))
+    const queue = active
+      .filter((e) => e.review_state === "needs_review")
+      .sort((a, b) => (a.category_confidence ?? 1) - (b.category_confidence ?? 1) || a.created_at.localeCompare(b.created_at))
+    const byId = new Map(entries.map((e) => [e.id, e]))
+    return { entries, categoryName, liveCategories, allLines, lineName, docs, docById, active, actual, queue, byId }
   }, [ledger.data, chart.data, lines.data, documents.data])
 
   if (ledger.isLoading || chart.isLoading || lines.isLoading || documents.isLoading) return <BudgetLoading label="Loading ledger" />
@@ -79,11 +102,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
     try {
       if (documentId === MANUAL) {
         manualName = `Manual entry: ${form.payee.trim() || "no payee"}${form.date ? ` (${form.date})` : ""}`.slice(0, 300)
-        const rec = await budgetPost<{ document: SourceDocument }>(`${base}/documents`, {
-          action: "record",
-          fileName: manualName,
-          blobPath: `${manualBlobPrefix(projectId)}${crypto.randomUUID()}`,
-        })
+        const rec = await budgetPost<{ document: SourceDocument }>(`${base}/documents`, { action: "manual", fileName: manualName })
         documentId = rec.document.id
       }
     } catch (e) {
@@ -114,31 +133,146 @@ export function LedgerTab({ projectId }: { projectId: string }) {
     }
   }
 
-  async function confirmVoid() {
-    if (!voiding || !reason.trim()) return
+  async function run(action: () => Promise<unknown>, ok: string) {
     setBusy(true)
+    setMessage(null)
     try {
-      await budgetPost(`${base}/ledger/${voiding.id}/void`, { reason: reason.trim(), duplicateOf: keepId || null })
-      setMessage({ tone: "ok", text: `Entry voided${keepId ? " as a duplicate" : ""}. It stays in the ledger and no longer counts toward Actual.` })
-      setVoiding(null)
-      await refresh()
+      await action()
+      setMessage({ tone: "ok", text: ok })
+      setDialog(null)
     } catch (e) {
       setMessage({ tone: "error", text: errorMessage(e) })
     } finally {
       setBusy(false)
+      await refresh()
     }
   }
 
-  const linesForCategory = model.allLines.filter((l) => !l.archived_at && l.category_id === form.categoryId)
+  const review = (entry: LedgerEntry, body: Record<string, unknown>) => budgetPost(`${base}/ledger/${entry.id}/review`, body)
+
+  function openVoid(entry: LedgerEntry, keep = "") {
+    setKeepId(keep)
+    setReason(keep ? "Duplicate" : "")
+    setDialog({ kind: "void", entry })
+  }
+
+  const linesForCategory = (categoryId: string) => model.allLines.filter((l) => !l.archived_at && l.category_id === categoryId)
+  const refundCandidates = (refund: LedgerEntry) =>
+    model.active.filter((x) => x.id !== refund.id && toCentsFromApi(x.amount) > 0 && !x.refund_of)
+
+  const flags = (e: LedgerEntry) => {
+    const out: string[] = []
+    if (e.suspected_duplicate_of) out.push("Suspected duplicate")
+    if (toCentsFromApi(e.amount) < 0) out.push(e.refund_of ? "Refund, linked" : "Refund or credit")
+    return out
+  }
 
   return (
     <div className="space-y-6">
       <div className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">
         {model.active.length} {model.active.length === 1 ? "entry" : "entries"} · {model.entries.length - model.active.length} voided · Actual{" "}
-        {formatCents(model.activeCents)}
+        {formatCents(model.actual.actualCents)}
+        {model.actual.pendingCount > 0 ? `, including ${formatCents(model.actual.pendingCents)} pending review` : ""}
       </div>
 
       <ActionMessage message={message} />
+
+      {feeder && model.queue.length > 0 ? (
+        <section className="rounded-lg border border-warning/40 bg-warning/5 p-4 space-y-3">
+          <div>
+            <div className={labelClass}>Waiting for review · {model.queue.length}</div>
+            <p className="text-xs text-foreground-muted mt-1">
+              Read from uploaded files and not yet confirmed. They already count toward Actual. Lowest confidence first.
+            </p>
+          </div>
+          <ul className="divide-y divide-border rounded-lg border border-border bg-background/40">
+            {model.queue.map((e) => {
+              const doc = model.docById.get(e.source_document_id)
+              const dup = e.suspected_duplicate_of ? model.byId.get(e.suspected_duplicate_of) : undefined
+              return (
+                <li key={e.id} className="px-3 py-3 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-sm text-foreground">
+                        {e.payee_name || "No payee"} · {formatDateOnly(e.entry_date)} ·{" "}
+                        <span className="font-mono">{formatCents(toCentsFromApi(e.amount))}</span>
+                      </div>
+                      <div className="text-xs text-foreground-muted">
+                        {model.categoryName.get(e.category_id) ?? "-"}
+                        {e.budget_line_id ? ` · ${model.lineName.get(e.budget_line_id) ?? "a line"}` : " · not on a line"}
+                        {e.category_confidence !== null ? ` · confidence ${Math.round(e.category_confidence * 100)}%` : ""}
+                        {doc ? ` · from ${doc.file_name}` : ""}
+                      </div>
+                      {e.category_reasoning ? <p className="text-xs text-foreground-muted whitespace-pre-wrap break-words">{e.category_reasoning}</p> : null}
+                      <div className="flex flex-wrap gap-2">
+                        {flags(e).map((f) => (
+                          <span key={f} className={`${chip} border-warning/40 bg-warning/10 text-warning`}>
+                            {f}
+                          </span>
+                        ))}
+                      </div>
+                      {dup ? <p className="text-xs text-foreground-muted">Looks like: {entryLabel(dup)}</p> : null}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="outline" size="sm" className="h-7 border-border font-mono" disabled={busy} onClick={() => run(() => review(e, { action: "accept" }), "Entry accepted.")}>
+                        <Check className="w-3.5 h-3.5" /> Accept
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 border-border font-mono"
+                        disabled={busy}
+                        onClick={() => {
+                          setMoveTo({ categoryId: e.category_id, lineId: e.budget_line_id ?? "" })
+                          setDialog({ kind: "recategorise", entry: e })
+                        }}
+                      >
+                        <Tags className="w-3.5 h-3.5" /> Change category
+                      </Button>
+                      {toCentsFromApi(e.amount) < 0 && !e.refund_of ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 border-border font-mono"
+                          disabled={busy}
+                          onClick={() => {
+                            setOriginalId("")
+                            setDialog({ kind: "refund", entry: e })
+                          }}
+                        >
+                          <Link2 className="w-3.5 h-3.5" /> Link to original
+                        </Button>
+                      ) : null}
+                      {e.suspected_duplicate_of ? (
+                        <>
+                          <Button variant="outline" size="sm" className="h-7 border-border font-mono" disabled={busy} onClick={() => run(() => review(e, { action: "keep_both" }), "Kept both entries.")}>
+                            Keep both
+                          </Button>
+                          <Button variant="destructive-outline" size="sm" className="h-7" disabled={busy} onClick={() => openVoid(e, e.suspected_duplicate_of ?? "")}>
+                            <Ban className="w-3.5 h-3.5" /> Void this one
+                          </Button>
+                        </>
+                      ) : null}
+                      <Button
+                        variant="destructive-outline"
+                        size="sm"
+                        className="h-7"
+                        disabled={busy}
+                        onClick={() => {
+                          setReason("")
+                          setDialog({ kind: "reject", entry: e })
+                        }}
+                      >
+                        <X className="w-3.5 h-3.5" /> Reject
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="rounded-lg border border-border bg-white/5 p-4 space-y-3">
         <div className={labelClass}>Add an entry</div>
@@ -176,7 +310,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
             <label className={labelClass}>Line (optional)</label>
             <select className={`${selectClass} w-full`} value={form.lineId} disabled={!form.categoryId} onChange={(e) => setForm({ ...form, lineId: e.target.value })}>
               <option value="">Not on a line</option>
-              {linesForCategory.map((l) => (
+              {linesForCategory(form.categoryId).map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
                 </option>
@@ -226,7 +360,8 @@ export function LedgerTab({ projectId }: { projectId: string }) {
                 const voided = Boolean(e.voided_at)
                 const strike = voided ? "line-through text-foreground-muted" : "text-foreground"
                 const doc = model.docById.get(e.source_document_id)
-                const kept = e.duplicate_of ? model.entries.find((x) => x.id === e.duplicate_of) : undefined
+                const kept = e.duplicate_of ? model.byId.get(e.duplicate_of) : undefined
+                const original = e.refund_of ? model.byId.get(e.refund_of) : undefined
                 return (
                   <tr key={e.id} className="border-t border-border align-top">
                     <td className={`px-3 py-2 whitespace-nowrap ${strike}`}>{formatDateOnly(e.entry_date)}</td>
@@ -245,30 +380,52 @@ export function LedgerTab({ projectId }: { projectId: string }) {
                     <td className="px-3 py-2 text-xs">
                       {voided ? (
                         <div className="space-y-0.5">
-                          <span className="inline-flex rounded-full border border-border bg-white/5 px-2 py-0.5 font-mono text-2xs uppercase tracking-wider text-foreground-muted">
-                            Voided
-                          </span>
+                          <span className={`${chip} border-border bg-white/5 text-foreground-muted`}>{e.review_state === "rejected" ? "Rejected" : "Voided"}</span>
                           {e.void_reason ? <div className="text-foreground-muted">{e.void_reason}</div> : null}
                           {e.duplicate_of ? <div className="text-foreground-muted">Duplicate of {kept ? entryLabel(kept) : "another entry"}</div> : null}
                         </div>
+                      ) : e.review_state === "needs_review" ? (
+                        <span className="text-warning">Waiting for review; counts toward Actual</span>
                       ) : (
-                        <span className="text-success">Counts toward Actual</span>
+                        <div className="space-y-0.5">
+                          <span className="text-success">Counts toward Actual</span>
+                          {original ? <div className="text-foreground-muted">Refund of {entryLabel(original)}</div> : null}
+                        </div>
                       )}
                     </td>
                     <td className="px-3 py-2">
                       {!voided ? (
-                        <Button
-                          variant="destructive-outline"
-                          size="sm"
-                          className="h-7"
-                          onClick={() => {
-                            setVoiding(e)
-                            setKeepId("")
-                            setReason("")
-                          }}
-                        >
-                          <Ban className="w-3.5 h-3.5" /> Void
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          {feeder && e.review_state === "accepted" ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 border-border font-mono"
+                              onClick={() => {
+                                setMoveTo({ categoryId: e.category_id, lineId: e.budget_line_id ?? "" })
+                                setDialog({ kind: "recategorise", entry: e })
+                              }}
+                            >
+                              <Tags className="w-3.5 h-3.5" /> Category
+                            </Button>
+                          ) : null}
+                          {feeder && e.review_state === "accepted" && toCentsFromApi(e.amount) < 0 && !e.refund_of ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 border-border font-mono"
+                              onClick={() => {
+                                setOriginalId("")
+                                setDialog({ kind: "refund", entry: e })
+                              }}
+                            >
+                              <Link2 className="w-3.5 h-3.5" /> Link
+                            </Button>
+                          ) : null}
+                          <Button variant="destructive-outline" size="sm" className="h-7" onClick={() => openVoid(e)}>
+                            <Ban className="w-3.5 h-3.5" /> Void
+                          </Button>
+                        </div>
                       ) : null}
                     </td>
                   </tr>
@@ -280,19 +437,25 @@ export function LedgerTab({ projectId }: { projectId: string }) {
       )}
 
       <BudgetDialog
-        open={voiding !== null}
-        onOpenChange={(o) => !o && setVoiding(null)}
+        open={dialog?.kind === "void"}
+        onOpenChange={(o) => !o && setDialog(null)}
         title="Void this entry"
         description={
-          voiding
-            ? `${entryLabel(voiding)}. A voided entry is never deleted: it stays in the ledger, struck through, and stops counting toward Actual. This cannot be undone.`
+          dialog?.kind === "void"
+            ? `${entryLabel(dialog.entry)}. A voided entry is never deleted: it stays in the ledger, struck through, and stops counting toward Actual. This cannot be undone.`
             : undefined
         }
         confirmLabel="Void entry"
         destructive
         busy={busy}
         confirmDisabled={!reason.trim()}
-        onConfirm={confirmVoid}
+        onConfirm={() =>
+          dialog?.kind === "void" &&
+          run(
+            () => budgetPost(`${base}/ledger/${dialog.entry.id}/void`, { reason: reason.trim(), duplicateOf: keepId || null }),
+            `Entry voided${keepId ? " as a duplicate" : ""}. It stays in the ledger and no longer counts toward Actual.`
+          )
+        }
       >
         <div className="space-y-3">
           <div>
@@ -300,7 +463,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
             <select className={`${selectClass} w-full`} value={keepId} onChange={(e) => setKeepId(e.target.value)}>
               <option value="">Not a duplicate (voided for another reason)</option>
               {model.active
-                .filter((x) => x.id !== voiding?.id)
+                .filter((x) => x.id !== (dialog?.kind === "void" ? dialog.entry.id : ""))
                 .map((x) => (
                   <option key={x.id} value={x.id}>
                     {entryLabel(x)}
@@ -312,6 +475,99 @@ export function LedgerTab({ projectId }: { projectId: string }) {
             <label className={labelClass}>Reason (required)</label>
             <Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
           </div>
+        </div>
+      </BudgetDialog>
+
+      <BudgetDialog
+        open={dialog?.kind === "recategorise"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Change category"
+        description={
+          dialog?.kind === "recategorise"
+            ? `${entryLabel(dialog.entry)}. The category it was first filed under is kept on record. ${dialog.entry.review_state === "needs_review" ? "It stays in review until you accept it." : ""}`
+            : undefined
+        }
+        confirmLabel="Save"
+        busy={busy}
+        confirmDisabled={!moveTo.categoryId}
+        onConfirm={() =>
+          dialog?.kind === "recategorise" &&
+          run(() => review(dialog.entry, { action: "recategorise", categoryId: moveTo.categoryId, budgetLineId: moveTo.lineId || null }), "Category changed.")
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className={labelClass}>Category</label>
+            <select className={`${selectClass} w-full`} value={moveTo.categoryId} onChange={(e) => setMoveTo({ categoryId: e.target.value, lineId: "" })}>
+              <option value="">Choose...</option>
+              {model.liveCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Line (optional)</label>
+            <select className={`${selectClass} w-full`} value={moveTo.lineId} disabled={!moveTo.categoryId} onChange={(e) => setMoveTo({ ...moveTo, lineId: e.target.value })}>
+              <option value="">Not on a line</option>
+              {linesForCategory(moveTo.categoryId).map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </BudgetDialog>
+
+      <BudgetDialog
+        open={dialog?.kind === "reject"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Reject this entry"
+        description={
+          dialog?.kind === "reject"
+            ? `${entryLabel(dialog.entry)}. A rejected entry is kept in the ledger, struck through, and stops counting toward Actual. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Reject entry"
+        destructive
+        busy={busy}
+        confirmDisabled={!reason.trim()}
+        onConfirm={() => dialog?.kind === "reject" && run(() => review(dialog.entry, { action: "reject", reason: reason.trim() }), "Entry rejected. It no longer counts toward Actual.")}
+      >
+        <div>
+          <label className={labelClass}>Reason (required)</label>
+          <Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
+        </div>
+      </BudgetDialog>
+
+      <BudgetDialog
+        open={dialog?.kind === "refund"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Link a refund to its original"
+        description={
+          dialog?.kind === "refund"
+            ? `${entryLabel(dialog.entry)}. A refund stays its own entry and lowers Actual on the original's category and line. Refunds never total more than the original. The link cannot be changed later.`
+            : undefined
+        }
+        confirmLabel="Link refund"
+        busy={busy}
+        confirmDisabled={!originalId}
+        onConfirm={() => dialog?.kind === "refund" && run(() => review(dialog.entry, { action: "link_refund", refundOf: originalId }), "Refund linked to its original entry.")}
+      >
+        <div>
+          <label className={labelClass}>Original entry</label>
+          <select className={`${selectClass} w-full`} value={originalId} onChange={(e) => setOriginalId(e.target.value)}>
+            <option value="">Choose...</option>
+            {dialog?.kind === "refund"
+              ? refundCandidates(dialog.entry).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {entryLabel(x)}
+                  </option>
+                ))
+              : null}
+          </select>
         </div>
       </BudgetDialog>
     </div>
