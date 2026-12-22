@@ -43,6 +43,7 @@ import {
 import { HelpTerm } from "@/components/help-term"
 import {
   ExpertiseChips,
+  ExpertiseEditButton,
   ExpertiseEditDialog,
   ExpertiseManageDialog,
   ExpertisePicker,
@@ -1194,7 +1195,7 @@ function PartnerPoolPageInner() {
           ? await saveVendorExpertise(supabase, expertise.orgId, added.id as string, expertiseSelection, [])
           : { error: 'The new vendor could not be found to save its expertise.' }
         if ('error' in saved) {
-          setExpertiseSaveMsg(`Vendor added. Its expertise was not saved: ${saved.error} Use Expertise on the card to try again.`)
+          setExpertiseSaveMsg(`Vendor added. Its expertise was not saved: ${saved.error} Use the expertise button on the card to try again.`)
         }
         void reloadExpertise()
       }
@@ -1511,17 +1512,13 @@ function PartnerPoolPageInner() {
     if (!expertise.available) return null
     const tagged = (expertise.byPartnership[partnershipId]?.length ?? 0) > 0
     return (
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <ExpertiseChips tagIds={expertise.byPartnership[partnershipId]} tags={expertise.tags} />
-        <button
-          type="button"
+        <ExpertiseEditButton
+          tagged={tagged}
+          vendorName={vendorName}
           onClick={() => setExpertiseEditTarget({ partnershipId, vendorName })}
-          className="inline-flex items-center gap-1 font-mono text-2xs text-foreground-muted hover:text-accent"
-          aria-label={`Edit expertise for ${vendorName}`}
-        >
-          {tagged ? <Pencil className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-          {tagged ? "Edit" : "Expertise"}
-        </button>
+        />
       </div>
     )
   }
@@ -1582,13 +1579,16 @@ function PartnerPoolPageInner() {
   return (
     <AgencyLayout>
       <div className="p-8 max-w-7xl">
-        <div className="flex items-start justify-between mb-6">
+        {/* The title keeps at least 24rem (basis-96). When that and the buttons do not fit side by
+            side, the buttons wrap below it. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 mb-6">
           <StageHeader
             stageNumber="◈"
             title="Vendor Pool"
             subtitle="Your curated roster of trusted vendors. View credentials, track legal status, add notes, and manage relationships."
+            className="flex-1 basis-96"
           />
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={() => setEmailImportSheetOpen(true)}
               variant="outline"
@@ -1794,12 +1794,17 @@ function PartnerPoolPageInner() {
 
           {/* Expertise (migration 125). Directly after Designations, same chip markup: a vendor
               must carry every selected term. Unlike the rows around it, it narrows all three columns.
-              Terms are your team's own words, added from Add vendor or a card's Expertise
-              control. Renders only once the vocabulary has a term; before 125 is applied it
-              never renders. */}
-          {expertise.available && expertise.tags.length > 0 && (
+              Terms are your team's own words, added from Add vendor, a card or a vendor profile.
+              With no terms yet the row says where to add one; before 125 is applied it never
+              renders. */}
+          {expertise.available && (
             <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-border">
               <span className="font-mono text-2xs text-foreground-muted mr-2">Expertise:</span>
+              {expertise.tags.length === 0 && (
+                <span className="font-mono text-2xs text-foreground/90">
+                  No expertise yet. Add one from any vendor card below, or from a vendor profile.
+                </span>
+              )}
               {expertise.tags.map((t: ExpertiseTag) => (
                 <button
                   key={t.id}
@@ -1814,7 +1819,7 @@ function PartnerPoolPageInner() {
                   {t.label}
                 </button>
               ))}
-              {expertise.isAdmin && (
+              {expertise.isAdmin && expertise.tags.length > 0 && (
                 <button
                   onClick={() => setExpertiseManageOpen(true)}
                   className="font-mono text-2xs text-foreground-muted hover:text-accent underline-offset-2 hover:underline ml-1"

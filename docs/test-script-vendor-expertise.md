@@ -20,12 +20,12 @@ cannot be deleted from the UI once they are on a vendor, only merged.
 
 | # | Do | Pass condition |
 |---|---|---|
-| B1 | Open https://withligament.com/agency/pool | Still no Expertise row (the vocabulary is empty). Every card shows a small **+ Expertise** control. |
-| B2 | On an Active vendors card, click **+ Expertise**. Type `Theatrical lighting`, press Enter, click **Save expertise** | The dialog closes; the card shows a `Theatrical lighting` chip and an **Edit** control. An **Expertise:** row appears directly after Designations with one chip, `Theatrical lighting`, and the note "Private to your organization". |
-| B3 | On a second Active vendors card, click **+ Expertise** and type `THEATRICAL-lighting!` | The hint reads "“Theatrical lighting” is already in your list. Press Enter to use it." Press Enter: the chip shows **without** "(new)". Save. The Expertise row still has exactly one chip. |
-| B4 | On a third card, click **+ Expertise** and type `Theatrical lightning` | "Did you mean **Theatrical lighting**? Or press Add to create “Theatrical lightning”." Click **Theatrical lighting**: it is selected. Cancel (nothing saved). |
+| B1 | Open https://withligament.com/agency/pool | An **Expertise:** row directly after Designations reads "No expertise yet. Add one from any vendor card below, or from a vendor profile." Every card shows a small outlined **Add expertise** button. |
+| B2 | On an Active vendors card, click **Add expertise**. Type `Theatrical lighting`, press Enter, click **Save expertise** | The dialog closes; the card shows a `Theatrical lighting` chip and an **Edit expertise** button. The **Expertise:** row now has one chip, `Theatrical lighting`, and the note "Private to your organization". |
+| B3 | On a second Active vendors card, click **Add expertise** and type `THEATRICAL-lighting!` | The hint reads "“Theatrical lighting” is already in your list. Press Enter to use it." Press Enter: the chip shows **without** "(new)". Save. The Expertise row still has exactly one chip. |
+| B4 | On a third card, click **Add expertise** and type `Theatrical lightning` | "Did you mean **Theatrical lighting**? Or press Add to create “Theatrical lightning”." Click **Theatrical lighting**: it is selected. Cancel (nothing saved). |
 | B5 | Same dialog, type `lighting theatrical` | "Did you mean Theatrical lighting?" appears (same words, other order). Cancel. |
-| B6 | On the first card (B2), click **Edit**, type `Rigging`, press Enter, save | The card shows two chips, `Rigging` and `Theatrical lighting`. The Expertise row shows both. |
+| B6 | On the first card (B2), click **Edit expertise**, type `Rigging`, press Enter, save | The card shows two chips, `Rigging` and `Theatrical lighting`. The Expertise row shows both. |
 | B7 | In the Expertise row click `Theatrical lighting` | Active vendors shows only the two vendors from B2 and B3; the summary line reads "Active vendors 2 of N". |
 | B8 | Also click `Rigging` | Only the B2 vendor remains (every selected term must match, as Designations). Click both chips again: the full list returns. |
 | B9 | Click **Add vendor**. Company `Expertise Test Co`, email `gmarkant+expertise1@gmail.com`. In Expertise pick `Rigging` from the list and add a new term `Projection mapping`. Click **Add Vendor** | The vendor appears in **Discovered** with chips `Projection mapping` and `Rigging`. The Expertise row now has three chips. |
@@ -33,7 +33,7 @@ cannot be deleted from the UI once they are on a vendor, only merged.
 | B11 | In the Expertise row click **Rename, merge or delete** | A "Manage expertise" dialog lists the three terms with vendor counts (Theatrical lighting 2, Rigging 2, Projection mapping 1). |
 | B12 | Rename `Projection mapping` to `rigging` | "“Rigging” already exists. Merge into it instead." **Save name** is disabled. |
 | B13 | Rename `Projection mapping` to `Projection and video` and save | The notice reads `Renamed to "Projection and video".`; the Discovered card chip and the Expertise row show the new name. |
-| B14 | On the second card (B3), click **Edit**, add a new term `Stage rigging`, save. Then **Rename, merge or delete**, click the merge icon on `Stage rigging`, choose `Rigging`, click **Merge** | The notice names both terms. `Stage rigging` is gone from the list and the Expertise row; the B3 card now shows `Rigging` and `Theatrical lighting`. Rigging's count is 3. |
+| B14 | On the second card (B3), click **Edit expertise**, add a new term `Stage rigging`, save. Then **Rename, merge or delete**, click the merge icon on `Stage rigging`, choose `Rigging`, click **Merge** | The notice names both terms. `Stage rigging` is gone from the list and the Expertise row; the B3 card now shows `Rigging` and `Theatrical lighting`. Rigging's count is 3. |
 | B15 | Sign out. Sign in as gmarkant@icloud.com and open https://withligament.com/partner | Nothing on the vendor portal mentions expertise or any of the terms above. |
 | B16 | Still as the vendor, open https://withligament.com/agency/pool | The vendor account does not get the agency pool's Expertise row (it is redirected or sees no agency data). |
 | B17 | Sign back in as gmarkant@gmail.com. On https://withligament.com/agency/pool remove `Expertise Test Co` from Discovered | It leaves the pool. The Expertise row is unchanged (terms stay in the vocabulary). |

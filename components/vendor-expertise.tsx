@@ -98,6 +98,22 @@ export function ExpertiseChips({ tagIds, tags, className }: { tagIds: string[] |
   )
 }
 
+/** Opens the edit dialog for one vendor: "Add expertise" with no tags, "Edit expertise" with some. */
+export function ExpertiseEditButton({ tagged, vendorName, onClick }: { tagged: boolean; vendorName: string; onClick: () => void }) {
+  const label = tagged ? "Edit expertise" : "Add expertise"
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-2xs text-accent px-2 py-1 rounded-md border border-accent hover:bg-accent/10 transition-colors"
+      aria-label={`${label} for ${vendorName}`}
+    >
+      {tagged ? <Pencil className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+      {label}
+    </button>
+  )
+}
+
 /**
  * Type-to-create. Existing tags are offered as you type; Enter or "Add" on a new term queues it to
  * be created when the vendor is saved. An exact duplicate (after normalizing case, spacing and
