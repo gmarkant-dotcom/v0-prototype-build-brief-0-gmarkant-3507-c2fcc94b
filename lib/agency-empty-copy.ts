@@ -115,14 +115,18 @@ export function poolColleagueEmpty(name: string, isYou: boolean, vendorCount: nu
     : `No vendors are connected to ${name} yet. A vendor is connected once they are the point person or a contributor on a project that vendor was awarded, or once they are recorded as owning the relationship.`
 }
 
+/** Invited and Discovered narrow on the search box and the Expertise filter only.
+ *  `filteredByExpertise` is used whenever an Expertise term is selected. */
 export const POOL_INVITED_EMPTY = {
   filtered: "No invited contacts match your search.",
+  filteredByExpertise: "No invited contacts match your search and Expertise filter.",
   empty:
     "You have not invited anyone yet. Contacts you invite stay here until they accept, and then move to your network.",
 } as const
 
 export const POOL_DISCOVERED_EMPTY = {
   filtered: "No discovered contacts match your search.",
+  filteredByExpertise: "No discovered contacts match your search and Expertise filter.",
   empty:
     "No contacts have been added to your pool yet. Contacts you add or import stay here until you invite them to your network.",
 } as const

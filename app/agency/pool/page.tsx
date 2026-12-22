@@ -379,8 +379,9 @@ function PartnerPoolPageInner() {
 
   /** Migration 125: the agency's private expertise vocabulary and every pool row's tags, two
    *  queries for the whole page. `available` is false before 125 is applied, and then nothing
-   *  about expertise renders. The filter follows Designations exactly: it narrows Active vendors,
-   *  and a row must carry every selected tag. */
+   *  about expertise renders. A row must carry every selected tag, as with Designations, but this
+   *  filter narrows all three columns (owner ruling, 2026-12-22): a tag belongs to the pool row,
+   *  whichever column it is in. */
   const { expertise, reload: reloadExpertise } = useVendorExpertise(!isDemo)
   const [selectedExpertiseFilters, setSelectedExpertiseFilters] = useState<string[]>([])
   const [expertiseEditTarget, setExpertiseEditTarget] = useState<{ partnershipId: string; vendorName: string } | null>(null)
@@ -1430,13 +1431,17 @@ function PartnerPoolPageInner() {
 
   const filteredInvitedRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return invitedRows.filter((row) => contactMatchesSearch(row, q))
-  }, [invitedRows, searchQuery])
+    return invitedRows.filter(
+      (row) => contactMatchesSearch(row, q) && expertiseMatchesSelection(expertise.byPartnership[row.id], activeExpertiseFilters)
+    )
+  }, [invitedRows, searchQuery, expertise.byPartnership, activeExpertiseFilters])
 
   const filteredDiscoveredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return discoveredRows.filter((row) => contactMatchesSearch(row, q))
-  }, [discoveredRows, searchQuery])
+    return discoveredRows.filter(
+      (row) => contactMatchesSearch(row, q) && expertiseMatchesSelection(expertise.byPartnership[row.id], activeExpertiseFilters)
+    )
+  }, [discoveredRows, searchQuery, expertise.byPartnership, activeExpertiseFilters])
 
   const dynamicDisciplineFilters = useMemo(() => {
     const seen = new Map<string, string>()
@@ -1787,8 +1792,8 @@ function PartnerPoolPageInner() {
             ))}
           </div>
 
-          {/* Expertise (migration 125). Directly after Designations, same chip markup and the same
-              rule: a vendor must carry every selected term, and the row narrows Active vendors.
+          {/* Expertise (migration 125). Directly after Designations, same chip markup: a vendor
+              must carry every selected term. Unlike the rows around it, it narrows all three columns.
               Terms are your team's own words, added from Add vendor or a card's Expertise
               control. Renders only once the vocabulary has a term; before 125 is applied it
               never renders. */}
@@ -1814,7 +1819,7 @@ function PartnerPoolPageInner() {
                   onClick={() => setExpertiseManageOpen(true)}
                   className="font-mono text-2xs text-foreground-muted hover:text-accent underline-offset-2 hover:underline ml-1"
                 >
-                  Rename or merge
+                  Rename, merge or delete
                 </button>
               )}
               <span className="font-mono text-2xs text-foreground-muted/70 ml-1">
@@ -1968,9 +1973,10 @@ function PartnerPoolPageInner() {
             {/*
               THE SCOPE OF THE CONTROLS, SAID OUT LOUD.
 
-              Eight filter rows sit above this line and every one of them narrows Active
-              vendors ONLY: filteredInvitedRows and filteredDiscoveredRows depend on
-              [rows, searchQuery] and on nothing else. Choosing Status: Blacklisted empties
+              Of the filter rows above this line, only Expertise narrows all three columns. Every
+              other one narrows Active vendors ONLY: filteredInvitedRows and
+              filteredDiscoveredRows read the search box and the Expertise selection and
+              nothing else. Choosing Status: Blacklisted empties
               Active vendors down to the blacklisted subset and leaves Invited and Discovered
               exactly as they were, which reads as a broken filter unless the page says which
               column it acts on.
@@ -1979,7 +1985,9 @@ function PartnerPoolPageInner() {
               contributor, or relationship owner" hints on the chip rows above.
             */}
             <p className="font-mono text-2xs text-foreground-muted/70">
-              Filters narrow Active vendors. Search narrows all three columns.
+              {expertise.available && expertise.tags.length > 0
+                ? "Search and Expertise narrow all three columns. The other filters narrow Active vendors."
+                : "Filters narrow Active vendors. Search narrows all three columns."}
             </p>
           </div>
         )}
@@ -1996,8 +2004,8 @@ function PartnerPoolPageInner() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           {/* Column A - Active Partners. Filter chips (Status/Legal/Discipline/Designations/
-              Insurance) and the search bar above apply to this column only for chips, and to
-              all three columns for search. */}
+              Insurance) above apply to this column only. Expertise and the search bar apply to
+              all three columns. */}
           <div className="rounded-xl border border-border bg-card p-5 flex flex-col">
             <div className="flex items-center justify-between mb-1">
               <h2 className="font-display font-bold text-sm text-foreground">Active vendors</h2>
@@ -2425,13 +2433,14 @@ function PartnerPoolPageInner() {
               </p>
               <div className="space-y-2 md:overflow-y-auto md:max-h-[600px] md:pr-1">
               {filteredInvitedRows.length === 0 ? (
-                /* This list narrows on the search box ONLY - filteredInvitedRows depends on
-                   [invitedRows, searchQuery] and nothing else - so the search box is the
-                   whole predicate here. */
+                /* This list narrows on the search box and the Expertise selection only, so those
+                   two are the whole predicate here. */
                 <p className="text-sm text-foreground-muted">
-                  {anyFilterActive(searchQuery)
-                    ? POOL_INVITED_EMPTY.filtered
-                    : POOL_INVITED_EMPTY.empty}
+                  {activeExpertiseFilters.length > 0
+                    ? POOL_INVITED_EMPTY.filteredByExpertise
+                    : anyFilterActive(searchQuery)
+                      ? POOL_INVITED_EMPTY.filtered
+                      : POOL_INVITED_EMPTY.empty}
                 </p>
               ) : (
                   filteredInvitedRows.map((row) => (
@@ -2518,12 +2527,13 @@ function PartnerPoolPageInner() {
               </p>
               <div className="space-y-2 md:overflow-y-auto md:max-h-[600px] md:pr-1">
               {filteredDiscoveredRows.length === 0 ? (
-                /* Same as Invited: filteredDiscoveredRows depends on
-                   [discoveredRows, searchQuery] only. */
+                /* Same as Invited: the search box and the Expertise selection only. */
                 <p className="text-sm text-foreground-muted">
-                  {anyFilterActive(searchQuery)
-                    ? POOL_DISCOVERED_EMPTY.filtered
-                    : POOL_DISCOVERED_EMPTY.empty}
+                  {activeExpertiseFilters.length > 0
+                    ? POOL_DISCOVERED_EMPTY.filteredByExpertise
+                    : anyFilterActive(searchQuery)
+                      ? POOL_DISCOVERED_EMPTY.filtered
+                      : POOL_DISCOVERED_EMPTY.empty}
                 </p>
               ) : (
                   filteredDiscoveredRows.map((row) => (
@@ -3234,7 +3244,7 @@ function PartnerPoolPageInner() {
           />
         )}
 
-        {/* Migration 125: edit one pool row's expertise, and the admin rename and merge. */}
+        {/* Migration 125: edit one pool row's expertise, and the admin rename, merge and delete. */}
         <ExpertiseEditDialog
           target={expertiseEditTarget}
           expertise={expertise}

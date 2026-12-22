@@ -1,8 +1,8 @@
 /**
  * Vendor expertise (migration 125): the data half, browser client only. Every read and write goes
  * through the caller's own session, so the database policies are the authority: the acting
- * organization when it is a paid lead agency reads and adds, its owners and admins rename and merge,
- * vendors and anon get nothing. Nothing here takes an organization id from anywhere but
+ * organization when it is a paid lead agency reads and adds, its owners and admins rename, merge and
+ * delete, vendors and anon get nothing. Nothing here takes an organization id from anywhere but
  * resolveActingOrgId(), and nothing here is ever sent to a vendor page.
  *
  * BEFORE 125 IS APPLIED the two tables do not exist. Every read below reports `available: false`
@@ -191,6 +191,25 @@ export async function renameExpertiseTag(
     return { error: "That rename did not go through. Try again." }
   }
   if (!data || data.length === 0) return { error: "Only an organization owner or admin can rename expertise." }
+  return { ok: true }
+}
+
+/**
+ * Admins only (R3), and only a tag no vendor carries: the database refuses one in use (23503), so a
+ * delete never takes a tag off a vendor. A non-admin's delete matches no row; that is reported.
+ */
+export async function deleteExpertiseTag(supabase: BrowserClient, tagId: string): Promise<{ ok: true } | { error: string }> {
+  const { data, error } = await supabase.from("vendor_expertise_tags").delete().eq("id", tagId).select("id")
+  if (error?.code === "23503") {
+    return { error: "A vendor still has this expertise. Take it off every vendor first, or merge it into another term." }
+  }
+  if (error) {
+    console.error("[vendor-expertise] delete failed", { code: error.code, message: error.message })
+    return { error: "That delete did not go through. Try again." }
+  }
+  if (!data || data.length === 0) {
+    return { error: "Nothing was deleted. Only an organization owner or admin can delete expertise, and it may already be gone." }
+  }
   return { ok: true }
 }
 

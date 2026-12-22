@@ -3,15 +3,15 @@
 /**
  * Vendor expertise UI (migration 125, owner request 2026-11-06): the pool filter's data hook, the
  * tag chips on a pool card, the type-to-create picker used by Add vendor and Edit expertise, and
- * the admin-only rename and merge dialog.
+ * the admin-only rename, merge and delete dialog.
  *
  * Agency portal only. Nothing in this file is rendered on a vendor page, and the tables refuse a
  * vendor session anyway (R1). Before 125 is applied `available` is false and every component here
  * renders nothing.
  */
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
-import { X, Plus, Pencil, GitMerge } from "lucide-react"
+import { X, Plus, Pencil, GitMerge, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -25,6 +25,7 @@ import {
 } from "@/lib/vendor-expertise"
 import {
   VENDOR_EXPERTISE_UNAVAILABLE,
+  deleteExpertiseTag,
   loadVendorExpertise,
   mergeExpertiseTags,
   renameExpertiseTag,
@@ -38,12 +39,34 @@ async function browserClient() {
   return createClient()
 }
 
-/** One SWR entry for the whole pool: the vocabulary and every assignment, two queries. */
+/**
+ * One SWR entry for the whole pool: the vocabulary and every assignment.
+ *
+ * THE KEY NAMES THE USER. Signing out does not reload the page, so the SWR cache outlives the session;
+ * under one fixed key the next person to sign in on the same tab would be shown the previous agency's
+ * private tags. Changing organization needs no key of its own: the switcher does a full page load.
+ */
 export function useVendorExpertise(enabled: boolean) {
+  const [userId, setUserId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const { data } = await (await browserClient()).auth.getUser()
+        if (!cancelled) setUserId(data.user?.id ?? null)
+      } catch {
+        // No user, no expertise: the page renders without it.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
   const { data, isLoading, mutate } = useSWR<VendorExpertiseState>(
-    enabled ? "vendor-expertise" : null,
+    enabled && userId ? ["vendor-expertise", userId] : null,
     async () => loadVendorExpertise(await browserClient()),
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, keepPreviousData: false }
   )
   return { expertise: data ?? VENDOR_EXPERTISE_UNAVAILABLE, isLoading, reload: mutate }
 }
@@ -327,7 +350,7 @@ function ExpertiseEditBody({
   )
 }
 
-/** Organization owners and admins: rename a tag, or merge one into another (R3). */
+/** Organization owners and admins: rename a tag, merge one into another, or delete an unused one (R3). */
 export function ExpertiseManageDialog({
   open,
   expertise,
@@ -343,6 +366,7 @@ export function ExpertiseManageDialog({
   const [renameText, setRenameText] = useState("")
   const [mergeSourceId, setMergeSourceId] = useState<string | null>(null)
   const [mergeTargetId, setMergeTargetId] = useState("")
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -360,6 +384,7 @@ export function ExpertiseManageDialog({
     setRenameText("")
     setMergeSourceId(null)
     setMergeTargetId("")
+    setDeletingId(null)
     setError(null)
   }
 
@@ -395,13 +420,31 @@ export function ExpertiseManageDialog({
     onChanged()
   }
 
+  const doDelete = async () => {
+    if (!deletingId) return
+    const label = expertise.tags.find((t) => t.id === deletingId)?.label ?? ""
+    setBusy(true)
+    setError(null)
+    const res = await deleteExpertiseTag(await browserClient(), deletingId)
+    setBusy(false)
+    // Reload either way: a refusal means a colleague tagged a vendor with it, or already deleted it.
+    onChanged()
+    if ("error" in res) {
+      setDeletingId(null)
+      setError(res.error)
+      return
+    }
+    setNotice(`Deleted "${label}".`)
+    reset()
+  }
+
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) { reset(); setNotice(null); onClose() } }}>
       <DialogContent className="bg-card border-border text-foreground max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display">Manage expertise</DialogTitle>
           <DialogDescription className="text-foreground-muted">
-            Rename a term, or merge two that mean the same thing. Merging keeps every vendor&apos;s tags. Only owners and admins see this.
+            Rename a term, or merge two that mean the same thing. Merging keeps every vendor&apos;s tags. A term can be deleted once no vendor has it, removed contacts included. Only owners and admins see this.
           </DialogDescription>
         </DialogHeader>
         {notice && <p className="text-xs text-accent">{notice}</p>}
@@ -465,6 +508,16 @@ export function ExpertiseManageDialog({
                     <Button size="sm" variant="outline" onClick={reset} disabled={busy}>Cancel</Button>
                   </div>
                 </div>
+              ) : deletingId === t.id ? (
+                <div className="space-y-2">
+                  <p className="text-sm">Delete &ldquo;{t.label}&rdquo; from your list? No vendor has it.</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="destructive-outline" onClick={doDelete} disabled={busy}>
+                      {busy ? "Deleting..." : "Delete"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={reset} disabled={busy}>Cancel</Button>
+                  </div>
+                </div>
               ) : (
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -490,6 +543,17 @@ export function ExpertiseManageDialog({
                         title="Merge into another term"
                       >
                         <GitMerge className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!counts[t.id] && (
+                      <button
+                        type="button"
+                        onClick={() => { reset(); setNotice(null); setDeletingId(t.id) }}
+                        className="p-1.5 rounded text-foreground-muted hover:text-red-400"
+                        title="Delete"
+                        aria-label={`Delete ${t.label}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>

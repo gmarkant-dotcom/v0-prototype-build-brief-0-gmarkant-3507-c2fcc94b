@@ -29,18 +29,19 @@ cannot be deleted from the UI once they are on a vendor, only merged.
 | B7 | In the Expertise row click `Theatrical lighting` | Active vendors shows only the two vendors from B2 and B3; the summary line reads "Active vendors 2 of N". |
 | B8 | Also click `Rigging` | Only the B2 vendor remains (every selected term must match, as Designations). Click both chips again: the full list returns. |
 | B9 | Click **Add vendor**. Company `Expertise Test Co`, email `gmarkant+expertise1@gmail.com`. In Expertise pick `Rigging` from the list and add a new term `Projection mapping`. Click **Add Vendor** | The vendor appears in **Discovered** with chips `Projection mapping` and `Rigging`. The Expertise row now has three chips. |
-| B10 | Click `Projection mapping` in the Expertise row | Active vendors shows none of the new vendor (the filter narrows Active vendors only, decision D2); Discovered is unchanged. Clear the chip. |
-| B11 | In the Expertise row click **Rename or merge** | A "Manage expertise" dialog lists the three terms with vendor counts (Theatrical lighting 2, Rigging 2, Projection mapping 1). |
+| B10 | Click `Projection mapping` in the Expertise row | All three columns narrow (owner ruling 2026-12-22): Discovered shows only `Expertise Test Co`; Active vendors and Invited are empty and say so. Clear the chip. |
+| B11 | In the Expertise row click **Rename, merge or delete** | A "Manage expertise" dialog lists the three terms with vendor counts (Theatrical lighting 2, Rigging 2, Projection mapping 1). |
 | B12 | Rename `Projection mapping` to `rigging` | "“Rigging” already exists. Merge into it instead." **Save name** is disabled. |
 | B13 | Rename `Projection mapping` to `Projection and video` and save | The notice reads `Renamed to "Projection and video".`; the Discovered card chip and the Expertise row show the new name. |
-| B14 | On the second card (B3), click **Edit**, add a new term `Stage rigging`, save. Then **Rename or merge**, click the merge icon on `Stage rigging`, choose `Rigging`, click **Merge** | The notice names both terms. `Stage rigging` is gone from the list and the Expertise row; the B3 card now shows `Rigging` and `Theatrical lighting`. Rigging's count is 3. |
+| B14 | On the second card (B3), click **Edit**, add a new term `Stage rigging`, save. Then **Rename, merge or delete**, click the merge icon on `Stage rigging`, choose `Rigging`, click **Merge** | The notice names both terms. `Stage rigging` is gone from the list and the Expertise row; the B3 card now shows `Rigging` and `Theatrical lighting`. Rigging's count is 3. |
 | B15 | Sign out. Sign in as gmarkant@icloud.com and open https://withligament.com/partner | Nothing on the vendor portal mentions expertise or any of the terms above. |
 | B16 | Still as the vendor, open https://withligament.com/agency/pool | The vendor account does not get the agency pool's Expertise row (it is redirected or sees no agency data). |
 | B17 | Sign back in as gmarkant@gmail.com. On https://withligament.com/agency/pool remove `Expertise Test Co` from Discovered | It leaves the pool. The Expertise row is unchanged (terms stay in the vocabulary). |
+| B18 | On any card add a new term `Delete me` and save, then **Edit** it off again and save. Open **Rename, merge or delete** and click the bin icon on `Delete me`, then **Delete** | Only a term with 0 vendors has a bin icon. The notice reads `Deleted "Delete me".` and the term leaves the Expertise row. |
 
 ## C. Not testable in the browser today (covered by `125_preapply_test.sql`)
 
-- A member who is not an admin cannot rename or merge (M4 to M6): there is no second member in the test
+- A member who is not an admin cannot rename, merge or delete (M4 to M6): there is no second member in the test
   organization.
 - A second paid lead agency cannot read or write the first's terms (X8 to X10, INCONCLUSIVE by design),
   and raw PostgREST reads or writes by a vendor or anon (V1 to V7, Z1 to Z5).
