@@ -22,6 +22,8 @@ export type TableSpec = {
   key: string | string[]
   /** Which recorded ids this table is scoped by. Null means "skip, nothing to scope by yet". */
   scope: (s: RunScope) => { column: string; values: string[] } | null
+  /** A table that must be read first, because this one is scoped by the ids found there. */
+  after?: string
   /** Plain-language note printed with the table. */
   about: string
 }
@@ -38,7 +40,12 @@ export const TABLES: TableSpec[] = [
   { table: "profiles", key: "id", scope: (s) => (s.userIds.length ? { column: "id", values: s.userIds } : null), about: "people" },
   { table: "org_invitations", key: "id", scope: byOrg("org_id"), about: "colleague invitations" },
   { table: "usage_tracking", key: "id", scope: byOrg("org_id"), about: "monthly quota counters" },
+  // The tags stand before the partnerships so that clean, walking backwards, removes the partnerships
+  // first: that clears the assignments, and a tag still in use cannot be deleted (migration 125).
+  { table: "vendor_expertise_tags", key: "id", scope: byOrg("lead_org_id"), about: "agency-only expertise vocabulary" },
   { table: "partnerships", key: "id", scope: byOrg("lead_org_id"), about: "agency and vendor relationships" },
+  { table: "vendor_expertise_assignments", key: ["partnership_id", "tag_id"], scope: byOrg("lead_org_id"), about: "agency-only expertise on a vendor" },
+  { table: "partnership_owners", key: "id", scope: byFound("partnership_id", "partnerships"), after: "partnerships", about: "which colleague owns a vendor relationship" },
   { table: "partnership_private_notes", key: "partnership_id", scope: byOrg("lead_org_id"), about: "agency-only notes on a vendor" },
   { table: "partnership_private_reliability", key: "partnership_id", scope: byOrg("lead_org_id"), about: "agency-only reliability summary" },
   { table: "clients", key: "id", scope: byOrg("org_id"), about: "client profiles" },
@@ -49,23 +56,35 @@ export const TABLES: TableSpec[] = [
   { table: "budget_lines", key: "id", scope: byProject, about: "project budget lines" },
   { table: "budget_category_merges", key: "id", scope: byProject, about: "budget category merge history" },
   { table: "source_documents", key: "id", scope: byProject, about: "budget receipts and invoices" },
+  { table: "budget_document_ingests", key: "document_id", scope: byProject, about: "receipt reading progress" },
   { table: "ledger_entries", key: "id", scope: byProject, about: "actual spend" },
   { table: "rfp_records", key: "id", scope: byOrg("lead_org_id"), about: "agency's full RFP copy" },
-  { table: "rfp_record_lines", key: "id", scope: byFound("rfp_id", "rfp_records"), about: "agency's RFP scope lines" },
+  { table: "rfp_record_lines", key: "id", scope: byFound("rfp_id", "rfp_records"), after: "rfp_records", about: "agency's RFP scope lines" },
   { table: "rfp_magic_tokens", key: "id", scope: byOrg("org_id"), about: "magic-link invitations" },
   { table: "partner_rfp_inbox", key: "id", scope: byOrg("lead_org_id"), about: "vendor's copy of the RFP" },
   { table: "partner_rfp_responses", key: "id", scope: byOrg("lead_org_id"), about: "bids" },
   { table: "partner_rfp_response_private", key: "response_id", scope: byOrg("lead_org_id"), about: "agency-only bid scores and summaries" },
   { table: "partner_rfp_response_versions", key: "id", scope: byOrg("lead_org_id"), about: "bid version history" },
+  { table: "bid_scoring_criteria", key: "id", scope: byOrg("org_id"), about: "agency scoring criteria" },
+  { table: "bid_scoring_templates", key: "id", scope: byOrg("org_id"), about: "agency scoring templates" },
+  { table: "bid_evaluations", key: "id", scope: byOrg("org_id"), about: "agency bid evaluations" },
+  { table: "bid_evaluation_scores", key: "id", scope: byFound("evaluation_id", "bid_evaluations"), after: "bid_evaluations", about: "scores inside an evaluation" },
+  { table: "bid_decompositions", key: "id", scope: byOrg("org_id"), about: "agency bid breakdowns" },
+  { table: "bid_comparisons", key: "id", scope: byOrg("org_id"), about: "agency bid comparisons" },
+  { table: "msa_agreements", key: "id", scope: byOrg("org_id"), about: "master service agreements" },
+  { table: "client_cash_flow", key: "id", scope: byOrg("org_id"), about: "expected client payments" },
+  { table: "agency_library_documents", key: "id", scope: byOrg("org_id"), about: "agency document library" },
   { table: "project_assignments", key: "id", scope: byProject, about: "awarded work" },
-  { table: "assignment_agreements", key: "id", scope: byFound("assignment_id", "project_assignments"), about: "NDA and SOW per assignment" },
+  { table: "assignment_agreements", key: "id", scope: byFound("assignment_id", "project_assignments"), after: "project_assignments", about: "NDA and SOW per assignment" },
   { table: "payment_milestones", key: "id", scope: byProject, about: "payment schedule" },
   { table: "onboarding_packages", key: "id", scope: byProject, about: "onboarding sent to a vendor" },
-  { table: "onboarding_package_documents", key: "id", scope: byFound("package_id", "onboarding_packages"), about: "documents in an onboarding package" },
+  { table: "onboarding_package_documents", key: "id", scope: byFound("package_id", "onboarding_packages"), after: "onboarding_packages", about: "documents in an onboarding package" },
   { table: "project_documents", key: "id", scope: byProject, about: "uploaded project files (row; the file is in Blob)" },
   { table: "project_messages", key: "id", scope: byProject, about: "project messages" },
   { table: "partner_status_updates", key: "id", scope: byProject, about: "vendor delivery status" },
   { table: "delivery_reviews", key: "id", scope: byProject, about: "agency delivery reviews" },
+  { table: "delivery_review_private", key: "review_id", scope: byOrg("org_id"), about: "agency-only review notes" },
+  { table: "delivery_review_scores", key: "id", scope: byFound("review_id", "delivery_reviews"), after: "delivery_reviews", about: "scores inside a delivery review" },
   { table: "milestone_events", key: "id", scope: byOrg("org_id"), about: "activity feed events" },
   { table: "notifications", key: "id", scope: (s) => (s.userIds.length ? { column: "user_id", values: s.userIds } : null), about: "in-app notifications" },
 ]
@@ -79,23 +98,33 @@ export function rowKey(spec: TableSpec, row: Row): string {
   return cols.map((c) => String(row[c] ?? "")).join("|")
 }
 
-/** One service-role reading of every table, scoped to this run. Read-only. */
+/**
+ * One service-role reading of every table, scoped to this run. Read-only. Tables are read together,
+ * in as many rounds as their `after` links need (two today).
+ */
 export async function readAll(service: SupabaseClient, base: Omit<RunScope, "found">): Promise<Reading> {
   const scope: RunScope = { ...base, found: {} }
-  const reading: Reading = new Map()
-  for (const spec of TABLES) {
+  const done = new Map<string, TableReading>()
+  const readOne = async (spec: TableSpec): Promise<void> => {
     const s = spec.scope(scope)
     if (!s) {
-      reading.set(spec.table, { rows: new Map(), error: null })
-      continue
+      done.set(spec.table, { rows: new Map(), error: null })
+      return
     }
     const { data, error } = await service.from(spec.table).select("*").in(s.column, s.values).limit(5000)
     const rows = new Map<string, Row>()
     for (const r of (data as Row[] | null) ?? []) rows.set(rowKey(spec, r), r)
-    reading.set(spec.table, { rows, error: error ? `${error.code ?? ""} ${error.message}`.trim() : null })
+    done.set(spec.table, { rows, error: error ? `${error.code ?? ""} ${error.message}`.trim() : null })
     if (typeof spec.key === "string") scope.found[spec.table] = [...rows.keys()]
   }
-  return reading
+  let left = [...TABLES]
+  while (left.length) {
+    const ready = left.filter((t) => !t.after || done.has(t.after))
+    if (!ready.length) throw new Error(`trace: no table can be read next (${left.map((t) => t.table).join(", ")})`)
+    await Promise.all(ready.map(readOne))
+    left = left.filter((t) => !done.has(t.table))
+  }
+  return new Map(TABLES.map((t) => [t.table, done.get(t.table)!]))
 }
 
 export type TableDiff = {
@@ -161,12 +190,12 @@ export async function printDiff(stage: string, diffs: TableDiff[], actors: Actor
       ...d.added.map((r) => ({ kind: "added", row: r, cols: [] as string[] })),
       ...d.updated.map((u) => ({ kind: "updated", row: u.after, cols: u.columns })),
     ].slice(0, maxRowsPerTable)
-    for (const s of sample) {
-      const seen: string[] = []
-      for (const a of actors) {
-        const v = await canSee(a, spec, s.row)
-        seen.push(`${a.key}:${v === "error" ? "?" : v ? "yes" : "no"}`)
-      }
+    const visibility = await Promise.all(sample.map((s) => Promise.all(actors.map((a) => canSee(a, spec, s.row)))))
+    for (const [n, s] of sample.entries()) {
+      const seen = actors.map((a, i) => {
+        const v = visibility[n][i]
+        return `${a.key}:${v === "error" ? "?" : v ? "yes" : "no"}`
+      })
       const what = s.kind === "updated" ? ` changed [${s.cols.join(", ")}]` : ""
       lines.push(`    ${s.kind} ${rowKey(spec, s.row).slice(0, 36)}${what}  visible to ${seen.join(" ")}`)
     }

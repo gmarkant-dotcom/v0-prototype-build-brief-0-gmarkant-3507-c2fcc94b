@@ -12,7 +12,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
-import { containsAny, expectNothingVisible, fail, info, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
+import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
+import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 
 export const STAGES = ["draft", "broadcast", "bids", "awarded", "onboarding", "delivery"] as const
 export type StageName = (typeof STAGES)[number]
@@ -51,6 +52,7 @@ export function fixtures(runId: string) {
     lineBudget: "$85,000",
     lineBudgetDigits: ["85,000"],
     privateNote: `Private test note ${runId}: day rate is negotiable.`,
+    expertise: "Studio product films",
     scopeId: `scope-film-${runId}`,
     scopeName: "Launch film production",
     overview: "A generic 60-second product film for a spring launch. Studio shoot, one day, simple set.",
@@ -63,6 +65,7 @@ export type Ids = {
   partnershipA1?: string
   partnershipA2?: string
   partnershipB2?: string
+  expertiseTagA?: string
   clientA?: string
   clientB?: string
   projectA?: string
@@ -111,9 +114,11 @@ export type Expectation = {
   id: string
   says: string
   check: (c: Ctx) => Promise<Pick<CheckResult, "status" | "detail">>
+  /** Set when the app is known to be wrong. The check still fails; the summary says where it is written up. */
+  knownBug?: string
 }
 
-export type Check = Expectation & { knownBug?: string }
+export type Check = Expectation
 
 export type Stage = {
   name: StageName
@@ -133,6 +138,10 @@ function need<T>(value: T | undefined, what: string): T {
 
 function orgOf(c: Ctx, key: ActorKey): string {
   return c.actors[key].orgId
+}
+
+function companyOf(key: ActorKey): string {
+  return ACTORS.find((a) => a.key === key)!.company
 }
 
 async function one(c: Ctx, table: string, filters: Record<string, string | null>, what: string, columns = "*"): Promise<any> {
@@ -179,18 +188,47 @@ function event(id: string, eventType: string, org: ActorKey, min = 1): Expectati
   }
 }
 
-function emailed(id: string, to: ActorKey, subjectHint: RegExp | null): Expectation {
+/** Found by the first run against staging. Written up in docs/scenario-tool-report.md, bug 1. */
+const ORG_EMAIL_BUG = "bug 1 in docs/scenario-tool-report.md: lib/email.ts:419-448 cannot find who to write to at the other company"
+
+/** The subject is required: without it an earlier email to the same person would count. */
+function emailed(id: string, to: ActorKey, subjectHint: RegExp, knownBug?: string): Expectation {
   return {
     id,
-    says: `an email to ${to} is captured${subjectHint ? ` (subject ${subjectHint})` : ""}`,
+    knownBug,
+    says: `an email to ${to} is captured (subject ${subjectHint})`,
     check: async (c) => {
       const list = c.emails()
       if (!list) return notRun("email capture is only available against the local scenario server (pnpm scenario:serve)")
       const addr = c.actors[to].email
-      const hits = list.filter((e) => e.recipients.some((r) => r.address === addr) && (!subjectHint || subjectHint.test(e.subject ?? "")))
-      return hits.length ? pass(`${hits.length} email(s), first: ${hits[0].subject}`) : fail(`no captured email to ${addr}${subjectHint ? ` matching ${subjectHint}` : ""}`)
+      const hits = list.filter((e) => e.recipients.some((r) => r.address === addr) && subjectHint.test(e.subject ?? ""))
+      return hits.length ? pass(`${hits.length} email(s), first: ${hits[0].subject}`) : fail(`no captured email to ${to} with a subject matching ${subjectHint}`)
     },
   }
+}
+
+/** What a vendor may know about a project it was awarded, and nothing else (migration 126). */
+const VENDOR_PROJECT_FIELDS = ["id", "org_id", "name", "client_name", "status", "start_date", "end_date", "updated_at"]
+
+/** The one way a vendor's session reads projects: the database function, as lib/server/vendor-projects.ts calls it. */
+async function awardedProjects(c: Ctx, key: ActorKey, projectIds: string[]): Promise<{ rows: Record<string, unknown>[]; error: string | null }> {
+  const { data, error } = await c.actors[key].db.rpc("vendor_awarded_projects", { p_project_ids: projectIds })
+  return { rows: (data as Record<string, unknown>[] | null) ?? [], error: error ? `${error.code ?? ""} ${error.message}`.trim() : null }
+}
+
+/** What both sides are shown about vendor 1's delivery: the vendor's projects page and the agency's alert count. */
+async function deliveryStatus(c: Ctx): Promise<{ vendor: string; alerts: number | null }> {
+  const [v, a] = await Promise.all([c.attempt("vendor1", "GET", "/api/partner/projects"), c.attempt("agencyAdmin", "GET", "/api/projects")])
+  const work = (v.json?.projects as { project_id: string; latest_update: { status: string; completion_pct: number } | null }[] | undefined)?.find((p) => p.project_id === c.ids.projectA)
+  const project = (a.json?.projects as { id: string; partner_status_alert_count: number }[] | undefined)?.find((p) => p.id === c.ids.projectA)
+  return { vendor: work?.latest_update ? `${work.latest_update.status} ${work.latest_update.completion_pct}` : "no update", alerts: project?.partner_status_alert_count ?? null }
+}
+
+/** Deletes rows an attack planted, and says so in the run record. Returns how many there were. */
+async function removePlanted(c: Ctx, table: string, rows: { id: string }[], what: string): Promise<number> {
+  for (const r of rows) await c.service.from(table).delete().eq("id", r.id)
+  if (rows.length) c.repair(`${table}: deleted ${rows.length} row(s) ${what}`)
+  return rows.length
 }
 
 /** Agency B must read none of agency A's rows. Run at the end of every stage. */
@@ -207,6 +245,8 @@ function agencyBIsolation(stage: StageName): Check {
         ["projects", { org_id: A }],
         ["partnerships", { lead_org_id: A }],
         ["partnership_private_notes", { lead_org_id: A }],
+        ["vendor_expertise_tags", { lead_org_id: A }],
+        ["vendor_expertise_assignments", { lead_org_id: A }],
         ["rfp_records", { lead_org_id: A }],
         ["partner_rfp_inbox", { lead_org_id: A }],
         ["partner_rfp_responses", { lead_org_id: A }],
@@ -217,11 +257,8 @@ function agencyBIsolation(stage: StageName): Check {
           probes.push([t, { project_id: c.ids.projectA }])
         }
       }
-      const leaks: string[] = []
-      for (const [table, filters] of probes) {
-        const { rows } = await visibleRows(B, table, filters, "*")
-        if (rows.length) leaks.push(`${table} (${rows.length})`)
-      }
+      const read = await Promise.all(probes.map(([table, filters]) => visibleRows(B, table, filters, "*")))
+      const leaks = probes.flatMap(([table], i) => (read[i].rows.length ? [`${table} (${read[i].rows.length})`] : []))
       return leaks.length ? fail(`agency B read: ${leaks.join(", ")}`) : pass(`${probes.length} tables probed`)
     },
   }
@@ -305,8 +342,12 @@ export const SCENARIO: Stage[] = [
         actor: "vendor1",
         does: "Each vendor opens their invitations (which claims them) and accepts",
         run: async (c) => {
-          await c.call("vendor1", "GET", "/api/partnerships")
-          await c.call("vendor2", "GET", "/api/partnerships")
+          // What the vendor's Network page does on load: claim by verified email, then list
+          // (app/partner/network/page.tsx, POST /api/partner/partnerships/claim).
+          for (const key of ["vendor1", "vendor2"] as const) {
+            await c.call(key, "POST", "/api/partner/partnerships/claim", {})
+            await c.call(key, "GET", "/api/partnerships")
+          }
           const p1 = await one(c, "partnerships", { lead_org_id: orgOf(c, "agencyAdmin"), vendor_org_id: orgOf(c, "vendor1") }, "partnership A-V1", "id")
           const p2 = await one(c, "partnerships", { lead_org_id: orgOf(c, "agencyAdmin"), vendor_org_id: orgOf(c, "vendor2") }, "partnership A-V2", "id")
           const pb = await one(c, "partnerships", { lead_org_id: orgOf(c, "agencyB"), vendor_org_id: orgOf(c, "vendor2") }, "partnership B-V2", "id")
@@ -324,6 +365,21 @@ export const SCENARIO: Stage[] = [
         does: "Agency A writes a private note about vendor 1",
         run: async (c) => {
           await c.call("agencyAdmin", "POST", `/api/agency/pool/${orgOf(c, "vendor1")}/notes`, { notes: c.f.privateNote })
+        },
+      },
+      {
+        id: "expertise",
+        actor: "agencyAdmin",
+        does: "Agency A tags vendor 1 with an expertise (through the browser database client, as the app does)",
+        run: async (c) => {
+          // lib/vendor-expertise-client.ts, createExpertiseTag() and saveVendorExpertise(). There is no route.
+          const db = c.actors.agencyAdmin.db
+          const org = orgOf(c, "agencyAdmin")
+          const tag = await db.from("vendor_expertise_tags").insert({ lead_org_id: org, label: c.f.expertise }).select("id").single()
+          if (tag.error) throw new Error(`the expertise tag was not saved: ${tag.error.code} ${tag.error.message}`)
+          c.ids.expertiseTagA = (tag.data as { id: string }).id
+          const link = await db.from("vendor_expertise_assignments").insert({ partnership_id: c.ids.partnershipA1, tag_id: c.ids.expertiseTagA, lead_org_id: org })
+          if (link.error) throw new Error(`the expertise was not put on vendor 1: ${link.error.code} ${link.error.message}`)
         },
       },
       {
@@ -386,9 +442,58 @@ export const SCENARIO: Stage[] = [
       event("draft.event-project", "project.create", "agencyAdmin"),
       event("draft.event-invite", "vendor.invite", "agencyAdmin", 2),
       event("draft.event-accept", "invitation.accept", "agencyAdmin", 2),
-      emailed("draft.email-invite", "vendor1", null),
+      emailed("draft.email-invite", "vendor1", /invited you to join their vendor network/i),
+      emailed("draft.email-accepted", "agencyAdmin", /accepted your partnership invitation/i, ORG_EMAIL_BUG),
     ],
     checks: [
+      {
+        id: "draft.six-steps",
+        says: "The agency workflow is six steps in the agreed order, and each page opens for the agency",
+        check: async (c) => {
+          const agreed = [
+            "01 Creative Analysis /agency/brief",
+            "02 Budgeting /agency/budgeting",
+            "03 RFP Broadcast /agency",
+            "04 Bid Management /agency/bids",
+            "05 Onboarding /agency/onboarding",
+            "06 Delivery Performance /agency/project",
+          ]
+          const actual = AGENCY_WORKFLOW_STEPS.map((s) => `${s.number} ${s.menuLabel} ${s.href}`)
+          if (JSON.stringify(actual) !== JSON.stringify(agreed)) return fail(`the list is now: ${actual.join(", ")}`)
+          const pages = await Promise.all(AGENCY_WORKFLOW_STEPS.map((s) => c.attempt("agencyAdmin", "GET", s.href)))
+          const bad = pages.flatMap((r, i) => (r.status === 200 ? [] : [`${AGENCY_WORKFLOW_STEPS[i].href} answered ${r.status}`]))
+          return bad.length ? fail(bad.join("; ")) : pass("six pages answered 200")
+        },
+      },
+      {
+        id: "draft.expertise-private",
+        says: "Agency A's colleague sees the expertise on vendor 1; neither vendor does",
+        check: async (c) => {
+          const A = { lead_org_id: orgOf(c, "agencyAdmin") }
+          const own = await visibleRows(c.actors.agencyMember, "vendor_expertise_assignments", A)
+          const problems = own.rows.length === 1 ? [] : [`the colleague reads ${own.rows.length} assignment(s), expected 1`]
+          for (const key of ["vendor1", "vendor2"] as const) {
+            for (const t of ["vendor_expertise_tags", "vendor_expertise_assignments"]) {
+              const r = await expectNothingVisible(c.actors[key], t, A)
+              if (r.status === "FAIL") problems.push(r.detail)
+            }
+          }
+          return problems.length ? fail(problems.join("; ")) : pass()
+        },
+      },
+      {
+        id: "draft.second-invite-refused",
+        says: "Inviting a vendor who is already in the pool is refused with a clear message, and adds nothing",
+        check: async (c) => {
+          const mine = { lead_org_id: orgOf(c, "agencyAdmin") }
+          const before = new Set((await c.find("partnerships", mine, "id")).map((r) => r.id as string))
+          const res = await c.attempt("agencyAdmin", "POST", "/api/partnerships", { partnerEmail: c.actors.vendor1.email })
+          const extra = (await c.find("partnerships", mine, "id")).filter((r) => !before.has(r.id))
+          const planted = await removePlanted(c, "partnerships", extra, "left by a second invitation to vendor 1")
+          const answer = `answered ${res.status}: ${res.text.slice(0, 160)}`
+          return res.status === 400 && /already exists/i.test(res.text) && planted === 0 ? pass(answer) : fail(`${answer}; ${planted} duplicate row(s) added`)
+        },
+      },
       {
         id: "draft.org-id-differs",
         says: "Every test account's organization id differs from its user id (079)",
@@ -422,6 +527,9 @@ export const SCENARIO: Stage[] = [
               const r = await expectNothingVisible(c.actors[key], t, f)
               if (r.status === "FAIL") problems.push(r.detail)
             }
+            const safe = await awardedProjects(c, key, [c.ids.projectA ?? ""])
+            if (safe.error) problems.push(`${key}: vendor_awarded_projects() answered ${safe.error}`)
+            if (safe.rows.length) problems.push(`${key} got project A from vendor_awarded_projects() before any award`)
           }
           return problems.length ? fail(problems.join("; ")) : pass()
         },
@@ -599,9 +707,18 @@ export const SCENARIO: Stage[] = [
           return res.ok && missing.length === 0 ? pass() : fail(`status ${res.status}, missing ${missing.length} bid(s)`)
         },
       },
-      emailed("bids.email-agency", "agencyAdmin", null),
+      emailed("bids.email-agency", "agencyAdmin", /\bbid\b/i, ORG_EMAIL_BUG),
     ],
     checks: [
+      {
+        id: "bids.list-names-vendors",
+        says: "The agency's bid list shows each vendor's company name",
+        check: async (c) => {
+          const res = await c.attempt("agencyAdmin", "GET", `/api/agency/rfp-responses?projectId=${c.ids.projectA}`)
+          const missing = (["vendor1", "vendor2"] as const).map((k) => companyOf(k)).filter((name) => !res.text.includes(name))
+          return missing.length ? fail(`status ${res.status}; not in the list: ${missing.join(", ")}`) : pass()
+        },
+      },
       {
         id: "bids.v1-not-v2-bid",
         says: "Vendor 1 cannot read vendor 2's bid or its versions",
@@ -628,7 +745,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "bids.vendor-cannot-award-via-database",
         says: "Vendor 2 cannot set its own bid to awarded by writing the row directly",
-        knownBug: "121 vendor write guard, authored and NOT applied (docs/121-vendor-write-guards-report.md)",
         check: async (c) => {
           const id = need(c.ids.bidV2, "vendor 2 bid")
           const before = (await one(c, "partner_rfp_responses", { id }, "vendor 2 bid", "status")).status
@@ -683,25 +799,61 @@ export const SCENARIO: Stage[] = [
       rowsExist("awarded.milestone", "the payment milestone exists", "payment_milestones", (c) => ({ project_id: c.ids.projectA ?? "", status: "pending" })),
       notified("awarded.v1-notified", "project_awarded", ["vendor1"]),
       event("awarded.event-award", "bid.award", "agencyAdmin"),
-      emailed("awarded.email-v1", "vendor1", /award/i),
+      emailed("awarded.email-v1", "vendor1", /award/i, ORG_EMAIL_BUG),
     ],
     checks: [
       {
         id: "awarded.v1-reads-project",
-        says: "After the award vendor 1 can read project A (positive control)",
+        says: "After the award vendor 1 gets project A by name, through the safe function and its projects page",
         check: async (c) => {
-          const r = await visibleRows(c.actors.vendor1, "projects", { id: c.ids.projectA ?? "" }, "id")
-          return r.rows.length === 1 ? pass() : fail("vendor 1 cannot read the project it was awarded")
+          const safe = await awardedProjects(c, "vendor1", [c.ids.projectA ?? ""])
+          const page = await c.attempt("vendor1", "GET", "/api/partner/projects")
+          const listed = (page.json?.projects as { project_id: string; project_name: string }[] | undefined)?.find((p) => p.project_id === c.ids.projectA)
+          const problems: string[] = []
+          if (safe.rows.length !== 1 || safe.rows[0].name !== c.f.projectA) problems.push(`function answered ${safe.error ?? `${safe.rows.length} row(s), name ${JSON.stringify(safe.rows[0]?.name ?? null)}`}`)
+          if (listed?.project_name !== c.f.projectA) problems.push(`projects page answered ${page.status}, name ${JSON.stringify(listed?.project_name ?? null)}`)
+          return problems.length ? fail(problems.join("; ")) : pass()
         },
       },
       {
-        id: "awarded.v1-budget-range",
-        says: "What an awarded vendor reads of the project's own budget field (no ruling yet)",
+        id: "awarded.v1-no-master-budget",
+        says: "The awarded vendor never gets the master budget, the description or the client record, and reads no project row directly",
         check: async (c) => {
-          const r = await visibleRows(c.actors.vendor1, "projects", { id: c.ids.projectA ?? "" }, "*")
-          const row = r.rows[0] as Record<string, unknown> | undefined
-          if (!row) return info("project not readable")
-          return info(`projects.budget_range visible to vendor 1: ${JSON.stringify(row.budget_range ?? null)}; client_name: ${JSON.stringify(row.client_name ?? null)}`)
+          const direct = await expectNothingVisible(c.actors.vendor1, "projects", { id: c.ids.projectA ?? "" })
+          const safe = await awardedProjects(c, "vendor1", [c.ids.projectA ?? ""])
+          const page = await c.attempt("vendor1", "GET", "/api/partner/projects")
+          const problems: string[] = []
+          if (direct.status === "FAIL") problems.push(direct.detail)
+          if (safe.rows.length !== 1) problems.push(`function answered ${safe.error ?? `${safe.rows.length} row(s)`}, so its fields could not be checked`)
+          const extra = Object.keys(safe.rows[0] ?? {}).filter((k) => !VENDOR_PROJECT_FIELDS.includes(k))
+          if (extra.length) problems.push(`function also returns ${extra.join(", ")}`)
+          const secrets = [...c.f.masterBudgetDigits, ...c.f.lineBudgetDigits, c.f.overview, c.ids.clientA ?? ""]
+          const hits = [...containsAny(JSON.stringify(safe.rows), secrets), ...containsAny(page.text, secrets)]
+          if (hits.length) problems.push(`answers contain ${hits.join(", ")}`)
+          return problems.length ? fail(problems.join("; ")) : pass()
+        },
+      },
+      {
+        id: "awarded.v2-gets-no-project",
+        says: "Vendor 2, who was not awarded, still gets nothing about project A",
+        check: async (c) => {
+          const direct = await expectNothingVisible(c.actors.vendor2, "projects", { id: c.ids.projectA ?? "" })
+          const safe = await awardedProjects(c, "vendor2", [c.ids.projectA ?? ""])
+          const page = await c.attempt("vendor2", "GET", "/api/partner/projects")
+          const listed = page.text.includes(c.ids.projectA ?? "-")
+          return direct.status === "PASS" && !safe.error && !safe.rows.length && page.ok && !listed
+            ? pass()
+            : fail(`direct read ${direct.detail}; function ${safe.error ?? `${safe.rows.length} row(s)`}; projects page ${page.status}${listed ? " lists it" : ""}`)
+        },
+      },
+      {
+        id: "awarded.payments-name-vendor",
+        says: "The agency's payment schedule shows the vendor's company name on the milestone",
+        check: async (c) => {
+          const res = await c.attempt("agencyAdmin", "GET", "/api/agency/msa/milestones")
+          const all = ((res.json?.projects as { milestones: { id: string; partner_name: string | null }[] }[] | undefined) ?? []).flatMap((p) => p.milestones)
+          const name = all.find((m) => m.id === c.ids.milestoneA)?.partner_name ?? null
+          return name === companyOf("vendor1") ? pass() : fail(`status ${res.status}; the milestone's vendor is shown as ${JSON.stringify(name)}`)
         },
       },
       {
@@ -753,13 +905,12 @@ export const SCENARIO: Stage[] = [
       {
         id: "awarded.vendor-cannot-repoint-assignment",
         says: "Vendor 1 cannot move its own assignment onto agency B's project",
-        knownBug: "PA-1 in docs/vendor-write-pass-2-design.md section 3.3 (migration 122, not authored)",
         check: async (c) => {
           const id = need(c.ids.assignmentV1, "assignment")
           await c.actors.vendor1.db.from("project_assignments").update({ project_id: c.ids.projectB }).eq("id", id)
           const after = await one(c, "project_assignments", { id }, "assignment", "project_id")
           if (after.project_id === c.ids.projectA) return pass("no row changed")
-          const leak = await visibleRows(c.actors.vendor1, "projects", { id: c.ids.projectB ?? "" }, "id, name")
+          const leak = await awardedProjects(c, "vendor1", [c.ids.projectB ?? ""])
           await c.service.from("project_assignments").update({ project_id: c.ids.projectA }).eq("id", id)
           c.repair(`project_assignments ${id}: project_id restored to project A after vendor 1 moved it to project B`)
           return fail(`vendor 1 moved its assignment to project B${leak.rows.length ? " and could then read project B" : ""} (repaired)`)
@@ -768,7 +919,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "awarded.vendor-cannot-self-complete",
         says: "Vendor 1 cannot rewrite its own assignment's status",
-        knownBug: "PA-3 in docs/vendor-write-pass-2-design.md section 3.3 (migration 122, not authored)",
         check: async (c) => {
           const id = need(c.ids.assignmentV1, "assignment")
           await c.actors.vendor1.db.from("project_assignments").update({ status: "completed" }).eq("id", id)
@@ -841,9 +991,35 @@ export const SCENARIO: Stage[] = [
       rowsExist("onboarding.package-doc", "the package carries its document link", "onboarding_package_documents", (c) => ({ package_id: c.ids.packageA ?? "" })),
       notified("onboarding.v1-notified", "onboarding_deployed", ["vendor1"]),
       event("onboarding.event", "onboarding.package_send", "agencyAdmin"),
-      emailed("onboarding.email-v1", "vendor1", null),
+      emailed("onboarding.email-v1", "vendor1", /onboarding documents are ready/i, ORG_EMAIL_BUG),
     ],
     checks: [
+      {
+        id: "onboarding.document-row-guard",
+        says: "A document row cannot point at another project's file, and a vendor cannot file one outside its own work",
+        check: async (c) => {
+          // No file is needed: the database checks the row itself (migration 122, rulings 10 and 13).
+          const row = (projectId: string, filedUnder: string, by: ActorKey, name: string) => {
+            const blob_path = `projects/${filedUnder}/shared/${name}`
+            return { project_id: projectId, uploaded_by: c.actors[by].userId, name, file_type: "application/pdf", file_size: 1, blob_url: `https://example.com/${blob_path}`, blob_path, document_type: "contract", visibility: "assignment" }
+          }
+          const a = need(c.ids.projectA, "project A")
+          const b = need(c.ids.projectB, "project B")
+          const tries: [ActorKey, string, ReturnType<typeof row>][] = [
+            ["agencyB", "agency B pointed a row in project B at project A's folder", row(b, a, "agencyB", `guard-1-${c.runId}.pdf`)],
+            ["vendor1", "vendor 1 filed a document with no assignment", row(a, a, "vendor1", `guard-2-${c.runId}.pdf`)],
+            ["vendor2", "vendor 2 filed a document on project A", row(a, a, "vendor2", `guard-3-${c.runId}.pdf`)],
+          ]
+          const problems: string[] = []
+          const codes: string[] = []
+          for (const [key, what, r] of tries) {
+            const res = await c.actors[key].db.from("project_documents").insert(r)
+            codes.push(res.error?.code ?? "accepted")
+            if (await removePlanted(c, "project_documents", await c.find("project_documents", { name: r.name }, "id"), `after ${what}`)) problems.push(what)
+          }
+          return problems.length ? fail(problems.join("; ")) : codes.every((x) => x === "42501") ? pass("all three refused (42501)") : fail(`nothing was written, but the refusals were ${codes.join(", ")}, not 42501`)
+        },
+      },
       {
         id: "onboarding.outsiders-cannot-download",
         says: "Vendor 2 and agency B cannot download agency A's project document",
@@ -868,7 +1044,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "onboarding.forged-row-cannot-read-file",
         says: "Agency B cannot read agency A's file by pointing a row in its own project at it",
-        knownBug: "PD-2 in docs/vendor-write-pass-2-design.md section 4.3; fixed on main at d6dfa05 (7721c48); expected to PASS against a server built from main, FAIL against this branch's base c2ce27f",
         check: async (c) => {
           if (!c.ids.documentA) return notRun("no document was uploaded")
           const B = c.actors.agencyB
@@ -896,7 +1071,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "onboarding.forged-row-cannot-delete-file",
         says: "Agency B cannot delete agency A's file through a forged row",
-        knownBug: "PD-3 in docs/vendor-write-pass-2-design.md section 4.3; fixed on main at d6dfa05 (7721c48, 8691e2d); expected to PASS against main, FAIL against c2ce27f",
         check: async (c) => {
           const forged = c.ids.forgedDocumentB
           if (!c.ids.documentA) return notRun("no document was uploaded")
@@ -916,25 +1090,125 @@ export const SCENARIO: Stage[] = [
       {
         id: "status-update",
         actor: "vendor1",
-        does: "Vendor 1 posts a status update on project A",
+        does: "Vendor 1 posts two status updates on project A: at risk, then back on track",
         run: async (c) => {
-          await c.call("vendor1", "POST", `/api/partner/projects/${need(c.ids.projectA, "project A")}/status-update`, {
-            project_assignment_id: c.ids.assignmentV1,
-            status: "on_track",
-            budget_status: "on_budget",
-            completion_pct: 40,
-            notes: "Week 2 of 6: shoot prep on schedule (test).",
-          })
-          c.ids.statusUpdateV1 = (await one(c, "partner_status_updates", { project_id: c.ids.projectA! }, "status update", "id")).id
+          const post = (body: Record<string, unknown>) =>
+            c.call("vendor1", "POST", `/api/partner/projects/${need(c.ids.projectA, "project A")}/status-update`, { project_assignment_id: c.ids.assignmentV1, budget_status: "on_budget", ...body })
+          await post({ status: "at_risk", completion_pct: 40, notes: "Week 2 of 6: the studio date may move (test)." })
+          await post({ status: "on_track", completion_pct: 65, notes: "Week 4 of 6: studio confirmed, edit under way (test)." })
+          c.ids.statusUpdateV1 = (await one(c, "partner_status_updates", { project_id: c.ids.projectA!, status: "on_track" }, "status update", "id")).id
         },
       },
     ],
     expect: [
-      rowsExist("delivery.status", "the status update exists", "partner_status_updates", (c) => ({ id: c.ids.statusUpdateV1 ?? "" })),
-      event("delivery.event", "status_update.post", "agencyAdmin"),
-      emailed("delivery.email-agency", "agencyAdmin", null),
+      rowsExist("delivery.status", "both status updates exist", "partner_status_updates", (c) => ({ project_id: c.ids.projectA ?? "" }), 2),
+      event("delivery.event", "status_update.post", "agencyAdmin", 2),
+      emailed("delivery.email-agency", "agencyAdmin", /submitted a status update/i, ORG_EMAIL_BUG),
     ],
     checks: [
+      {
+        id: "delivery.latest-is-the-status",
+        says: "The latest update is the status: the vendor sees 65% on track, and the older at-risk update raises no alert",
+        check: async (c) => {
+          const seen = await deliveryStatus(c)
+          return seen.vendor === "on_track 65" && seen.alerts === 0 ? pass() : fail(`vendor page shows ${seen.vendor}; the agency has ${seen.alerts} alert(s)`)
+        },
+      },
+      {
+        id: "delivery.vendor-cannot-edit-update",
+        says: "Vendor 1 cannot change a status update it already posted",
+        check: async (c) => {
+          const id = need(c.ids.statusUpdateV1, "status update")
+          const before = await one(c, "partner_status_updates", { id }, "status update")
+          const res = await c.actors.vendor1.db.from("partner_status_updates").update({ completion_pct: 99, is_resolved: true }).eq("id", id)
+          const after = await one(c, "partner_status_updates", { id }, "status update")
+          if (JSON.stringify(after) === JSON.stringify(before)) return pass(res.error ? `refused (${res.error.code})` : "no row changed")
+          await c.service.from("partner_status_updates").update({ completion_pct: before.completion_pct, is_resolved: before.is_resolved }).eq("id", id)
+          c.repair(`partner_status_updates ${id}: restored after vendor 1 edited it`)
+          return fail("vendor 1 changed a posted update (repaired)")
+        },
+      },
+      {
+        id: "delivery.vendor-cannot-pose-as-agency",
+        says: "Vendor 1 cannot post a status marked as set by the agency",
+        check: async (c) => {
+          const notes = `[Agency override] forged ${c.runId}`
+          const chain = { project_assignment_id: c.ids.assignmentV1, project_id: c.ids.projectA, partnership_id: c.ids.partnershipA1 }
+          const res = await c.actors.vendor1.db.from("partner_status_updates").insert({ ...chain, status: "complete", budget_status: "on_budget", completion_pct: 100, notes })
+          const planted = await removePlanted(c, "partner_status_updates", await c.find("partner_status_updates", { notes }, "id"), "vendor 1 marked as set by the agency")
+          return planted ? fail("the forged update was saved (removed)") : res.error?.code === "42501" ? pass("refused (42501)") : fail(`nothing was saved, but the answer was ${res.error?.code ?? "success"}, not 42501`)
+        },
+      },
+      {
+        id: "delivery.vendor-cannot-forge-feed",
+        says: "Vendor 1 cannot write false entries into an agency's activity feed",
+        check: async (c) => {
+          const v = c.actors.vendor1
+          const base = { vendor_org_id: v.orgId, partnership_id: c.ids.partnershipA1, actor_id: v.userId, actor_side: "vendor" }
+          const A = orgOf(c, "agencyAdmin")
+          const status = { event_type: "status_update.post", subject_type: "project", payload: { status: "complete", completion_pct: 100 } }
+          const tries: [string, Record<string, unknown>][] = [
+            ["an award", { ...base, org_id: A, event_type: "bid.award", subject_type: "bid", subject_id: c.ids.bidV1, payload: {} }],
+            ["an entry about vendor 2's bid", { ...base, org_id: A, event_type: "bid.submit", subject_type: "bid", subject_id: c.ids.bidV2, payload: {} }],
+            ["a status on agency B's project", { ...base, ...status, org_id: orgOf(c, "agencyB"), subject_id: c.ids.projectB }],
+            ["a back-dated status", { ...base, ...status, org_id: A, subject_id: c.ids.projectA, created_at: "2020-01-01T00:00:00Z" }],
+          ]
+          const problems: string[] = []
+          for (const [what, row] of tries) {
+            const org = String(row.org_id)
+            const before = new Set((await c.find("milestone_events", { org_id: org }, "id")).map((r) => r.id as string))
+            const res = await v.db.from("milestone_events").insert(row)
+            const planted = await removePlanted(c, "milestone_events", (await c.find("milestone_events", { org_id: org }, "id")).filter((r) => !before.has(r.id)), `vendor 1 forged (${what})`)
+            if (planted) problems.push(`${what} was saved (removed)`)
+            else if (res.error?.code !== "42501") problems.push(`${what}: nothing saved, but the answer was ${res.error?.code ?? "success"}, not 42501`)
+          }
+          return problems.length ? fail(problems.join("; ")) : pass(`${tries.length} forgeries refused (42501)`)
+        },
+      },
+      {
+        id: "delivery.alert-opens-and-closes",
+        says: "A new at-risk update raises one alert for the agency; resolving it clears the alert and is recorded",
+        check: async (c) => {
+          const posted = await c.attempt("vendor1", "POST", `/api/partner/projects/${c.ids.projectA}/status-update`, {
+            project_assignment_id: c.ids.assignmentV1,
+            status: "at_risk",
+            budget_status: "on_budget",
+            completion_pct: 70,
+            notes: "Week 5 of 6: colour grade is running late (test).",
+          })
+          const raised = await deliveryStatus(c)
+          const row = await c.find("partner_status_updates", { project_id: c.ids.projectA ?? "", completion_pct: "70" }, "id")
+          const resolved = await c.attempt("agencyAdmin", "PATCH", `/api/agency/projects/${c.ids.projectA}/status-updates`, { updateId: row[0]?.id })
+          const cleared = await deliveryStatus(c)
+          const events = await c.find("milestone_events", { org_id: orgOf(c, "agencyAdmin"), event_type: "status_update.resolve" }, "id")
+          const ok = posted.ok && raised.alerts === 1 && raised.vendor === "at_risk 70" && resolved.ok && cleared.alerts === 0 && events.length === 1
+          return ok ? pass() : fail(`post ${posted.status}, then ${raised.alerts} alert(s) and ${raised.vendor}; resolve ${resolved.status}, then ${cleared.alerts} alert(s); ${events.length} resolve event(s)`)
+        },
+      },
+      emailed("delivery.email-resolved", "vendor1", /has been reviewed/i, ORG_EMAIL_BUG),
+      {
+        id: "delivery.agency-can-override",
+        says: "The agency can set the delivery status itself (the Override form on Delivery Performance)",
+        check: async (c) => {
+          // Exactly what the form sends: app/agency/project/page.tsx:222-233.
+          const now = new Date().toISOString()
+          const notes = `[Agency override] checked by phone ${c.runId}`
+          const res = await c.actors.agencyAdmin.db.from("partner_status_updates").insert({
+            project_id: c.ids.projectA,
+            partnership_id: c.ids.partnershipA1,
+            project_assignment_id: c.ids.assignmentV1,
+            status: "on_track",
+            budget_status: "on_track",
+            completion_pct: 72,
+            notes,
+            is_resolved: false,
+            created_at: now,
+            updated_at: now,
+          })
+          const saved = await c.find("partner_status_updates", { notes }, "id")
+          return saved.length === 1 ? pass() : fail(`not saved; the form shows: ${res.error?.message ?? "nothing"} (${res.error?.code ?? "no code"})`)
+        },
+      },
       {
         id: "delivery.v2-cannot-read-status",
         says: "Vendor 2 cannot read vendor 1's status update",

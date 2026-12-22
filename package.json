@@ -20,8 +20,9 @@
     "scenario:trace": "npx -y tsx scripts/scenario/cli.ts trace",
     "scenario:smoke": "npx -y tsx scripts/scenario/cli.ts smoke",
     "scenario:clean": "npx -y tsx scripts/scenario/cli.ts clean",
+    "scenario:count": "npx -y tsx scripts/scenario/cli.ts count",
     "scenario:browser": "playwright test -c scripts/scenario/browser/playwright.config.ts",
-    "scenario:test": "npx -y tsx scripts/scenario/safety.test.ts && npx -y tsx scripts/scenario/email-policy.test.ts"
+    "scenario:test": "npx -y tsx scripts/scenario/safety.test.ts && npx -y tsx scripts/scenario/email-policy.test.ts && npx -y tsx scripts/scenario/census.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.81",

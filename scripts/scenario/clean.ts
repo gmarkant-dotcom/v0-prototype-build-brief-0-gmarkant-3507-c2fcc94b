@@ -11,11 +11,17 @@
  * the project; organizations go next to last (their members cascade, 079:252); the auth users go
  * last (profiles cascade, scripts/001_create_profiles.sql:3).
  *
+ * PROOF. A census of the whole database is taken before the first delete and after the last one
+ * (census.ts). Clean succeeds only if every row that went away belonged to this run, every other row
+ * is still there unchanged, and nothing that is left mentions the run. Do not run clean while
+ * another scenario command is writing: its new rows would show up as a difference.
+ *
  * The service role is used here and only here for deletes (use #3: cleaning). The run must
  * belong to the Supabase project the target gate admits, or nothing is touched.
  */
 import { createClient } from "@supabase/supabase-js"
 import { del } from "@vercel/blob"
+import { censusTotal, proveClean, takeCensus } from "./census"
 import { loadConfig } from "./config"
 import { loadManifest, saveManifest } from "./manifest"
 import { preflight } from "./runner"
@@ -35,6 +41,9 @@ export async function clean(runId?: string): Promise<boolean> {
   if (m.cleanedAt) console.log(`run ${m.runId} was cleaned at ${m.cleanedAt}; checking again`)
   const service = createClient(cfg.supabaseUrl!, cfg.serviceRoleKey!, { auth: { persistSession: false, autoRefreshToken: false } })
   let ok = true
+
+  const before = await takeCensus(service, cfg)
+  console.log(`before: ${censusTotal(before)} rows in the whole database`)
 
   const reading = await readAll(service, { orgIds: m.orgIds, userIds: m.userIds, projectIds: m.projectIds })
 
@@ -90,14 +99,30 @@ export async function clean(runId?: string): Promise<boolean> {
     console.log(`  organizations: ${m.orgIds.length} deleted (members cascade)`)
   }
 
-  for (const id of m.userIds) {
-    const { error } = await service.auth.admin.deleteUser(id)
+  const gone = await Promise.all(m.userIds.map(async (id) => ({ id, error: (await service.auth.admin.deleteUser(id)).error })))
+  for (const { id, error } of gone) {
     if (error && !/not found/i.test(error.message)) {
       ok = false
       console.log(`  user ${id}: not deleted (${error.message})`)
     }
   }
   console.log(`  users: ${m.userIds.length} processed (profiles cascade)`)
+
+  const after = await takeCensus(service, cfg)
+  const ids = [m.runId, ...m.orgIds, ...m.userIds, ...m.projectIds]
+  for (const keys of Object.values(m.rows)) ids.push(...keys.flatMap((k) => k.split("|")))
+  for (const t of reading.values()) ids.push(...[...t.rows.keys()].flatMap((k) => k.split("|")))
+  const proof = proveClean(before, after, [...new Set(ids)])
+  console.log(`after: ${censusTotal(after)} rows in the whole database`)
+  for (const r of proof.removed) console.log(`  ${r.table}: ${r.before} -> ${r.after} (${r.removed} removed)`)
+  if (proof.problems.length) {
+    ok = false
+    console.log("PROOF FAILED:")
+    for (const p of proof.problems) console.log(`  ${p}`)
+  } else {
+    console.log(`PROOF: every removed row belonged to run ${m.runId}; ${proof.untouched} other row(s) are unchanged; nothing left mentions the run`)
+  }
+  if (!cfg.blobToken) console.log("  files are not part of the proof: no staging Blob store is configured")
 
   if (ok) m.cleanedAt = new Date().toISOString()
   m.notes.push(`clean ${ok ? "completed" : "incomplete"} at ${new Date().toISOString()}`)

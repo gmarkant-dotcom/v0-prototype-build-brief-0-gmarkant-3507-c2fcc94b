@@ -18,7 +18,7 @@ import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
 import { addIds, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
 import { checkBlobStore, checkTarget } from "./safety"
-import { ACTORS, fixtures, stagesUpTo, type ActorKey, type Ctx, type Ids, type StageName } from "./scenario"
+import { ACTORS, fixtures, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
 import { diffReadings, printDiff, readAll, TABLES, type Reading } from "./trace"
 
@@ -118,7 +118,9 @@ function readCaptured(dir: string | null, runId: string): Captured[] | null {
 async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: Manifest): Promise<Record<ActorKey, Actor>> {
   const actors = {} as Record<ActorKey, Actor>
   const secrets: Record<string, string> = {}
-  for (const def of ACTORS) {
+  // All five at once. Every id is recorded the moment it exists, and all five are waited for even
+  // when one fails, so clean can always find what was made.
+  const createOne = async (def: (typeof ACTORS)[number]): Promise<void> => {
     const email = actorEmail(cfg.testEmailBase!, m.runId, def.key)
     const password = crypto.randomBytes(18).toString("base64url")
     secrets[def.key] = password
@@ -129,18 +131,21 @@ async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: M
       user_metadata: { role: def.side === "vendor" ? "partner" : "agency", full_name: def.fullName, company_name: def.company },
     })
     if (error || !data.user) throw new Error(`Could not create ${def.label}: ${error?.message}`)
+    m.userIds.push(data.user.id)
+    saveManifest(m)
     const actor = new Actor({ key: def.key, label: def.label, side: def.side, email, password })
     actor.userId = data.user.id
     const { data: mem, error: memErr } = await service.from("org_members").select("org_id, role").eq("user_id", data.user.id)
     if (memErr || !mem?.length) throw new Error(`${def.label} has no organization after sign-up: handle_new_user() did not run (${memErr?.message ?? "no row"})`)
     actor.ownOrgId = mem[0].org_id as string
     actor.orgId = actor.ownOrgId
-    m.userIds.push(actor.userId)
     m.orgIds.push(actor.ownOrgId)
     actors[def.key] = actor
     saveSecrets(m.runId, secrets)
     saveManifest(m)
   }
+  const made = await Promise.allSettled(ACTORS.map(createOne))
+  for (const r of made) if (r.status === "rejected") throw r.reason
   // The founding agencies' organizations must be paid lead agencies (gate G1).
   for (const key of ["agencyAdmin", "agencyB"] as const) {
     const { error } = await service.from("organizations").update({ is_paid: true }).eq("id", actors[key].ownOrgId)
@@ -148,10 +153,8 @@ async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: M
   }
   // The colleague joins agency A through the app (draft stage); for expectations, A is their org.
   actors.agencyMember.orgId = actors.agencyAdmin.ownOrgId
-  for (const a of Object.values(actors)) {
-    await a.signIn(cfg)
-  }
-  m.actors = Object.values(actors).map((a) => ({ key: a.key, email: a.email, userId: a.userId, orgId: a.orgId, ownOrgId: a.ownOrgId }))
+  await Promise.all(Object.values(actors).map((a) => a.signIn(cfg)))
+  m.actors = ACTORS.map((d) => actors[d.key]).map((a) => ({ key: a.key, email: a.email, userId: a.userId, orgId: a.orgId, ownOrgId: a.ownOrgId }))
   saveManifest(m)
   return actors
 }
@@ -198,7 +201,7 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
     saveManifest(m)
     return { runId, results, failed: true, stoppedAt: "accounts", error }
   }
-  const actorList = Object.values(actors)
+  const actorList = ACTORS.map((d) => actors[d.key])
 
   const ids: Ids = {}
   const ctx: Ctx = {
@@ -266,16 +269,19 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
     saveManifest(m)
 
     if (mode === "smoke" && !stoppedAt) {
-      for (const x of [...s.expect, ...s.checks]) {
-        let r: Pick<CheckResult, "status" | "detail">
+      const evaluate = async (x: Expectation): Promise<Pick<CheckResult, "status" | "detail">> => {
         try {
-          r = await x.check(ctx)
+          return await x.check(ctx)
         } catch (e) {
           if (e instanceof StopRun) throw e
-          r = { status: "FAIL", detail: `check threw: ${e instanceof Error ? e.message : String(e)}` }
+          return { status: "FAIL", detail: `check threw: ${e instanceof Error ? e.message : String(e)}` }
         }
-        const knownBug = "knownBug" in x ? (x as { knownBug?: string }).knownBug : undefined
-        results.push({ id: x.id, stage: s.name, title: x.says, ...r, knownBug })
+      }
+      // Expectations only read, so they run together. Checks attack and repair, so they run in order.
+      const expected = await Promise.all(s.expect.map(evaluate))
+      for (const [n, x] of [...s.expect, ...s.checks].entries()) {
+        const r = n < expected.length ? expected[n] : await evaluate(x)
+        results.push({ id: x.id, stage: s.name, title: x.says, ...r, knownBug: x.knownBug })
         console.log(`  ${r.status.padEnd(7)} ${x.id}: ${x.says}${r.detail ? ` (${r.detail})` : ""}`)
       }
       saveManifest(m)
