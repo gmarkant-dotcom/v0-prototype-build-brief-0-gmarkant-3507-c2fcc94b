@@ -25,7 +25,7 @@ import { getEmailDomain } from "@/lib/email-domains"
 import { incrementAiAnalysis } from "@/lib/usage-tracking"
 import { agencyEntitlementId } from "@/lib/entitlements"
 import { evaluateImportGuard } from "@/lib/server/partner-import-guard"
-import { canRestoreRemovedContact } from "@/lib/partnership-state"
+import { findEmailsInPool } from "@/lib/server/pool-membership"
 
 type EmailProvider = "google" | "microsoft"
 
@@ -64,40 +64,11 @@ async function enrichWithLigamentData(
     if (p.email) profileByEmail.set(String(p.email).toLowerCase(), p.id as string)
   }
 
-  const profileIds = Array.from(new Set(Array.from(profileByEmail.values())))
-  const partnerIdSet = new Set<string>()
-  const partnerEmailSet = new Set<string>()
-
-  // Two separate .in() queries instead of a single .or() built from interpolated,
-  // externally-influenced email strings (Gmail message headers) - each .in() call is
-  // safely parameterized by the client, unlike a hand-built PostgREST filter string.
-  const { data: partnershipsByEmail } = await service
-    .from("partnerships")
-    .select("vendor_org_id, partner_email, status, accepted_at")
-    .eq("lead_org_id", agencyOrgId)
-    .in("partner_email", contactEmails)
-  for (const row of partnershipsByEmail || []) {
-    // A removed contact the import would bring back is offered, not badged "Already in pool".
-    if (canRestoreRemovedContact(row)) continue
-    if (row.vendor_org_id) partnerIdSet.add(row.vendor_org_id as string)
-    if (row.partner_email) partnerEmailSet.add(String(row.partner_email).toLowerCase())
-  }
-
-  if (profileIds.length > 0) {
-    const { data: partnershipsByPartnerId } = await service
-      .from("partnerships")
-      .select("vendor_org_id, partner_email")
-      .eq("lead_org_id", agencyOrgId)
-      .in("vendor_org_id", profileIds)
-    for (const row of partnershipsByPartnerId || []) {
-      if (row.vendor_org_id) partnerIdSet.add(row.vendor_org_id as string)
-      if (row.partner_email) partnerEmailSet.add(String(row.partner_email).toLowerCase())
-    }
-  }
+  const inPool = await findEmailsInPool(service, agencyOrgId, contactEmails, profileByEmail)
 
   return contacts.map((contact) => {
     const profileId = profileByEmail.get(contact.email) || null
-    const alreadyInPool = (profileId != null && partnerIdSet.has(profileId)) || partnerEmailSet.has(contact.email)
+    const alreadyInPool = inPool.has(contact.email.toLowerCase())
     const guard = evaluateImportGuard({
       callerUserId,
       agencyOwnDomains,
