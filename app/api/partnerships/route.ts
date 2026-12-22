@@ -690,7 +690,10 @@ export async function POST(request: NextRequest) {
           // raises 23503 - this is no longer the silent one. Invisibility is still the
           // second gate: the RLS policy reads
           // `org_id IN (SELECT public.current_user_org_ids())`.
-          orgId: writeOrgId,
+          //
+          // The partnership's own lead, not writeOrgId: the lookup above covers every organization
+          // the caller belongs to, and 124 refuses a row naming another agency's partnership.
+          orgId: orgIdFromColumn(reactivated.lead_org_id),
           actorId: user.id,
           vendorOrgId: existingPartnerId ?? null,
           partnershipId: reactivated.id as string,

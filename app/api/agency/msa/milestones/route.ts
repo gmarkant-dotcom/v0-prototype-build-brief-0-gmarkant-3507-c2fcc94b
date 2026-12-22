@@ -28,21 +28,23 @@ function parseClientBudget(raw: unknown): number | null {
  * `.in("lead_org_id", callerOrgIds)` check a few lines below this helper's call site is
  * scoped exactly this way, and the two must agree or an awarded response resolves for a
  * project the ownership gate has already refused.
+ *
+ * Returns the project's own organization, or null when the project is not the caller's.
  */
-async function assertProjectOwned(
+async function ownedProjectOrgId(
   supabase: Awaited<ReturnType<typeof createClient>>,
   agencyOrgIds: readonly OrgId[],
   projectId: string
-) {
-  if (agencyOrgIds.length === 0) return false
+): Promise<OrgId | null> {
+  if (agencyOrgIds.length === 0) return null
   const { data, error } = await supabase
     .from("projects")
-    .select("id")
+    .select("id, org_id")
     .eq("id", projectId)
     .in("org_id", agencyOrgIds)
     .maybeSingle()
-  if (error || !data) return false
-  return true
+  if (error || !data) return null
+  return orgIdFromColumn(data.org_id)
 }
 
 export async function GET() {
@@ -467,7 +469,8 @@ export async function POST(req: Request) {
 
     // 079 PARAMETER CLASS: `user.id` filtered projects.org_id, an organization column, by a
     // profiles id. `callerOrgIds` is the same set the awarded-response check below uses.
-    if (!(await assertProjectOwned(supabase, callerOrgIds, project_id))) {
+    const projectOrgId = await ownedProjectOrgId(supabase, callerOrgIds, project_id)
+    if (!projectOrgId) {
       return NextResponse.json({ error: "Project not found" }, { status: 404, headers: noStore })
     }
 
@@ -493,11 +496,13 @@ export async function POST(req: Request) {
     }
 
     if (partnership_id) {
+      // The project's own organization, not any of the caller's: a caller in two agencies must not
+      // attach one agency's vendor to the other's project. 124 holds the same rule in the database.
       const { data: ship } = await supabase
         .from("partnerships")
         .select("id")
         .eq("id", partnership_id)
-        .in("lead_org_id", callerOrgIds)
+        .eq("lead_org_id", projectOrgId)
         .maybeSingle()
       if (!ship) {
         return NextResponse.json({ error: "Invalid partnership" }, { status: 400, headers: noStore })

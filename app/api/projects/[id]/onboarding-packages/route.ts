@@ -483,13 +483,14 @@ export async function POST(
     // it is agency prose, it adds nothing the vendor was not sent verbatim, and a payload
     // is the wrong place to accumulate free text.
     //
-    // 079 PARAMETER CLASS: milestone_events.org_id REFERENCES organizations(id). writeOrgId
-    // is the caller's own organization - the same value written to onboarding_packages.org_id
-    // above. vendor_org_id is read off the partnerships row, which the guard at line 196
-    // has already proved non-null. user.id is the ACTOR, never the company.
+    // 079 PARAMETER CLASS: milestone_events.org_id REFERENCES organizations(id). Both
+    // organizations are read off the partnerships row, which the guards above have proved is
+    // the caller's and has a vendor. Not writeOrgId: a caller in two agencies may be acting
+    // under the other one, and 124 refuses a row that names another agency's partnership.
+    // user.id is the ACTOR, never the company.
     await recordMilestone(supabase, {
       eventType: "onboarding.package_send",
-      orgId: writeOrgId,
+      orgId: orgIdFromColumn(partnership.lead_org_id),
       actorId: user.id,
       vendorOrgId: orgIdFromColumn(partnership.vendor_org_id),
       partnershipId,
