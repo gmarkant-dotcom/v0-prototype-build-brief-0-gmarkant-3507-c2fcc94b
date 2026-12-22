@@ -587,10 +587,16 @@ export default function PartnerOnboardingPage() {
                               <div className="font-medium text-vendor-foreground">{doc.label}</div>
                               <div className="font-mono text-2xs text-vendor-muted uppercase">{doc.document_role}</div>
                             </div>
-                            <Button variant="outline" size="sm" className="border-vendor-border" asChild>
-                              <a href={href} {...(isProxy ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
-                                <ExternalLink className="w-4 h-4 mr-1" />
-                                Open
+                            {/* Stored files come back as an attachment (api/partner/onboarding/file), so
+                                those download; anything else is a link that opens in a new tab. */}
+                            <Button variant="vendor-outline" size="sm" asChild>
+                              <a
+                                href={href}
+                                aria-label={isProxy ? `Download document: ${doc.label}` : `Open document: ${doc.label} (opens in a new tab)`}
+                                {...(isProxy ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+                              >
+                                {isProxy ? <Download aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
+                                {isProxy ? "Download document" : "Open document"}
                               </a>
                             </Button>
                           </li>
@@ -843,11 +849,12 @@ export default function PartnerOnboardingPage() {
                                 
                                 <div className="flex items-center gap-2 shrink-0">
                                   <Button
-                                    variant="outline"
+                                    variant="vendor-outline"
                                     size="sm"
                                     className="border-vendor-border text-vendor-muted-strong hover:bg-vendor-background"
+                                    aria-label={`Download document: ${doc.name}`}
                                   >
-                                    <Download className="w-4 h-4 mr-1" />
+                                    <Download className="w-4 h-4 mr-1" aria-hidden="true" />
                                     Download
                                   </Button>
                                   
@@ -955,7 +962,7 @@ export default function PartnerOnboardingPage() {
             
             <div className="flex gap-3">
               <Button
-                variant="outline"
+                variant="vendor-outline"
                 onClick={() => { setShowSignModal(false); setSigningDoc(null); }}
                 className="flex-1 border-vendor-border"
               >

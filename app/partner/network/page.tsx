@@ -823,7 +823,7 @@ function AgencyNetworkPageInner() {
                         <Button
                           type="button"
                           onClick={() => openAgencyProfileFromPartnership(partnership)}
-                          variant="outline"
+                          variant="vendor-outline"
                           className="h-8 px-3 border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/10 text-xs"
                         >
                           View Profile
@@ -1137,7 +1137,7 @@ function AgencyNetworkPageInner() {
                                 <Button
                                   type="button"
                                   onClick={() => openAgencyProfile(agency)}
-                                  variant="outline"
+                                  variant="vendor-outline"
                                   className="h-8 px-3 border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/10 text-xs"
                                 >
                                   View Profile
@@ -1152,7 +1152,7 @@ function AgencyNetworkPageInner() {
                                 <Button
                                   type="button"
                                   onClick={() => openAgencyProfile(agency)}
-                                  variant="outline"
+                                  variant="vendor-outline"
                                   className="h-8 px-3 border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/10 text-xs"
                                 >
                                   View Profile
@@ -1172,7 +1172,7 @@ function AgencyNetworkPageInner() {
                                 <Button
                                   type="button"
                                   onClick={() => openAgencyProfile(agency)}
-                                  variant="outline"
+                                  variant="vendor-outline"
                                   className="h-8 px-3 border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/10 text-xs"
                                 >
                                   View Profile
@@ -1182,7 +1182,7 @@ function AgencyNetworkPageInner() {
                                     setSelectedAgency(agency)
                                     setShowRequestModal(true)
                                   }}
-                                  variant="outline"
+                                  variant="vendor-outline"
                                   className="border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/10"
                                 >
                                   <Send className="w-4 h-4 mr-1.5" />
@@ -1236,7 +1236,7 @@ function AgencyNetworkPageInner() {
                 </div>
 
                 <div className="flex gap-3 pt-2">
-                  <Button variant="outline" onClick={() => setShowRequestModal(false)} className="flex-1 border-vendor-border text-vendor-muted-strong hover:bg-vendor-background">
+                  <Button variant="vendor-outline" onClick={() => setShowRequestModal(false)} className="flex-1 border-vendor-border text-vendor-muted-strong hover:bg-vendor-background">
                     Cancel
                   </Button>
                   <Button

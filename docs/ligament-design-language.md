@@ -145,7 +145,7 @@ Mono-caps chrome (eyebrows, nav labels, table headers, form labels, wizard step-
 
 **Buttons (hierarchy - max one primary per view):**
 - Primary: lime fill, dark text ("+ New project", "Add 10 vendors to Pool", "View plans")
-- Secondary: outlined, transparent fill ("Close", "Back", "View profile")
+- Secondary: outlined, transparent fill ("Close", "Back", "View profile"). On the light vendor portal use `variant="vendor-outline"`, never `variant="outline"`: `outline` is white text at rest and on hover, so it disappears on a white card
 - Tertiary/link: text + arrow ("View all →", "Payment settings →")
 - Destructive (ruled, amended S3): red appears only at the moment of consequence. Inline/row-level destructive actions render secondary-outlined with red text, never solid. The confirming dialog's primary action is solid `--destructive` red with white text. No solid red button ever sits passively on a page. Implemented in the shared button component (`components/ui/button.tsx`) as `variant="destructive"` (solid, dialog confirms) and `variant="destructive-outline"` (outline, inline/row actions) - both built on the `--destructive` token, never a raw red hex.
 

@@ -1303,7 +1303,7 @@ export default function PartnerRfpDetailPage() {
                 I have signed the NDA - notify the agency
               </Button>
               {ndaLink && (
-                <Button variant="outline" asChild>
+                <Button variant="vendor-outline" asChild>
                   <a href={ndaLink} target="_blank" rel="noreferrer noopener">
                     View NDA
                   </a>

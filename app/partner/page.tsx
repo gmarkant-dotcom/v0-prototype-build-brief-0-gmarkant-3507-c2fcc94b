@@ -612,7 +612,7 @@ export default function PartnerDashboardPage() {
             {vendorEmptyDetail && (
               <p className="text-vendor-muted-strong mt-3">{vendorEmptyDetail}</p>
             )}
-            <Button asChild variant="outline" className="mt-6 border-vendor-foreground/30 text-vendor-foreground hover:bg-vendor-foreground/5">
+            <Button asChild variant="vendor-outline" className="mt-6 border-vendor-foreground/30 text-vendor-foreground hover:bg-vendor-foreground/5">
               <Link href="/partner/rfps">Go to open RFPs</Link>
             </Button>
           </div>
@@ -1116,7 +1116,7 @@ export default function PartnerDashboardPage() {
                         <Button size="sm" onClick={() => acceptInvitation(connection.id)} className="flex-1 bg-vendor-foreground hover:bg-vendor-foreground/90 text-white text-xs">
                           Accept
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => declineInvitation(connection.id)} className="flex-1 text-xs text-vendor-foreground border-vendor-border">
+                        <Button size="sm" variant="vendor-outline" onClick={() => declineInvitation(connection.id)} className="flex-1 text-xs text-vendor-foreground border-vendor-border">
                           Decline
                         </Button>
                       </div>

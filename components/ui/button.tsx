@@ -20,6 +20,11 @@ const buttonVariants = cva(
         /** App shell is always dark; do not use light-mode gray-900 (invisible without `.dark` on html). */
         outline:
           'border border-border bg-transparent text-foreground shadow-xs hover:bg-white/10 hover:text-foreground',
+        /** `outline` for the light vendor portal, whose cards are white: `outline` above is white text at
+         *  rest AND on hover, so overriding only text-* still leaves the label invisible on hover.
+         *  Disabled uses solid colors, not opacity, so the label stays readable. */
+        'vendor-outline':
+          'border border-vendor-border bg-vendor-surface text-vendor-foreground shadow-xs hover:bg-gray-100 hover:text-vendor-foreground focus-visible:border-vendor-foreground focus-visible:ring-vendor-foreground/30 disabled:opacity-100 disabled:bg-gray-100 disabled:text-vendor-muted-strong',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'text-foreground hover:bg-white/10 hover:text-foreground',

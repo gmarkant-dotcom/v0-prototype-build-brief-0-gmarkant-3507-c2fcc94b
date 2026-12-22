@@ -218,7 +218,7 @@ export default function PartnerMarketplacePage() {
                       <div className="mt-4 flex items-center gap-2 flex-wrap">
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="vendor-outline"
                           size="sm"
                           onClick={() => setSelectedAgency(agency)}
                           className="border-vendor-border text-vendor-foreground hover:bg-vendor-background text-xs"

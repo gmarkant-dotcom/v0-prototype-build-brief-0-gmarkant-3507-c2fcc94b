@@ -425,7 +425,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
             <textarea placeholder="Reason / notes" value={reqNotes} onChange={e=>setReqNotes(e.target.value)} rows={2}
               className="w-full rounded-lg border border-vendor-border bg-vendor-surface px-3 py-2 text-sm text-vendor-foreground placeholder:text-vendor-muted/70 resize-none" />
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 border-vendor-border" onClick={()=>setRequestForm(false)}>Cancel</Button>
+              <Button variant="vendor-outline" className="flex-1 border-vendor-border" onClick={()=>setRequestForm(false)}>Cancel</Button>
               <Button className="flex-1 bg-vendor-foreground text-white" onClick={handleRequestSubmit} disabled={reqSaving}>
                 {reqSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}Submit request
               </Button>
@@ -460,8 +460,8 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
                       {m.paid_at && <p className="font-mono text-2xs text-success">Received {fmtDate(m.paid_at)}</p>}
                     </div>
                     {!isPaid && m.status === "payment_sent" && (
-                      <Button size="sm" variant="outline"
-                        className="h-7 border-success/30 text-success hover:bg-success/15 shrink-0"
+                      <Button size="sm" variant="vendor-outline"
+                        className="h-7 border-success/30 shrink-0"
                         disabled={confirmingMilestone === m.id}
                         onClick={() => handleConfirmPayment(m.id)}>
                         {confirmingMilestone === m.id ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <CheckCircle className="w-3 h-3 mr-1" />}

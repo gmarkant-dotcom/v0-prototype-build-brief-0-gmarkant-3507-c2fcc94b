@@ -890,7 +890,7 @@ export default function PartnerProfilePage() {
               />
               <Button
                 type="button"
-                variant="outline"
+                variant="vendor-outline"
                 className="border-vendor-border text-vendor-foreground hover:bg-vendor-foreground/5 w-fit"
                 onClick={() => fileRef.current?.click()}
               >
@@ -982,7 +982,7 @@ export default function PartnerProfilePage() {
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="vendor-outline"
                     onClick={() => {
                       setShowCustomDiscipline(false)
                       setCustomDisciplineInput("")
@@ -1280,7 +1280,7 @@ export default function PartnerProfilePage() {
               <Button
                 type="button"
                 onClick={addCustomCapability}
-                variant="outline"
+                variant="vendor-outline"
                 className="border-vendor-foreground text-vendor-foreground hover:bg-vendor-foreground/5"
               >
                 + Add
@@ -1302,7 +1302,7 @@ export default function PartnerProfilePage() {
               </p>
             </div>
             <Button
-              variant="outline" 
+              variant="vendor-outline" 
               className="border-vendor-border text-vendor-foreground hover:bg-vendor-foreground/5"
               onClick={() => setShowAddProject(true)}
             >
@@ -1367,7 +1367,7 @@ export default function PartnerProfilePage() {
                   Add project
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="vendor-outline"
                   onClick={() => setShowAddProject(false)}
                   className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
                 >
@@ -1482,7 +1482,7 @@ export default function PartnerProfilePage() {
                   />
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="vendor-outline"
                     onClick={() => reelInputRef.current?.click()}
                     disabled={isUploadingReel}
                     className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
@@ -1529,7 +1529,7 @@ export default function PartnerProfilePage() {
                 />
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="vendor-outline"
                   onClick={() => capabilitiesInputRef.current?.click()}
                   disabled={isUploadingCapabilitiesOverview}
                   className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
@@ -1556,7 +1556,7 @@ export default function PartnerProfilePage() {
               <div className="space-y-3">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="vendor-outline"
                   className="border-vendor-border text-vendor-foreground hover:bg-vendor-foreground/5"
                   onClick={() => setShowAddWorkExample(true)}
                 >
@@ -1596,7 +1596,7 @@ export default function PartnerProfilePage() {
                       />
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="vendor-outline"
                         onClick={() => newWorkExampleInputRef.current?.click()}
                         disabled={uploadingWorkExampleId === "__new__"}
                         className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
@@ -1624,7 +1624,7 @@ export default function PartnerProfilePage() {
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="vendor-outline"
                         className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
                         onClick={() => setShowAddWorkExample(false)}
                       >
@@ -1684,7 +1684,7 @@ export default function PartnerProfilePage() {
                         />
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="vendor-outline"
                           className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
                           disabled={uploadingWorkExampleId === example.id}
                           onClick={() =>
