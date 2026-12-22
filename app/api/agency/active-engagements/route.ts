@@ -8,6 +8,8 @@ import {
   resolveOrgContact,
   type OrgEmbed,
 } from "@/lib/org-contact"
+import { latestUpdateByAssignment, updatesNeedingAttention } from "@/lib/latest-status-update"
+import { readStatusUpdates, type StatusUpdateRow } from "@/lib/server/read-status-updates"
 
 export const dynamic = "force-dynamic"
 
@@ -189,47 +191,16 @@ export async function GET(request: NextRequest) {
 
     const list = assignments || []
 
-    type StatusUpdateRow = {
-      id: string
-      project_id: string
-      partnership_id: string
-      project_assignment_id: string
-      status: string
-      budget_status: string
-      completion_pct: number
-      notes: string | null
-      is_resolved: boolean
-      created_at: string
+    const { data: allStatusRows, error: suErr } = await readStatusUpdates(supabase, "project_id", agencyProjectIds)
+    if (suErr) {
+      console.error("[api] active-engagements partner_status_updates", {
+        message: suErr.message,
+        code: suErr.code,
+      })
     }
-
-    let allStatusRows: StatusUpdateRow[] = []
-    if (agencyProjectIds.length > 0) {
-      const { data: suRows, error: suErr } = await supabase
-        .from("partner_status_updates")
-        .select(
-          "id, project_id, partnership_id, project_assignment_id, status, budget_status, completion_pct, notes, is_resolved, created_at"
-        )
-        .in("project_id", agencyProjectIds)
-
-      if (suErr) {
-        console.error("[api] active-engagements partner_status_updates", {
-          message: suErr.message,
-          code: suErr.code,
-        })
-      } else {
-        allStatusRows = (suRows || []) as StatusUpdateRow[]
-      }
-    }
-
-    function statusUpdatesForPartner(projectId: string, partnershipId: string): StatusUpdateRow[] {
-      return allStatusRows
-        .filter((r) => r.project_id === projectId && r.partnership_id === partnershipId)
-        .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
-    }
-
-    function isAlertRow(u: StatusUpdateRow): boolean {
-      return !u.is_resolved && u.status !== "on_track" && u.status !== "complete"
-    }
+    // One rule for status and alerts: lib/latest-status-update.ts.
+    const latestByAssignment = latestUpdateByAssignment(allStatusRows)
+    const alertByAssignment = new Map(updatesNeedingAttention(allStatusRows).map((u) => [u.project_assignment_id, u]))
 
     function notesPreview60(notes: string | null): string {
       const t = (notes || "").trim()
@@ -237,8 +208,8 @@ export async function GET(request: NextRequest) {
       return t.length <= 60 ? t : `${t.slice(0, 60)}…`
     }
 
-    function summarizeStatusUpdates(updates: StatusUpdateRow[]) {
-      if (!updates.length) {
+    function summarizeStatus(latest: StatusUpdateRow | undefined, alert: StatusUpdateRow | undefined) {
+      if (!latest) {
         return {
           current_status: null as string | null,
           completion_pct: 0,
@@ -270,24 +241,23 @@ export async function GET(request: NextRequest) {
           } | null,
         }
       }
-      const latest = updates[0]
-      const unresolvedAlerts = updates.filter(isAlertRow)
-      const latestAlert = unresolvedAlerts[0]
+      // The alert, when there is one, is the latest update itself: never more than one per assignment.
+      const alerts = alert ? [alert] : []
       return {
         current_status: latest.status,
         completion_pct: latest.completion_pct,
-        alert_count: unresolvedAlerts.length,
-        latest_alert: latestAlert
+        alert_count: alerts.length,
+        latest_alert: alert
           ? {
-              id: latestAlert.id,
-              status: latestAlert.status,
-              budget_status: latestAlert.budget_status,
-              completion_pct: latestAlert.completion_pct,
-              notes: latestAlert.notes,
-              created_at: latestAlert.created_at,
+              id: alert.id,
+              status: alert.status,
+              budget_status: alert.budget_status,
+              completion_pct: alert.completion_pct,
+              notes: alert.notes,
+              created_at: alert.created_at,
             }
           : null,
-        alert_summaries: unresolvedAlerts.map((u) => ({
+        alert_summaries: alerts.map((u) => ({
           id: u.id,
           status: u.status,
           budget_status: u.budget_status,
@@ -465,7 +435,7 @@ export async function GET(request: NextRequest) {
       const docs = (pkg?.onboarding_package_documents || []).slice().sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0))
       const onboardingDocuments = docs.map((d) => ({ label: d.label, url: d.url }))
 
-      const statusSummary = summarizeStatusUpdates(statusUpdatesForPartner(projId, partnershipId))
+      const statusSummary = summarizeStatus(latestByAssignment.get(a.id as string), alertByAssignment.get(a.id as string))
 
       const baseRow = {
         assignmentId: a.id as string,

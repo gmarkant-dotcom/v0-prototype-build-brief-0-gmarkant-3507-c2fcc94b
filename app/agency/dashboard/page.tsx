@@ -750,7 +750,7 @@ function RecentProjectsList({ projects }: { projects: DashboardData["projects"] 
                 className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className={cn("flex items-center gap-2", p.status === "on_hold" && "flex-wrap")}>
                     <span className="text-sm font-medium text-foreground truncate">{p.name}</span>
                     <span
                       className={cn(
@@ -761,6 +761,11 @@ function RecentProjectsList({ projects }: { projects: DashboardData["projects"] 
                     >
                       {p.stageLabel}
                     </span>
+                    {p.status === "on_hold" && (
+                      <span className="font-mono text-2xs px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 bg-amber-500/15 border-amber-500/40 text-amber-200">
+                        Project on hold
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-foreground-muted truncate">{p.client || "Client TBD"}</div>
                 </div>

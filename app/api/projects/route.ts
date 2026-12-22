@@ -16,6 +16,8 @@ import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } fro
 import { agencyGateResponse } from '@/lib/api-auth'
 import { recordMilestone } from "@/lib/milestone-events"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
+import { updatesNeedingAttention } from "@/lib/latest-status-update"
+import { readStatusUpdates } from "@/lib/server/read-status-updates"
 export const dynamic = 'force-dynamic'
 
 type BudgetJson = { amount?: number; currency?: string }
@@ -43,8 +45,6 @@ function parseClientBudget(raw: unknown): number | null {
 const noStoreHeaders = {
   'Cache-Control': 'private, no-store, no-cache, must-revalidate',
 } as const
-
-const PARTNER_ALERT_EXCLUDED_STATUSES = new Set(['on_track', 'complete'])
 
 /**
  * 079-EMBED. Fold the two-hop organizations embed back onto the `partner` key the wire
@@ -214,16 +214,9 @@ export async function GET(request: NextRequest) {
         }
       >()
       if (agencyProjectIds.length > 0) {
-        const { data: psuRows, error: psuErr } = await supabase
-          .from('partner_status_updates')
-          .select('project_id, status, budget_status, completion_pct, notes, created_at')
-          .in('project_id', agencyProjectIds)
-          .eq('is_resolved', false)
-          .order('created_at', { ascending: false })
-
-        const alertRows = (psuRows || []).filter(
-          (r) => !PARTNER_ALERT_EXCLUDED_STATUSES.has(String(r.status || ''))
-        )
+        // Rows come newest first and keep that order, so the first row of a project below is its newest.
+        const { data: psuRows, error: psuErr } = await readStatusUpdates(supabase, 'project_id', agencyProjectIds)
+        const alertRows = updatesNeedingAttention(psuRows)
 
         if (psuErr) {
           logSupabaseError('agency GET partner_status_updates query failed', psuErr)

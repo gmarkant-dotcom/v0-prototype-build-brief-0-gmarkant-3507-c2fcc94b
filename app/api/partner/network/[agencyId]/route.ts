@@ -6,6 +6,8 @@ import { canActAs } from "@/lib/acting-role"
 import { buildEngagementHistory, unwrapInbox } from "@/lib/engagement-history"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
+import { latestUpdateByAssignment, toVendorWorkUpdate, type VendorWorkUpdate } from "@/lib/latest-status-update"
+import { readStatusUpdates } from "@/lib/server/read-status-updates"
 
 // The reciprocal of app/api/agency/pool/[partnerId]/route.ts. That route tiers what a lead
 // agency may see of a vendor; this one tiers what a vendor may see of a lead agency. It is a
@@ -263,7 +265,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
     // Shared work, half two: projects of this agency awarded to the vendor. readVendorProjects (126)
     // restricts this to the caller's awards; the org_id filter narrows it to this one agency. A
     // project the vendor was only invited to, or declined, is not shared work.
-    const shared_projects: { id: string; name: string; status: string | null; updated_at: string | null }[] = []
+    const shared_projects: {
+      id: string
+      name: string
+      status: string | null
+      latest_update: VendorWorkUpdate | null
+      latest_update_failed: boolean
+      updated_at: string | null
+    }[] = []
     const projectMeta = new Map<string, { name: string | null }>()
     if (hasActivePartnership) {
       const projs = await readVendorProjects(supabase, callerOrgIds)
@@ -271,6 +280,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
       if (projs.error) {
         console.error("[api/partner/network/agency] projects batch", projs.error)
       } else {
+        // The latest update is the status of the work, as on /partner/projects. This is one partnership,
+        // and a project has one assignment per partnership, so the project id is enough of a key.
+        const updates = await readStatusUpdates(supabase, "partnership_id", partnershipId ? [partnershipId] : [])
+        if (updates.error) {
+          console.error("[api/partner/network/agency] status updates", updates.error)
+        }
+        const latestByProject = new Map(
+          [...latestUpdateByAssignment(updates.data).values()].map((u) => [u.project_id, u])
+        )
         const ours = projs.data
           .filter((p) => p.org_id === (leadOrgId ?? agencyId))
           .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
@@ -280,6 +298,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
             id: pr.id,
             name: (pr.name || "").trim() || "Untitled project",
             status: pr.status,
+            latest_update: toVendorWorkUpdate(latestByProject.get(pr.id)),
+            latest_update_failed: Boolean(updates.error),
             updated_at: pr.updated_at,
           })
         }

@@ -27,6 +27,8 @@ import {
   withBusinessCriteriaDefaults,
 } from "@/lib/business-criteria"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
+import { VendorWorkStatus } from "@/components/vendor-work-status"
+import type { VendorWorkUpdate } from "@/lib/latest-status-update"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 // Reused verbatim from app/partner/invitations/page.tsx and app/partner/discover/page.tsx.
@@ -95,6 +97,8 @@ interface SharedProject {
   id: string
   title: string
   status?: string
+  latest_update?: VendorWorkUpdate | null
+  latest_update_failed?: boolean
   updated_at?: string
   assignmentStatus?: string
   clientName?: string
@@ -570,7 +574,7 @@ function AgencyNetworkPageInner() {
     setAgencyProfileProjects([])
 
     if (isDemo) {
-      setAgencyProfileProjects([{ id: "demo-project-1", title: "NWSL Creator Content Series", status: "active", updated_at: "2026-03-01" }])
+      setAgencyProfileProjects([{ id: "demo-project-1", title: "NWSL Creator Content Series", status: "active", latest_update: { status: "on_track", completion_pct: 40, set_by_agency: false }, updated_at: "2026-03-01" }])
       setAgencyAccess({ tier: "partnership", reason: "You have an active partnership with this agency.", unlock: null })
       setIsLoadingAgencyProfile(false)
       return
@@ -596,10 +600,12 @@ function AgencyNetworkPageInner() {
       setAgencyPartnership(payload.partnership ?? null)
       setAgencyEngagements(payload.engagement_history ?? [])
       setAgencyProfileProjects(
-        (payload.shared_projects || []).map((p: { id: string; name: string; status: string | null; updated_at: string | null }) => ({
+        (payload.shared_projects || []).map((p: { id: string; name: string; status: string | null; latest_update?: VendorWorkUpdate | null; latest_update_failed?: boolean; updated_at: string | null }) => ({
           id: p.id,
           title: p.name,
           status: p.status ?? undefined,
+          latest_update: p.latest_update,
+          latest_update_failed: p.latest_update_failed,
           updated_at: p.updated_at ?? undefined,
         }))
       )
@@ -1397,7 +1403,9 @@ function AgencyNetworkPageInner() {
                       {agencyProfileProjects.map((p) => (
                         <div key={p.id} className="rounded-lg border border-vendor-border p-3 text-sm">
                           <div className="text-vendor-foreground font-medium">{p.title}</div>
-                          {p.status && <div className="text-vendor-muted text-xs mt-0.5 capitalize">{p.status}</div>}
+                          <div className="flex items-center gap-2 flex-wrap mt-1">
+                            <VendorWorkStatus update={p.latest_update} failed={p.latest_update_failed} projectStatus={p.status} />
+                          </div>
                         </div>
                       ))}
                     </div>

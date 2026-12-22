@@ -6,6 +6,8 @@ import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
 import { projectActiveByEndDate } from "@/lib/project-liveness"
 import { readVendorProjects, type VendorProject } from "@/lib/server/vendor-projects"
+import { latestUpdateByAssignment, toVendorWorkUpdate, type VendorWorkUpdate } from "@/lib/latest-status-update"
+import { readStatusUpdates } from "@/lib/server/read-status-updates"
 
 export const dynamic = "force-dynamic"
 
@@ -187,13 +189,30 @@ export async function GET() {
       for (const pr of projRows) projectById.set(pr.id, pr)
     }
 
+    // The latest update on each assignment is its status (lib/latest-status-update.ts); projects.status
+    // belongs to the agency. Keyed by project and partnership, which is unique on project_assignments,
+    // because an engagement whose assignment is no longer 'awarded' carries no assignment id here.
+    // A failed read is flagged, not thrown: the payments page and the vendor dashboard load this
+    // route too, and "No update yet" would be false.
+    const { data: updateRows, error: updErr } = await readStatusUpdates(supabase, "partnership_id", partnershipIds)
+    if (updErr) {
+      console.error("[api/partner/projects] status updates not read", { code: updErr.code, message: updErr.message })
+    }
+    const latestByProjectPartnership = new Map(
+      [...latestUpdateByAssignment(updateRows).values()].map((u) => [`${u.project_id}:${u.partnership_id}`, u])
+    )
+
     type Out = {
       project_id: string
       project_name: string
       client_name: string | null
       start_date: string | null
       end_date: string | null
+      /** The agency's project status. The page shows it only when it is on_hold. */
       status: string | null
+      /** The latest status update, which is the status of this work. Null when there is none. */
+      latest_update: VendorWorkUpdate | null
+      latest_update_failed: boolean
       partnership_id: string
       /** partnerships.status of this relationship. Descriptive only, never a filter. */
       relationship_status: string | null
@@ -239,6 +258,8 @@ export async function GET() {
         start_date: (proj?.start_date as string | null) ?? null,
         end_date: (proj?.end_date as string | null) ?? null,
         status: (proj?.status as string | null) ?? null,
+        latest_update: toVendorWorkUpdate(latestByProjectPartnership.get(key)),
+        latest_update_failed: Boolean(updErr),
         partnership_id,
         relationship_status: statusByPartnership.get(partnership_id) ?? null,
         lead_org_id: agencyId,
@@ -269,6 +290,8 @@ export async function GET() {
         start_date: (proj?.start_date as string | null) ?? null,
         end_date: (proj?.end_date as string | null) ?? null,
         status: (proj?.status as string | null) ?? null,
+        latest_update: toVendorWorkUpdate(latestByProjectPartnership.get(key)),
+        latest_update_failed: Boolean(updErr),
         partnership_id,
         relationship_status: statusByPartnership.get(partnership_id) ?? null,
         lead_org_id: agencyId,

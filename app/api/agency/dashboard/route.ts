@@ -16,13 +16,11 @@ import {
   type ActivityItem,
   type MilestoneFeedRow,
 } from "@/lib/activity-feed"
+import { updatesNeedingAttention } from "@/lib/latest-status-update"
+import { readStatusUpdates } from "@/lib/server/read-status-updates"
 
 export const dynamic = "force-dynamic"
 
-// Alerts are unresolved partner_status_updates rows outside these statuses - same set
-// app/api/projects/route.ts already uses for the (currently broken - see below) alert
-// count on the old dashboard.
-const ALERT_EXCLUDED_STATUSES = new Set(["on_track", "complete"])
 const RFP_CLOSING_WINDOW_DAYS = 7
 // Two different numbers that used to be one, and the coincidence was load-bearing in a way
 // that stops being safe the moment anything groups. Design section 1.3.
@@ -250,13 +248,8 @@ export async function GET() {
             .select("id, project_id, partnership_id, status, awarded_at, created_at")
             .in("project_id", projectIds)
         : Promise.resolve({ data: [], error: null }),
-      projectIds.length > 0
-        ? supabase
-            .from("partner_status_updates")
-            .select("project_id, status, budget_status, completion_pct, notes, created_at")
-            .in("project_id", projectIds)
-            .eq("is_resolved", false)
-        : Promise.resolve({ data: [], error: null }),
+      // Resolved rows too, and every page: see lib/latest-status-update.ts.
+      readStatusUpdates(supabase, "project_id", projectIds),
       projectIds.length > 0
         ? supabase
             .from("onboarding_packages")
@@ -617,10 +610,8 @@ export async function GET() {
     }))
 
     const alertsByProject = new Map<string, number>()
-    for (const s of statusUpdates) {
-      if (ALERT_EXCLUDED_STATUSES.has(String(s.status || ""))) continue
-      const projectId = s.project_id as string
-      alertsByProject.set(projectId, (alertsByProject.get(projectId) || 0) + 1)
+    for (const s of updatesNeedingAttention(statusUpdates)) {
+      alertsByProject.set(s.project_id, (alertsByProject.get(s.project_id) || 0) + 1)
     }
     const alerts = Array.from(alertsByProject.entries()).map(([projectId, count]) => ({
       projectId,

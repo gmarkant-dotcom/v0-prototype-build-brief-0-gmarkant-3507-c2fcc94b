@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo, useCallback, useEffect } from "react"
+import { useSWRConfig } from "swr"
 import { PartnerLayout } from "@/components/partner-layout"
 import { useFetch } from "@/hooks/useFetch"
 import { cn } from "@/lib/utils"
@@ -14,6 +15,10 @@ import {
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
+import { VendorStatusPill, VendorWorkStatus } from "@/components/vendor-work-status"
+import type { VendorWorkUpdate } from "@/lib/latest-status-update"
+
+const PROJECTS_URL = "/api/partner/projects"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -25,7 +30,10 @@ type PartnerProject = {
   client_name: string | null
   start_date: string | null
   end_date: string | null
+  /** The agency's project status. Shown only when it is on_hold. */
   status: string | null
+  latest_update?: VendorWorkUpdate | null
+  latest_update_failed?: boolean
   partnership_id: string
   /** partnerships.status; drives the Paused / Ended tag. Never a filter. */
   relationship_status?: string | null
@@ -124,14 +132,6 @@ const ON_BUDGET_BADGE: Record<string, { label: string; className: string }> = {
   no:    { label: "Not On Budget", className: "bg-red-50 text-red-700 border-red-200" },
 }
 
-const STATUS_BADGE: Record<string,{bg:string;text:string;border:string}> = {
-  on_track: {bg:"bg-success/15",text:"text-success",border:"border-success/40"},
-  at_risk:  {bg:"bg-amber-500/15",  text:"text-amber-200",  border:"border-amber-500/40"},
-  delayed:  {bg:"bg-red-500/15",    text:"text-red-300",    border:"border-red-500/40"},
-  blocked:  {bg:"bg-red-500/15",    text:"text-red-300",    border:"border-red-500/40"},
-  complete: {bg:"bg-cyan-500/15",   text:"text-cyan-200",   border:"border-cyan-500/40"},
-}
-
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function formatDateRange(start:string|null|undefined, end:string|null|undefined): string {
@@ -158,6 +158,7 @@ function fmtDate(iso:string): string {
 // ── Status tab ─────────────────────────────────────────────────────────────────
 
 function StatusTab({ project }: { project: PartnerProject }) {
+  const { mutate } = useSWRConfig()
   const [workflowStatus, setWorkflowStatus] = useState<string>("on_track")
   const [budgetStatus, setBudgetStatus] = useState<string>("on_budget")
   const [completionPct, setCompletionPct] = useState(0)
@@ -210,6 +211,9 @@ function StatusTab({ project }: { project: PartnerProject }) {
       if (!res.ok) { setSubmitMsg(d?.error || "Failed"); return }
       setSubmitMsg("Status update submitted successfully.")
       setNotes("")
+      // The card behind this panel shows the latest update, so reload the list. Not awaited: the
+      // update is saved, and a failed reload must not read as a failed submit.
+      void mutate(PROJECTS_URL).catch(() => {})
       // Refresh history
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -225,7 +229,7 @@ function StatusTab({ project }: { project: PartnerProject }) {
       }
     } catch { setSubmitMsg("Failed to submit") }
     finally { setSubmitting(false) }
-  }, [project, workflowStatus, budgetStatus, completionPct, notes])
+  }, [project, workflowStatus, budgetStatus, completionPct, notes, mutate])
 
   return (
     <div className="p-6 space-y-6">
@@ -283,11 +287,10 @@ function StatusTab({ project }: { project: PartnerProject }) {
         ) : (
           <div className="space-y-2">
             {history.map(u => {
-              const b = STATUS_BADGE[u.status]
               return (
                 <div key={u.id} className="rounded-lg border border-vendor-border bg-vendor-background p-3 space-y-1.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {b && <span className={cn("font-mono text-2xs px-2 py-0.5 rounded-full border uppercase tracking-wider", b.bg, b.text, b.border)}>{WORKFLOW_LABEL[u.status]||u.status}</span>}
+                    <VendorStatusPill status={u.status} />
                     <span className="font-mono text-2xs text-vendor-muted">{BUDGET_LABEL[u.budget_status]||u.budget_status}</span>
                     <span className="font-mono text-2xs text-vendor-muted">{u.completion_pct}% complete</span>
                     {u.is_resolved && <span className="flex items-center gap-1 font-mono text-2xs text-success"><CheckCircle className="w-2.5 h-2.5" />Resolved</span>}
@@ -553,14 +556,9 @@ function ProjectCard({ project, onClick }: { project: PartnerProject; onClick: (
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <span className="font-display font-bold text-base text-vendor-foreground truncate">{project.scope_item_name || project.project_name}</span>
+          <VendorWorkStatus update={project.latest_update} failed={project.latest_update_failed} projectStatus={project.status} />
           {relationshipTag(project.relationship_status) && (
             <RelationshipPill tag={relationshipTag(project.relationship_status)!} />
-          )}
-          {project.status && (
-            <span className={cn("font-mono text-2xs px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0",
-              project.status==="active" ? "bg-success/15 text-success border-success/30" : "bg-gray-100 text-vendor-muted-strong border-vendor-border")}>
-              {project.status.replace(/_/g," ")}
-            </span>
           )}
         </div>
         <div className="flex items-center gap-3 font-mono text-2xs text-vendor-muted flex-wrap">
@@ -685,7 +683,7 @@ export default function PartnerProjectsPage() {
   const [search, setSearch] = useState("")
   const [activeProject, setActiveProject] = useState<PartnerProject|null>(null)
 
-  const { data, isLoading, error } = useFetch<{ projects: PartnerProject[] }>("/api/partner/projects")
+  const { data, isLoading, error } = useFetch<{ projects: PartnerProject[] }>(PROJECTS_URL)
   // Memoized so this array has a stable reference across renders while `data` is
   // unchanged (including the whole loading phase, where `data` is `undefined`).
   // `data?.projects ?? []` evaluated inline would mint a brand-new [] every render,
