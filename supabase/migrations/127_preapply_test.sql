@@ -1,9 +1,10 @@
 -- =====================================================================
 -- 127 PRE-APPLY TEST. ONE PASTE. APPLIES 127, READS AND WRITES, THEN ROLLS BACK.
 --
--- AUTHORED 2026-12-22 on fix/budget-followups (unattended run). Run against a local embedded Postgres
--- (PGlite) with stub tables, never against the live database. OWNER-RUN, in the Supabase SQL Editor,
--- after 122 and 126 are applied.
+-- AUTHORED 2026-12-22 on fix/budget-followups, CORRECTED the same day on release/dec22 to match the
+-- corrected 126 (unattended runs). Run against a local copy of the live structure with fictional rows,
+-- never against the live database. OWNER-RUN, in the Supabase SQL Editor, after 122 and 126 are applied
+-- (123 may be in or not).
 --
 -- The migration code inside the $m127$ string is 127_shared_documents_need_award.sql from the line
 -- "-- >>> 127 BODY START" to the line "-- <<< 127 BODY END" inclusive, byte for byte: the whole body
@@ -29,7 +30,8 @@
 --      the relationship ends), and by no invited, accepted, declined or never-awarded one.
 --   K  a document shared with one assignment is read by that vendor at every status, as before; one
 --      whose assignment is on another project stays hidden (122's condition).
---   W  a vendor cannot award itself to get in, and can still upload to its own assignment.
+--   W  a vendor cannot award itself to get in (122's guard, before and after), and can still upload to its
+--      own assignment.
 --   A, G, U, N  the agency, the service role, an unrelated user and anon are unchanged.
 --   S  the policies, the grants, the functions and triggers, the rows.
 --
@@ -58,18 +60,25 @@ BEGIN
       USING ERRCODE = 'LG127';
   END IF;
 
-  -- 126: the award test this rule borrows, and the guard that stops a vendor writing its own award.
-  IF to_regprocedure('public.vendor_awarded_projects(uuid[])') IS NULL
-     OR NOT EXISTS (SELECT 1 FROM pg_trigger t
-                     WHERE t.tgrelid = to_regclass('public.project_assignments')
-                       AND t.tgname = 'project_assignments_vendor_award_guard' AND t.tgenabled::text = 'O') THEN
-    RAISE EXCEPTION '127 refuses to run: 126 is not applied (vendor_awarded_projects(uuid[]) or project_assignments_vendor_award_guard is missing or disabled). Apply 122, then 126, then 127.'
+  -- 126: the award test this rule borrows.
+  IF to_regprocedure('public.vendor_awarded_projects(uuid[])') IS NULL THEN
+    RAISE EXCEPTION '127 refuses to run: 126 is not applied (vendor_awarded_projects(uuid[]) is missing). Apply 122, then 126, then 127.'
       USING ERRCODE = 'LG127';
   END IF;
   IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure('public.vendor_awarded_projects(uuid[])'))
      OR NOT has_function_privilege('authenticated', 'public.vendor_awarded_projects(uuid[])', 'EXECUTE')
      OR has_function_privilege('anon', 'public.vendor_awarded_projects(uuid[])', 'EXECUTE') THEN
     RAISE EXCEPTION '127 refuses to run: vendor_awarded_projects(uuid[]) is not as 126 left it (SECURITY DEFINER, EXECUTE to authenticated and not to anon).'
+      USING ERRCODE = 'LG127';
+  END IF;
+
+  -- 122: its assignment guard stops a vendor writing the award this rule trusts. 126 asks the same way.
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+                  WHERE t.tgrelid = to_regclass('public.project_assignments')
+                    AND t.tgname::text = 'project_assignments_write_guard' AND t.tgenabled::text = 'O' AND t.tgtype = 23
+                    AND p.pronamespace = 'public'::regnamespace AND p.proname::text = 'project_assignments_write_guard'
+                    AND p.prosrc LIKE '%NEW.status NOT IN (''accepted'', ''declined'')%') THEN
+    RAISE EXCEPTION '127 refuses to run: migration 122 is not applied as written (project_assignments_write_guard is missing, disabled or different). Apply 122 first.'
       USING ERRCODE = 'LG127';
   END IF;
 
@@ -143,7 +152,7 @@ $preflight$;
 
 
 -- ---------------------------------------------------------------------
--- 1. THE RULE. The 'assignment' half is 122:1302-1307, verbatim.
+-- 1. THE RULE. The 'assignment' half is 122:1315-1320, verbatim.
 -- ---------------------------------------------------------------------
 ALTER POLICY "Partners can view documents for their assignments" ON public.project_documents
   USING (

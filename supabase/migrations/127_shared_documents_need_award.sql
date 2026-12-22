@@ -1,8 +1,9 @@
 -- =====================================================================
 -- 127. DOCUMENTS SHARED WITH ALL VENDORS REQUIRE AN AWARD.
 --
--- AUTHORED 2026-12-22 on fix/budget-followups (unattended run). NOT APPLIED. Run only against a local
--- embedded Postgres (PGlite), never against the live database. OWNER-RUN, in the Supabase SQL Editor.
+-- AUTHORED 2026-12-22 on fix/budget-followups, CORRECTED the same day on release/dec22 to match the
+-- corrected 126 (unattended runs). NOT APPLIED. Run only against a local copy of the live structure with
+-- fictional rows, never against the live database. OWNER-RUN, in the Supabase SQL Editor.
 -- Report: docs/budget-followups-report.md.
 --
 -- WHAT IT CLOSES. "Partners can view documents for their assignments" on public.project_documents
@@ -20,11 +21,11 @@
 --     assignment is on the document's own project. Any status, as before.
 --   No row is written. No table, column, function or grant changes. The agency's own rule is untouched.
 --
--- ORDER: 122, THEN 126, THEN 127. The pre-flight refuses without both.
---   * 122 MUST BE APPLIED BEFORE 126. 122's own pre-flight refuses once 126 is in: it expects 161 public
---     policies (126 leaves one fewer) and no trigger on project_assignments but its own (126 adds one).
+-- ORDER: 122, THEN 126, THEN 127. The pre-flight refuses without both. 123 may go in before or after 126,
+-- and 125 last: 122, 123, 126, 127, 125 and 122, 126, 123, 127, 125 were both run on the local copy.
+--   * 122 GOES BEFORE 126: the corrected 126 refuses without 122's guards.
 --   * Never re-run 122 after 127: 122 would rewrite this rule without the award. Its pre-flight refuses,
---     for the same two reasons.
+--     because it accepts only 161 public policies (first run) or 158 (re-run), and 126 leaves neither.
 --   * To undo 126, run 127's down file first. This rule depends on 126's function, so 126's down file
 --     stops with 2BP01 while 127 is in place.
 --
@@ -35,9 +36,11 @@
 --
 -- THE PRE-FLIGHT (LG127, fail-closed, inside the transaction; nothing is written when it refuses):
 --   * the trusted path (no end-user session: the SQL Editor role);
---   * 126 is applied: its function (elevated, open to authenticated, closed to anon) and its enabled
---     guard, without which a vendor could write its own award;
---   * 122 is applied: its enabled document guard, and its condition in this rule. The condition's text
+--   * 126 is applied: its function (elevated, open to authenticated, closed to anon);
+--   * 122 is applied: its assignment guard, without which a vendor could write its own award
+--     (project_assignments_write_guard, enabled, BEFORE INSERT OR UPDATE FOR EACH ROW, reading as 122
+--     wrote it: the test the corrected 126 makes); its enabled document guard; and its condition in this
+--     rule. The condition's text
 --     must appear TWICE. Once is 079's rule, where only the 'all_partners' half carries it. 122's own
 --     post-check looks for it once, so it cannot tell the two apart;
 --   * row level security is on, and project_documents carries EXACTLY the four rules 122 leaves. ANY
@@ -77,11 +80,11 @@
 -- P1. 122 AND 126 ARE THERE. EXPECTED: three names, none null.
 --   SELECT to_regprocedure('public.project_documents_write_guard()'),
 --          to_regprocedure('public.vendor_awarded_projects(uuid[])'),
---          to_regprocedure('public.project_assignments_vendor_award_guard()');
+--          to_regprocedure('public.project_assignments_write_guard()');
 --
 -- P2. THE RULES ON project_documents, AND THE PUBLIC TOTAL (write it down). EXPECTED: four rows; the
 --     vendor rule's qual names all_partners and does not name vendor_awarded_projects; public_total is
---     157 if nothing but 121, 122 and 126 has run since 120.
+--     157 after 122 and 126, 160 with 123 as well, and 7 more if 125 is in too. 127 does not change it.
 --   SELECT policyname, cmd, roles, qual, (SELECT count(*) FROM pg_policies WHERE schemaname = 'public') AS public_total
 --   FROM pg_policies WHERE schemaname = 'public' AND tablename = 'project_documents' ORDER BY 1;
 --
@@ -107,8 +110,8 @@
 --     now names vendor_awarded_projects, and its 'assignment' half still reads
 --     pa.project_id = project_documents.project_id.
 --
--- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 114, BODY END 255):
--- BEGIN is at line 113 and COMMIT is at line 256.
+-- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 117, BODY END 265):
+-- BEGIN is at line 116 and COMMIT is at line 266.
 
 BEGIN;
 -- >>> 127 BODY START
@@ -128,18 +131,25 @@ BEGIN
       USING ERRCODE = 'LG127';
   END IF;
 
-  -- 126: the award test this rule borrows, and the guard that stops a vendor writing its own award.
-  IF to_regprocedure('public.vendor_awarded_projects(uuid[])') IS NULL
-     OR NOT EXISTS (SELECT 1 FROM pg_trigger t
-                     WHERE t.tgrelid = to_regclass('public.project_assignments')
-                       AND t.tgname = 'project_assignments_vendor_award_guard' AND t.tgenabled::text = 'O') THEN
-    RAISE EXCEPTION '127 refuses to run: 126 is not applied (vendor_awarded_projects(uuid[]) or project_assignments_vendor_award_guard is missing or disabled). Apply 122, then 126, then 127.'
+  -- 126: the award test this rule borrows.
+  IF to_regprocedure('public.vendor_awarded_projects(uuid[])') IS NULL THEN
+    RAISE EXCEPTION '127 refuses to run: 126 is not applied (vendor_awarded_projects(uuid[]) is missing). Apply 122, then 126, then 127.'
       USING ERRCODE = 'LG127';
   END IF;
   IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure('public.vendor_awarded_projects(uuid[])'))
      OR NOT has_function_privilege('authenticated', 'public.vendor_awarded_projects(uuid[])', 'EXECUTE')
      OR has_function_privilege('anon', 'public.vendor_awarded_projects(uuid[])', 'EXECUTE') THEN
     RAISE EXCEPTION '127 refuses to run: vendor_awarded_projects(uuid[]) is not as 126 left it (SECURITY DEFINER, EXECUTE to authenticated and not to anon).'
+      USING ERRCODE = 'LG127';
+  END IF;
+
+  -- 122: its assignment guard stops a vendor writing the award this rule trusts. 126 asks the same way.
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+                  WHERE t.tgrelid = to_regclass('public.project_assignments')
+                    AND t.tgname::text = 'project_assignments_write_guard' AND t.tgenabled::text = 'O' AND t.tgtype = 23
+                    AND p.pronamespace = 'public'::regnamespace AND p.proname::text = 'project_assignments_write_guard'
+                    AND p.prosrc LIKE '%NEW.status NOT IN (''accepted'', ''declined'')%') THEN
+    RAISE EXCEPTION '127 refuses to run: migration 122 is not applied as written (project_assignments_write_guard is missing, disabled or different). Apply 122 first.'
       USING ERRCODE = 'LG127';
   END IF;
 
@@ -213,7 +223,7 @@ $preflight$;
 
 
 -- ---------------------------------------------------------------------
--- 1. THE RULE. The 'assignment' half is 122:1302-1307, verbatim.
+-- 1. THE RULE. The 'assignment' half is 122:1315-1320, verbatim.
 -- ---------------------------------------------------------------------
 ALTER POLICY "Partners can view documents for their assignments" ON public.project_documents
   USING (

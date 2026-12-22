@@ -1,14 +1,15 @@
 -- =====================================================================
 -- 127 DOWN. Puts "Partners can view documents for their assignments" back exactly as 122 wrote it
--- (122:1294-1308), which is the rule 127 replaced. It does NOT go back to 079's rule: 122's condition
+-- (122:1307-1321), which is the rule 127 replaced. It does NOT go back to 079's rule: 122's condition
 -- on the 'assignment' half stays.
 --
--- AUTHORED 2026-12-22 on fix/budget-followups. Run only against a local embedded Postgres. OWNER-RUN, in
--- the Supabase SQL Editor.
+-- AUTHORED 2026-12-22 on fix/budget-followups, header corrected the same day on release/dec22. Run only
+-- against a local copy of the live structure. OWNER-RUN, in the Supabase SQL Editor.
 --
 -- READ THIS FIRST. RUNNING IT REOPENS THE READ: any vendor with an assignment on a project, invited and
 -- declined included, can again read that project's 'all_partners' documents. Run it before 126's down
--- file, which cannot drop its function while 127's rule uses it.
+-- file, which cannot drop its function while 127's rule uses it. A vendor still cannot write its own
+-- award: that is 122's guard, which stays until 122's down file.
 -- No row is written. The public policy count does not change.
 --
 -- VERIFICATION AFTER IT RUNS:
@@ -16,7 +17,7 @@
 --     AND policyname = 'Partners can view documents for their assignments';
 --     EXPECTED: does not name vendor_awarded_projects; reads pa.project_id = project_documents.project_id twice.
 --
--- BEGIN is at line 22 and COMMIT is at line 66.
+-- BEGIN is at line 23 and COMMIT is at line 67.
 -- =====================================================================
 
 BEGIN;
@@ -35,7 +36,7 @@ BEGIN
 END
 $preflight$;
 
--- 122:1294-1308, verbatim.
+-- 122:1307-1321, verbatim.
 ALTER POLICY "Partners can view documents for their assignments" ON public.project_documents
   USING (
     (visibility = 'all_partners'::text AND EXISTS (

@@ -85,16 +85,20 @@ Already sent today, wording only: to the lead agency `{vendor} has signed the ND
 
 One rule is rewritten in place. A document with visibility `all_partners` is now read only when `vendor_awarded_projects()` from migration 126 returns the project, so there is a single definition of "awarded". The half for documents shared with one assignment is 122's text, unchanged, including the condition 122 adds.
 
-**Order: 122, then 126, then 127.** 122 refuses to run once 126 is in, so 126 must not go first. 127 refuses unless both are in.
+**Corrected 2026-12-22 on `release/dec22`.** The first version required a trigger, `project_assignments_vendor_award_guard`, that the corrected 126 no longer creates, so 127 could never run. It now requires 122's `project_assignments_write_guard` with the same test 126 uses. The rule it writes is unchanged.
+
+**Order: 122, then 126, then 127.** 126 refuses without 122, and 127 refuses unless both are in. 123 may go in before or after 126; 125 goes last.
 
 | Item | Value |
 |---|---|
-| Policy count | Unchanged: 12 before and 12 after on the local stub. Expected live: 157 before and after (161 now, 158 after 122, 157 after 126) |
-| Migration lines | BEGIN 113, BODY START 114, BODY END 255, COMMIT 256 |
-| Down file lines | BEGIN 22, COMMIT 66 |
-| Test file | BODY START 44, BODY END 185; body byte-identical (9,092 bytes) |
+| Policy count | Unchanged by 127: 160 before and after once 122, 123 and 126 are in (157 without 123) |
+| Migration lines | BEGIN 116, BODY START 117, BODY END 265, COMMIT 266 |
+| Down file lines | BEGIN 23, COMMIT 67 |
+| Test file | BODY START 46, BODY END 194; body byte-identical |
 
-Local results, with the real text of 122's two guards and its document rule, and the whole of 126, in place:
+After the correction, on a local copy of the live structure with fictional rows, both release orders ran end to end, each test before its migration: 122, 123, 126, 127, 125 and 122, 126, 123, 127, 125. Every test passed (122: 123, 123: 81, 126: 65, 127: 41, 125: 58), and the down files in reverse restored the structure exactly.
+
+Results of the first version, on a small stub database:
 
 - The pre-apply test says `SAFE TO APPLY 127.  All 41 assertions passed.` and rolls back.
 - Awarded, completed after an award, and awarded with the relationship ended: still read the document. Invited, accepted, declined, completed without an award, and awarded by an organization that does not own the project: read it before, not after.
@@ -103,7 +107,7 @@ Local results, with the real text of 122's two guards and its document rule, and
 - Apply, apply again, down, down again (refused) and up again behave as intended. The down file restores 122's rule exactly.
 - 14 wrong starting states are refused with nothing changed. Five deliberately broken versions of the body are all caught.
 
-**What the local database cannot prove.** Only six tables were built, with stand-ins for sign-in and roles and a simplified rule on partnerships. Live constraints, other triggers, live rows and the live policy count are untested. The pre-apply test and the read-only queries in the file's header answer those.
+**What the local copy cannot prove.** It is rebuilt from a snapshot of the live structure on a newer Postgres version, with stand-ins for sign-in and storage and fictional rows. Live rows, changes since the snapshot and two sessions writing at once are untested. The pre-apply test and the read-only queries in the file's header answer those.
 
 Two effects to know about:
 
