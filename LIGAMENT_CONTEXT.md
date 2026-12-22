@@ -594,6 +594,7 @@ Agency portal modals use dark theme:
 |------|---------|
 | `contexts/selected-project-context.tsx` | Single source of truth for selected project - auto-selects on first login, deduplicates, race-safe |
 | `components/agency-layout.tsx` | Agency sidebar - project switcher, avatar with logo fallback |
+| `lib/agency-workflow-steps.ts` | The six lead agency workflow steps, in order. The agency sidebar and the "NN / 06" page headers read it; never write a step number by hand (test: `agency-workflow-steps.test.ts`) |
 | `components/partner-layout.tsx` | Partner sidebar - same avatar pattern |
 | `components/selected-project-header.tsx` | Project header - respects isLoadingProjects |
 | `components/swr-provider.tsx` | SWR global config |
@@ -610,7 +611,7 @@ Agency portal modals use dark theme:
 ### RFP & Bid Flow
 | File | Purpose |
 |------|---------|
-| `app/agency/page.tsx` | RFP Broadcast (Stage 01) - has draft persistence |
+| `app/agency/page.tsx` | RFP Broadcast (step 03 of 06) - has draft persistence |
 | `app/api/agency/broadcast-rfp/route.ts` | RFP broadcast - handles existing partners and manual recipients |
 | `app/api/agency/rfp-responses/[id]/route.ts` | Bid management - award, decline, feedback, status transitions |
 | `app/api/partner/rfps/route.ts` | Partner RFP inbox list |

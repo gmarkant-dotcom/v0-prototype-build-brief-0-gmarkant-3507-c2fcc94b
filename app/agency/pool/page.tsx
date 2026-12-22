@@ -1583,7 +1583,7 @@ function PartnerPoolPageInner() {
             side, the buttons wrap below it. */}
         <div className="flex flex-wrap items-start justify-between gap-x-6 mb-6">
           <StageHeader
-            stageNumber="◈"
+            icon="◈"
             title="Vendor Pool"
             subtitle="Your curated roster of trusted vendors. View credentials, track legal status, add notes, and manage relationships."
             className="flex-1 basis-96"

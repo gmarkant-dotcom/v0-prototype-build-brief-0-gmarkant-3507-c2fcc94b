@@ -14,7 +14,7 @@ import { BUDGET_TABLES } from "@/lib/server/budget/schema"
  * Row level security decides what the probe can see; the probe reads only `id`, keeps nothing, and
  * a zero-row answer still means "the table exists".
  *
- *   "core"       budget_template_categories (103): the agency 00 Budgeting item.
+ *   "core"       budget_template_categories (103): the agency Budgeting item.
  *   "documents"  source_documents (104): the vendor Budget Documents item.
  *
  * Cached by SWR for the session; a reload after 103 / 104 are applied picks the change up.

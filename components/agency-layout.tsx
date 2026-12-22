@@ -22,6 +22,7 @@ import { NotificationBell } from "@/components/notification-bell"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBudgetSpineEnabled } from "@/lib/budget/use-spine-enabled"
+import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 
 declare global {
   interface Window {
@@ -42,24 +43,14 @@ declare global {
  * "00 Agency Network" is the same item seen from the other end and loses its number in the
  * same pass, so both portals now agree that a counterparty roster is not a workflow step.
  *
- * SO THE MIRRORED WORKFLOW IS 01 TO 04. "BID REQUESTS" described the old grouping - it was
- * the section that happened to contain the bid stages - and "Workflow" is what the section
- * actually is now that the roster has left it.
+ * THE WORKFLOW IS SIX EQUAL STEPS, 01 TO 06 (owner ruling, 2026-12-22; docs/nav-six-steps-report.md).
+ * Names, order, numbers, links and tooltips come from lib/agency-workflow-steps.ts, which the page
+ * headers read too. Creative Analysis is step 01 in its own right, no longer a sub-link of
+ * Budgeting, and it stays optional. The vendor portal keeps its own 01 to 04, so the two portals no
+ * longer show the same number for the same stage.
  *
- * 00 BUDGETING IS RENDERED AND GOES NOWHERE, BY GREG'S RULING (delivered in the 2026-10-08 run
- * brief; docs/nav-restructure-report.md). This answers OPEN-4 in docs/post-m1-cleanup-report.md,
- * which had left the item out entirely. It takes 00 because it is preparatory: it happens
- * before any vendor is in the engagement, so it sits OUTSIDE the 01 to 04 run the vendor
- * portal mirrors. Until the budget spine (103) is applied it renders as plain text marked
- * "Coming soon", is not focusable, and is not a link. Once the spine answers, it links to
- * /agency/budgeting (feat/budget-ui; see the item's own comment below).
- *
- * CREATIVE TREATMENT ANALYSIS SITS UNDER 00 BUDGETING, AS RULED (moved 2026-10-14 on
- * feat/budget-line-math, now that 00 is navigable in production). It is an always-visible sub-link
- * directly beneath the 00 item (BudgetingSubItems below), rendered in BOTH of 00's states: when the
- * spine probe says "not enabled" the 00 item is plain text, and the sub-link must stay reachable or
- * the move would orphan a live feature. It has left the RFP Broadcast dropdown. Its href
- * (/agency/brief) is unchanged; navigation only.
+ * BUDGETING IS A LINK ONLY ONCE THE BUDGET SPINE (103) ANSWERS. Until then it renders as plain text
+ * marked "Coming soon", is not focusable, and is not a link (see `comingSoon` below).
  *
  * "CLIENT PROFILES" IS NOW "CLIENTS + PROJECTS". Ruled in the same brief, answering OPEN-5.
  * The rename shipped first; /agency/clients now lists each client's projects
@@ -68,7 +59,32 @@ declare global {
  * NO URL CHANGES IN THIS RESTRUCTURE. Every href below is byte for byte what it was; labels,
  * grouping and numbering are the whole of the diff.
  */
-const navSections = [
+type AgencyNavItem = {
+  title: string
+  href: string
+  tooltip: string
+  /** A workflow step has a number; every other item has an icon. */
+  number?: string
+  icon?: string
+  hasPoolDropdown?: boolean
+  hasRfpDropdown?: boolean
+  /** Shown as plain text with this caption and tooltip until useBudgetSpineEnabled("core") is true. */
+  comingSoon?: { caption: string; tooltip: string }
+}
+
+/** The sidebar-only behavior of a workflow step. Everything else about it is in the shared list. */
+const stepNavExtras: Partial<Record<AgencyWorkflowStepKey, Pick<AgencyNavItem, "hasRfpDropdown" | "comingSoon">>> = {
+  "rfp-broadcast": { hasRfpDropdown: true },
+  // The probe (lib/budget/use-spine-enabled.ts) never throws, so the layout never errors.
+  budgeting: {
+    comingSoon: {
+      caption: "Coming soon",
+      tooltip: "Build the client budget before any vendor is briefed. Not available yet.",
+    },
+  },
+}
+
+const navSections: { label: string; items: AgencyNavItem[] }[] = [
   {
     label: "HQ",
     items: [
@@ -81,18 +97,13 @@ const navSections = [
   },
   {
     label: "Workflow",
-    items: [
-      // A LINK ONLY WHEN THE SPINE IS ENABLED. `placeholder` routes this item to its own branch
-      // in NavSectionBlock. That branch renders a link to `enabledHref` when
-      // useBudgetSpineEnabled("core") says 103 is applied (lib/budget/use-spine-enabled.ts, the
-      // server layer's isBudgetSpineMissing() on a one-row probe), and otherwise the original
-      // non-focusable "Coming soon" text. The probe never throws, so the layout never errors.
-      { number: "00", title: "Budgeting", placeholder: true, enabledHref: "/agency/budgeting", enabledTooltip: "Build and track each project's budget: estimates, actuals, fee versus cost and margin.", caption: "Coming soon", tooltip: "Build the client budget before any vendor is briefed. Not available yet." },
-      { number: "01", title: "RFP Broadcast", href: "/agency", hasRfpDropdown: true, tooltip: "Analyze client briefs, build scoped RFPs, and send to your vendor pool or any vendor via Magic Link" },
-      { number: "02", title: "Bid Management", href: "/agency/bids", tooltip: "Compare, evaluate, and score vendor bids with AI-powered analysis and side-by-side cost breakdowns" },
-      { number: "03", title: "Onboarding", href: "/agency/onboarding", tooltip: "Send kickoff packages and track vendor onboarding across active projects" },
-      { number: "04", title: "Delivery Performance", href: "/agency/project", tooltip: "Track project delivery, evaluate vendor performance, and build institutional intelligence" },
-    ]
+    items: AGENCY_WORKFLOW_STEPS.map((step) => ({
+      number: step.number,
+      title: step.menuLabel,
+      href: step.href,
+      tooltip: step.tooltip,
+      ...stepNavExtras[step.key],
+    })),
   },
   {
     label: "Resources",
@@ -109,14 +120,13 @@ const navSections = [
  * RFP Broadcast nav item: desktop shows a HoverCard with the Lightning RFP path;
  * mobile (<768px) skips the hover interaction (no hover on touch) and lists
  * it inline instead. Clicking the row itself always goes to /agency.
- * (Creative Treatment Analysis used to be listed here too; it now sits under 00 Budgeting.)
  */
-function RfpBroadcastNavItem({ pathname }: { pathname: string | null }) {
-  const isActive = pathname === "/agency"
+function RfpBroadcastNavItem({ item, pathname }: { item: AgencyNavItem; pathname: string | null }) {
+  const isActive = pathname === item.href
 
   const link = (
     <Link
-      href="/agency"
+      href={item.href}
       className={cn(
         "flex items-start gap-3 px-3 py-2.5 rounded-lg transition-all group",
         isActive
@@ -128,14 +138,14 @@ function RfpBroadcastNavItem({ pathname }: { pathname: string | null }) {
         "font-mono text-xs font-medium mt-0.5",
         isActive ? "text-accent" : "text-foreground-muted"
       )}>
-        01
+        {item.number}
       </span>
       <div className="flex-1 min-w-0">
         <div className={cn(
           "font-display font-bold text-sm leading-tight",
           isActive ? "text-accent" : "text-foreground group-hover:text-white"
         )}>
-          RFP Broadcast
+          {item.title}
         </div>
       </div>
       {isActive && (
@@ -152,7 +162,7 @@ function RfpBroadcastNavItem({ pathname }: { pathname: string | null }) {
           <HoverCardTrigger asChild>{link}</HoverCardTrigger>
           <HoverCardContent side="right" align="start" className="w-64 p-1.5 bg-background border-border">
             <p className="px-3 pt-1.5 pb-2 mb-1 border-b border-border text-xs text-foreground-muted">
-              Analyze client briefs, build scoped RFPs, and send to your vendor pool or any vendor via Magic Link
+              {item.tooltip}
             </p>
             <Link
               href="/agency/magic-rfp"
@@ -203,7 +213,7 @@ function PoolNavItem({ pathname }: { pathname: string | null }) {
       {/* AN ICON, NOT "00". A number in this sidebar means a stage of the workflow, and a
           roster of counterparties is not one. The glyph and the text-sm sizing match the
           other unnumbered items (Summary Dashboard, and the three under Resources) rather
-          than the font-mono numbering of 01 to 04. */}
+          than the font-mono numbering of the workflow steps. */}
       <span className={cn(
         "text-sm mt-0.5",
         isActive ? "text-accent" : "text-foreground-muted"
@@ -275,29 +285,6 @@ function PoolNavItem({ pathname }: { pathname: string | null }) {
 }
 
 /**
- * The items filed under 00 Budgeting. Always visible and always a link, on desktop and mobile alike,
- * whether or not 00 itself is a link yet, so nothing listed here can be orphaned by the spine probe.
- * Same markup as the RFP Broadcast mobile sub-list, plus an active state.
- */
-function BudgetingSubItems({ pathname }: { pathname: string | null }) {
-  const isActive = Boolean(pathname?.startsWith("/agency/brief"))
-  return (
-    <div className="ml-6 mt-1 space-y-1 border-l border-border pl-3">
-      <Link
-        href="/agency/brief"
-        className={cn(
-          "flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors",
-          isActive ? "bg-accent/10 text-accent" : "text-foreground-muted hover:bg-white/5 hover:text-foreground"
-        )}
-      >
-        <span className="text-sm">◆</span>
-        Creative Treatment Analysis
-      </Link>
-    </div>
-  )
-}
-
-/**
  * ONE RENDERER FOR EVERY NAV SECTION, WHICH IS WHAT MAKES THE RESTRUCTURE SAFE.
  *
  * The HQ section used to be a HAND-WRITTEN COPY of this markup, sitting above the loop that
@@ -335,74 +322,39 @@ function NavSectionBlock({
       </div>
       <div className="space-y-1">
         {section.items.map((item) => {
-          if ('hasRfpDropdown' in item && item.hasRfpDropdown) {
-            return <RfpBroadcastNavItem key={item.href} pathname={pathname} />
+          if (item.hasRfpDropdown) {
+            return <RfpBroadcastNavItem key={item.href} item={item} pathname={pathname} />
           }
-          if ('hasPoolDropdown' in item && item.hasPoolDropdown) {
+          if (item.hasPoolDropdown) {
             return <PoolNavItem key={item.href} pathname={pathname} />
           }
-          // A STEP THAT IS RULED AND NOT BUILT. Plain text, no anchor, no tabindex, so it is
+          // A STEP THAT IS NOT ENABLED YET. Plain text, no anchor, no tabindex, so it is
           // never a click or keyboard target and can never hold the active state. The caption
           // is visible text rather than tooltip-only, because a non-focusable element's
-          // tooltip is unreachable from the keyboard.
-          if ('placeholder' in item && budgetEnabled && item.enabledHref) {
-            const href = item.enabledHref
-            const isActive = Boolean(pathname?.startsWith(href))
+          // tooltip is unreachable from the keyboard. Once enabled it falls through to the
+          // same link markup as every other item.
+          if (item.comingSoon && !budgetEnabled) {
             return (
-              <div key={item.title}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Link
-                      href={href}
-                      className={cn(
-                        "flex items-start gap-3 px-3 py-2.5 rounded-lg transition-all group",
-                        isActive ? "bg-accent/10 border border-accent/30" : "hover:bg-white/5 border border-transparent"
-                      )}
-                    >
-                      <span className={cn("font-mono text-xs font-medium mt-0.5", isActive ? "text-accent" : "text-foreground-muted")}>
-                        {item.number}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className={cn("font-display font-bold text-sm leading-tight", isActive ? "text-accent" : "text-foreground group-hover:text-white")}>
-                          {item.title}
-                        </div>
+              <Tooltip key={item.href}>
+                <TooltipTrigger asChild>
+                  <div className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-transparent cursor-default select-none">
+                    <span className="font-mono text-xs font-medium mt-0.5 text-foreground-muted/50">
+                      {item.number}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-display font-bold text-sm leading-tight text-foreground-muted/60">
+                        {item.title}
                       </div>
-                      {isActive && <div className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5" />}
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" showArrow={false} className="w-64 p-3 bg-background border-border">
-                    <p className="text-xs text-foreground-muted">{item.enabledTooltip}</p>
-                  </TooltipContent>
-                </Tooltip>
-                <BudgetingSubItems pathname={pathname} />
-              </div>
-            )
-          }
-          if ('placeholder' in item) {
-            return (
-              <div key={item.title}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-transparent cursor-default select-none">
-                      <span className="font-mono text-xs font-medium mt-0.5 text-foreground-muted/50">
-                        {item.number}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-display font-bold text-sm leading-tight text-foreground-muted/60">
-                          {item.title}
-                        </div>
-                        <div className="font-mono text-2xs text-foreground-muted/50 mt-0.5">
-                          {item.caption}
-                        </div>
+                      <div className="font-mono text-2xs text-foreground-muted/50 mt-0.5">
+                        {item.comingSoon.caption}
                       </div>
                     </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" showArrow={false} className="w-64 p-3 bg-background border-border">
-                    <p className="text-xs text-foreground-muted">{item.tooltip}</p>
-                  </TooltipContent>
-                </Tooltip>
-                <BudgetingSubItems pathname={pathname} />
-              </div>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="right" showArrow={false} className="w-64 p-3 bg-background border-border">
+                  <p className="text-xs text-foreground-muted">{item.comingSoon.tooltip}</p>
+                </TooltipContent>
+              </Tooltip>
             )
           }
           const isActive = pathname === item.href ||
@@ -417,7 +369,7 @@ function NavSectionBlock({
                   : "hover:bg-white/5 border border-transparent"
               )}
             >
-              {'number' in item ? (
+              {item.number ? (
                 <span className={cn(
                   "font-mono text-xs font-medium mt-0.5",
                   isActive ? "text-accent" : "text-foreground-muted"

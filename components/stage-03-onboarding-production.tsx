@@ -76,7 +76,7 @@ export function Stage03OnboardingProduction() {
     return (
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="03"
+          step="onboarding"
           title="Onboarding + Ways of Working"
           subtitle="Deploy materials to awarded vendors."
           aiPowered={false}
@@ -94,7 +94,7 @@ export function Stage03OnboardingProduction() {
       return (
         <div className="p-8 max-w-6xl">
           <StageHeader
-            stageNumber="03"
+            step="onboarding"
             title="Onboarding + Ways of Working"
             subtitle="Deploy materials to awarded vendors."
             aiPowered={false}
@@ -109,7 +109,7 @@ export function Stage03OnboardingProduction() {
     return (
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="03"
+          step="onboarding"
           title="Onboarding + Ways of Working"
           subtitle="Deploy materials to awarded vendors."
           aiPowered={false}
@@ -156,7 +156,7 @@ export function Stage03OnboardingProduction() {
   return (
     <div className="p-8 max-w-6xl">
       <StageHeader
-        stageNumber="03"
+        step="onboarding"
         title="Onboarding + Ways of Working"
         subtitle="Send document packets and NDA / scope-of-work requests to vendors on this project."
         aiPowered={false}
