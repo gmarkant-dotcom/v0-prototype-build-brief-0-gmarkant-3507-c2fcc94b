@@ -3,7 +3,9 @@ import { createClient } from '@/lib/supabase/server'
 import { notifyPartnershipInvitation, notifyPartnershipAccepted } from '@/lib/notifications'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { POOL_INVITE_NOT_EMAILED } from '@/lib/email-outcome-copy'
-import { hasLigamentAccount } from '@/lib/server/account-existence'
+import { exactEmailIlike, hasLigamentAccount } from '@/lib/server/account-existence'
+import { resolveVendorOrgId } from '@/lib/server/vendor-org'
+import { decidePoolInvite, type PoolInviteRow } from '@/lib/pool-invite'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
 import { resolveCallerOrgIds, resolveCallerWriteOrgId, resolveOrgIdForUser, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
 import { actingRole } from '@/lib/acting-role'
@@ -550,7 +552,6 @@ export async function POST(request: NextRequest) {
         console.error('[api] POST /partnerships partner lookup by email failed', {
           route,
           userId: user.id,
-          partnerEmail,
           message: partnerLookupErr.message,
           code: partnerLookupErr.code,
         })
@@ -586,19 +587,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Partner email required' }, { status: 400 })
     }
 
-    // Check if partnership already exists (by vendor_org_id or partner_email)
-    let existingQuery = supabase
-      .from('partnerships')
-      .select('id, status, vendor_org_id')
-      .in('lead_org_id', callerOrgIds)
-    
-    if (partner) {
-      existingQuery = existingQuery.eq('vendor_org_id', partner.id)
-    } else {
-      existingQuery = existingQuery.ilike('partner_email', normalizedPartnerEmail)
-    }
-    
-    const { data: existing, error: existingErr } = await existingQuery.maybeSingle()
+    // Is this vendor already in the pool? Looked for by organization AND by address. The first is
+    // the vendor's ORGANIZATION: comparing vendor_org_id with the person's id matched nothing for a
+    // newer company, so a second invitation added a second row.
+    const inviteeOrgId = partner ? await resolveVendorOrgId(partner.id, supabase) : null
+    const poolRows = () =>
+      supabase
+        .from('partnerships')
+        .select('id, status, vendor_org_id, invitation_sent_at')
+        .in('lead_org_id', callerOrgIds)
+    const [byEmail, byOrg] = await Promise.all([
+      poolRows().ilike('partner_email', exactEmailIlike(normalizedPartnerEmail)),
+      inviteeOrgId ? poolRows().eq('vendor_org_id', inviteeOrgId) : Promise.resolve({ data: [], error: null }),
+    ])
+    const existingErr = byEmail.error ?? byOrg.error
 
     if (existingErr) {
       console.error('[api] POST /partnerships existing partnership lookup failed', {
@@ -611,9 +613,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to check existing partnership' }, { status: 500 })
     }
 
-    if (existing) {
+    const decision = decidePoolInvite(
+      [...(byOrg.data ?? []), ...(byEmail.data ?? [])] as PoolInviteRow[],
+      Boolean(partner)
+    )
+
+    if (decision.action !== 'create') {
+      const existing = decision.row
       // If partnership was terminated (declined), allow re-invitation by updating status back to pending
-      if (existing.status === 'terminated') {
+      if (decision.action === 'reinvite') {
         const { data: reactivated, error: reactivateError } = await supabase
           .from('partnerships')
           .update({ 
@@ -695,7 +703,7 @@ export async function POST(request: NextRequest) {
           // the caller belongs to, and 124 refuses a row naming another agency's partnership.
           orgId: orgIdFromColumn(reactivated.lead_org_id),
           actorId: user.id,
-          vendorOrgId: existingPartnerId ?? null,
+          vendorOrgId: orgIdFromColumn(existingPartnerId),
           partnershipId: reactivated.id as string,
           subjectType: 'partnership',
           subjectId: reactivated.id as string,
@@ -713,10 +721,7 @@ export async function POST(request: NextRequest) {
         })
       }
       
-      // For active or pending partnerships, don't allow duplicate
-      return NextResponse.json({ 
-        error: `Partnership already exists (status: ${existing.status})` 
-      }, { status: 400 })
+      return NextResponse.json({ error: decision.message }, { status: 400 })
     }
 
     // Create partnership - with vendor_org_id if they exist, or just email if they don't
@@ -746,7 +751,6 @@ export async function POST(request: NextRequest) {
       console.error('[api] POST /partnerships: matched vendor profile belongs to no organization', {
         route,
         partnerProfileId: partner.id,
-        partnerEmail,
       })
     }
     if (partnerOrgId) {

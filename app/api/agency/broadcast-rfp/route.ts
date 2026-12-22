@@ -12,6 +12,7 @@ import {
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { cuePartnershipInvitations, type CueTarget } from "@/lib/broadcast-partnership-cue"
+import { resolveVendorOrgId } from "@/lib/server/vendor-org"
 import { recordMilestones } from "@/lib/milestone-events"
 import { normalizeBusinessCriteriaRequired } from "@/lib/business-criteria"
 import { normalizeBudgetCategories } from "@/lib/budget-categories"
@@ -533,7 +534,15 @@ export async function POST(request: NextRequest) {
         // Cases (ii) and (iii). existingProfileOrgId is null exactly when this address
         // belongs to nobody, or to somebody with no organization - both of which produce a
         // GHOST row that grants the vendor nothing until they sign up and it is claimed.
-        cueTargets.push({ vendorOrgId: existingProfileOrgId, email })
+        //
+        // The lookup above runs with the caller's own access, which sees nobody else's membership.
+        // The pool needs the real answer, or a colleague of a vendor already in it is added as a
+        // second vendor.
+        cueTargets.push({
+          vendorOrgId:
+            existingProfileOrgId ?? (existingProfile?.id ? await resolveVendorOrgId(existingProfile.id, supabase) : null),
+          email,
+        })
 
         const recipientName = nr?.name?.trim?.() || email
         const signUpInviteUrl = new URL("/auth/sign-up", baseUrl)

@@ -419,13 +419,6 @@ const KNOWN_OPEN_MIRROR = [
       "lead_org_id written from an agencyId local on the display-shaping path.",
   },
   {
-    file: "app/api/partnerships/route.ts",
-    count: 1,
-    tiers: "PROFILE",
-    why:
-      "partner.id, a counterparty profiles id, filtered against and then written into vendor_org_id.",
-  },
-  {
     file: "app/api/projects/[id]/onboarding-packages/route.ts",
     count: 1,
     tiers: "PARAM",
@@ -441,10 +434,10 @@ const KNOWN_OPEN_MIRROR = [
   },
   {
     file: "app/api/rfp/guest/[token]/route.ts",
-    count: 9,
-    tiers: "PARAM/PROFILE",
+    count: 5,
+    tiers: "PARAM",
     why:
-      "the guest-bid path. agencyId and matchedProfileId are written into lead_org_id and vendor_org_id in three places, including a ternary at :602. The largest single Tier B surface.",
+      "FALSE POSITIVE on the surviving sites: classifyGuestVendorForPool's agencyId is rfp_magic_tokens.org_id, an organization id. Was 9; the four REAL ones wrote and compared the matched person's id in vendor_org_id, and are fixed.",
   },
   {
     file: "app/partner/marketplace/page.tsx",

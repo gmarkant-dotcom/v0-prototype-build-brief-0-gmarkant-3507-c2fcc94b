@@ -1,4 +1,4 @@
-import { orgIdsFromColumns, orgIdFromColumn, resolveOrgIdForUser } from "@/lib/entitlements"
+import { orgIdsFromColumns, orgIdFromColumn, resolveOrgIdForUser, type OrgId } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { resolveVendorBidStatus } from "@/lib/vendor-bid-status"
 import { createClient as createServiceClient, SupabaseClient } from "@supabase/supabase-js"
@@ -39,21 +39,22 @@ type PoolClassification = {
  */
 async function classifyGuestVendorForPool(
   supabase: SupabaseClient,
-  params: { agencyId: string; vendorEmail: string; matchedProfileId: string | null }
+  // The ORGANIZATION of the account that holds this address, never the person's own id.
+  params: { agencyId: string; vendorEmail: string; matchedOrgId: OrgId | null }
 ): Promise<PoolClassification> {
-  const { agencyId, vendorEmail, matchedProfileId } = params
+  const { agencyId, vendorEmail, matchedOrgId } = params
 
-  if (matchedProfileId && matchedProfileId === agencyId) {
+  if (matchedOrgId && matchedOrgId === agencyId) {
     return { poolStatus: "self_account_skipped", domainMatchProfileId: null }
   }
 
-  // Case 1: vendor email matches an existing profile.
-  if (matchedProfileId) {
+  // Case 1: vendor email matches an existing account.
+  if (matchedOrgId) {
     const byId = await supabase
       .from("partnerships")
       .select("id, vendor_org_id")
       .eq("lead_org_id", agencyId)
-      .eq("vendor_org_id", matchedProfileId)
+      .eq("vendor_org_id", matchedOrgId)
       .limit(1)
       .maybeSingle()
     if (byId.error) throw byId.error
@@ -80,7 +81,7 @@ async function classifyGuestVendorForPool(
     if (!existingPartnership) {
       const { error: insertErr } = await supabase.from("partnerships").insert({
         lead_org_id: agencyId,
-        vendor_org_id: matchedProfileId,
+        vendor_org_id: matchedOrgId,
         partner_email: vendorEmail,
         status: "active",
         profile_status: "active",
@@ -91,7 +92,7 @@ async function classifyGuestVendorForPool(
       // duplicate row for the same (lead_org_id, partner_email).
       const { error: claimErr } = await supabase
         .from("partnerships")
-        .update({ vendor_org_id: matchedProfileId, profile_status: "active", updated_at: new Date().toISOString() })
+        .update({ vendor_org_id: matchedOrgId, profile_status: "active", updated_at: new Date().toISOString() })
         .eq("id", existingPartnership.id)
       if (claimErr) throw claimErr
     }
@@ -743,9 +744,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, is_existing_partner, is_edit: true })
     }
 
+    // vendor_org_id is an organization column. The matched person's own id there is refused by the
+    // database for every account made since migration 079, and the bid was lost.
+    const matchedOrgId = matchedProfile?.id ? await resolveOrgIdForUser(matchedProfile.id as string, supabase) : null
+
     const insertRow = {
       lead_org_id: tokenRow.org_id,
-      vendor_org_id: is_existing_partner ? matchedProfile!.id : null,
+      vendor_org_id: matchedOrgId,
       inbox_item_id: null,
       partner_display_name,
       // F8: the first submit dropped the guest's sections. Same builder as the edit row above, so it
@@ -785,7 +790,7 @@ export async function POST(req: Request) {
       poolClassification = await classifyGuestVendorForPool(supabase, {
         agencyId: tokenRow.org_id,
         vendorEmail,
-        matchedProfileId: is_existing_partner ? matchedProfile!.id : null,
+        matchedOrgId,
       })
       const { error: poolStatusErr } = await supabase
         .from("rfp_magic_tokens")
@@ -812,7 +817,7 @@ export async function POST(req: Request) {
         token,
         vendorEmail,
         agencyId: tokenRow.org_id,
-        matchedProfileId: is_existing_partner ? matchedProfile?.id : null,
+        matchedOrgId,
         code: supabaseErr?.code,
         message: classifyErr instanceof Error ? classifyErr.message : String(classifyErr),
         details: supabaseErr?.details,
@@ -945,15 +950,6 @@ export async function POST(req: Request) {
         .limit(1)
         .maybeSingle()
 
-      // NOT `matchedProfile.id`. insertRow above writes a profiles id into
-      // partner_rfp_responses.vendor_org_id, which is this file's share of the known class B
-      // debt; milestone_events.vendor_org_id REFERENCES organizations(id) and a profiles id
-      // there raises 23503. Resolved properly, and null where the matched person belongs to
-      // no organization - which is the true answer, not a fallback.
-      const milestoneVendorOrgId = matchedProfile?.id
-        ? await resolveOrgIdForUser(matchedProfile.id as string, supabase)
-        : null
-
       await recordMilestone(supabase, {
         eventType: "bid.submit",
         actorSide: "vendor",
@@ -962,7 +958,7 @@ export async function POST(req: Request) {
         orgId: orgIdFromColumn(tokenRow.org_id),
         actorId: null,
         actorEmail: vendorEmail || null,
-        vendorOrgId: orgIdFromColumn(milestoneVendorOrgId),
+        vendorOrgId: matchedOrgId,
         partnershipId: (milestonePartnership?.id as string | null) ?? null,
         // The response id, NOT the inbox id - a guest bid has no inbox row at all, and
         // lib/activity-feed.ts:498 keys the derived union for this type on the response.
