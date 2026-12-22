@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AgencyLayout } from "@/components/agency-layout"
+import { StageStepMarker } from "@/components/stage-header"
 import { Button } from "@/components/ui/button"
 import { BudgetErrorState, BudgetLoading, QuietEmpty, ActionMessage } from "@/components/budgeting/budget-states"
 import { useBudgetProjects } from "@/lib/budget/hooks"
@@ -53,6 +54,7 @@ function BudgetingIndex() {
     <div className="p-8 max-w-5xl space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
+          <StageStepMarker step="budgeting" />
           <h1 className="font-display font-bold text-3xl text-foreground">Budgeting</h1>
           <p className="text-sm text-foreground-muted mt-1 max-w-2xl">
             Each project&apos;s working budget: estimates, actuals, fee versus cost and margin. Starting a budget copies your

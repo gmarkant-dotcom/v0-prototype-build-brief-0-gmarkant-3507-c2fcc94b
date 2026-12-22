@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { AgencyLayout } from "@/components/agency-layout"
+import { StageStepMarker } from "@/components/stage-header"
 import { InlineProjectSelector } from "@/components/agency-project-selector"
 import { useSelectedProject } from "@/contexts/selected-project-context"
 import { GlassCard } from "@/components/glass-card"
@@ -730,6 +731,7 @@ function ActiveEngagementsContent() {
     <div className="p-8 max-w-6xl space-y-6">
       {/* Page header */}
       <div>
+        <StageStepMarker step="delivery-performance" />
         <h1 className="font-display font-bold text-3xl text-foreground">Delivery Performance</h1>
         <p className="text-foreground-muted mt-1">Track project delivery and evaluate vendor performance</p>
       </div>

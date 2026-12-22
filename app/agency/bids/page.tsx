@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { mutate } from "swr"
 import { AgencyLayout } from "@/components/agency-layout"
+import { StageStepMarker } from "@/components/stage-header"
 import { BidDetailSheet } from "@/components/bid-detail-sheet"
 import { BidCompareView } from "@/components/bid-compare-view"
 import { ScoringSettingsSheet } from "@/components/scoring-settings-sheet"
@@ -910,6 +911,7 @@ function AgencyBidsPageInner() {
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div>
+            <StageStepMarker step="bid-management" />
             <h1 className="font-display font-bold text-3xl text-foreground">Bid Management</h1>
             <p className="text-foreground-muted mt-1">
               {isLoading

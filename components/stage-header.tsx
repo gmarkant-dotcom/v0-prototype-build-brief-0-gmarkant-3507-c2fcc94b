@@ -15,6 +15,20 @@ interface StageHeaderProps {
   className?: string
 }
 
+const MARKER_CLASS = "font-mono text-xs text-foreground-muted"
+
+/**
+ * The "NN / 06" line on its own, for a workflow page whose title is not a StageHeader (Budgeting,
+ * Bid Management, Delivery Performance). Same style and spacing as the line inside StageHeader.
+ */
+export function StageStepMarker({ step }: { step: AgencyWorkflowStepKey }) {
+  return (
+    <div className="flex items-center gap-4 mb-3">
+      <span className={MARKER_CLASS}>{agencyStepMarker(step)}</span>
+    </div>
+  )
+}
+
 export function StageHeader({
   step,
   icon,
@@ -29,7 +43,7 @@ export function StageHeader({
       {(marker || aiPowered) && (
         <div className="flex items-center gap-4 mb-3">
           {marker && (
-            <span className="font-mono text-xs text-foreground-muted">
+            <span className={MARKER_CLASS}>
               {marker}
             </span>
           )}
