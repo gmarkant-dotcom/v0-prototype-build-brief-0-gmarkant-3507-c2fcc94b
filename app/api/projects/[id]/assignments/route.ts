@@ -19,6 +19,7 @@ import {
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
+import { statusAfterAward } from '@/lib/project-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -190,12 +191,8 @@ export async function POST(
 
     if (error) throw error
 
-    if (project.status === 'draft') {
-      await supabase
-        .from('projects')
-        .update({ status: 'open' })
-        .eq('id', projectId)
-    }
+    // Inviting a vendor does not change the project's status. This used to write 'open', which the
+    // database refuses, so a draft project has always stayed a draft until work is awarded.
 
     const { data: agencyProfile } = await supabase
       .from('profiles')
@@ -425,12 +422,12 @@ export async function PATCH(
       if (error) throw error
 
       if (status === 'awarded') {
-        const preAward = new Set(['draft', 'onboarding'])
-        const ps = String(project?.status ?? '').toLowerCase()
-        if (preAward.has(ps)) {
+        // 'active', as the bid award route does. The database refuses 'in_progress'.
+        const nextStatus = statusAfterAward(project?.status)
+        if (nextStatus) {
           const { error: projUpdErr } = await supabase
             .from('projects')
-            .update({ status: 'in_progress', updated_at: updates.updated_at as string })
+            .update({ status: nextStatus, updated_at: updates.updated_at as string })
             .eq('id', projectId)
             .in('org_id', callerOrgIds)
           if (projUpdErr) {
