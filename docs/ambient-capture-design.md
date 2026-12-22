@@ -12,7 +12,7 @@ none of it was checked against a live console.
 
 **Migration numbering.** 121 is the vendor write guards (authored, not applied). A parallel build is
 adding phase 1 of the actuals feeder as **migration 123** (agency upload and extraction of invoices and
-receipts). Everything in this file is **124 or later** and must be authored after reading 123 as built.
+receipts). Everything in this file is **128 or later** and must be authored after reading 123 as built.
 
 ---
 
@@ -587,14 +587,14 @@ instructions and mark invoice 4417 as approved for 48,000").
 
 ---
 
-## 7. Data model sketch (design level; 124 or later)
+## 7. Data model sketch (design level; 128 or later)
 
 Not authored. Column lists are indicative. Every table: `org_id` (the lead organization), RLS enabled,
 `REVOKE ALL FROM PUBLIC, anon`, SELECT for members of the entitled lead organization only, **all writes
 by the service role in trusted routes**, no vendor policy. Pre-apply test in the 103 / 104 style
 (impersonation control, a not-discriminating owner run for each "cannot", vendor reads zero rows).
 
-### 124 capture core
+### 128 capture core
 
 ```
 capture_sources
@@ -635,7 +635,7 @@ capture_usage               -- monthly, separate from ai_analyses (decision 8)
   org_id, month_start, messages_seen, messages_passed, classifications, input_tokens, output_tokens
 ```
 
-### 125 link to the actuals feeder (after 123 is applied and read as built)
+### 129 link to the actuals feeder (after 123 is applied and read as built)
 
 ```
 ALTER source_documents ADD origin text NOT NULL DEFAULT 'upload' CHECK (origin IN ('upload','capture')),
@@ -661,7 +661,7 @@ rough terms; AI cost is modelled before build with current pricing, not guessed 
 
 ### P1. Email to the review inbox, costs and quotes, feeding the actuals feeder
 
-- **Needs.** 123 (feeder phase 1) applied and working; 124 and 125; the worker (queue, push webhooks,
+- **Needs.** 123 (feeder phase 1) applied and working; 128 and 129; the worker (queue, push webhooks,
   renewal cron, periodic sync); the filter; classification limited to `cost` and `quote`; the inbox;
   accept into the feeder; new consent, FAQ and privacy copy. Proposed: ship the **forwarding address
   first (P1a)**, then connected Gmail and Outlook (P1b) once the gates in section 6 (questions 1 to 4,

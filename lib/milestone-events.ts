@@ -269,6 +269,52 @@ function toRow(event: MilestoneEvent & { orgId: OrgId }): MilestoneRow {
 }
 
 /**
+ * Migration 124: an agency row may name only a partnership that its own `org_id` leads, because
+ * that partnership's vendor can read the row. A person in two agencies can still reach the other
+ * agency's partnership through a lookup scoped to every organization they belong to, and one such
+ * row would have the database refuse the whole batch.
+ *
+ * Returns the rows with those partnerships removed, so each event stays in its own agency's feed
+ * and no vendor of another agency sees it. `leads` maps partnership id to lead organization id; a
+ * partnership missing from it could not be read, and is removed too. Returns null when there is
+ * nothing to remove. Exported for the test.
+ */
+export function withoutForeignPartnerships<
+  T extends { actor_side: string; org_id: string; partnership_id: string | null },
+>(rows: T[], leads: ReadonlyMap<string, string>): T[] | null {
+  const isForeign = (r: T) =>
+    r.actor_side === "agency" && r.partnership_id !== null && leads.get(r.partnership_id) !== r.org_id
+  if (!rows.some(isForeign)) return null
+  return rows.map((r) => (isForeign(r) ? { ...r, partnership_id: null } : r))
+}
+
+/**
+ * Insert the rows. If the database refuses an agency batch (42501), look up who leads each
+ * partnership named and try once more without the foreign ones. An insert is all or nothing, so the
+ * second try cannot duplicate a row. Before 124 nothing is refused here and there is no second try.
+ */
+async function insertMilestoneRows(supabase: SupabaseServerClient, rows: MilestoneRow[]) {
+  const first = await supabase.from("milestone_events").insert(rows)
+  if (first.error?.code !== "42501") return first
+
+  const partnershipIds = [
+    ...new Set(rows.flatMap((r) => (r.actor_side === "agency" && r.partnership_id ? [r.partnership_id] : []))),
+  ]
+  if (partnershipIds.length === 0) return first
+  const { data, error } = await supabase.from("partnerships").select("id, lead_org_id").in("id", partnershipIds)
+  if (error) return first
+  const leads = new Map((data ?? []).map((p) => [p.id as string, p.lead_org_id as string]))
+  const repaired = withoutForeignPartnerships(rows, leads)
+  if (!repaired) return first
+
+  console.warn("[milestone] an event named another agency's partnership; recorded without it", {
+    eventTypes: [...new Set(rows.map((r) => r.event_type))],
+    count: rows.length,
+  })
+  return supabase.from("milestone_events").insert(repaired)
+}
+
+/**
  * Record one milestone. Never throws, never returns a failure, never blocks the caller's
  * result. Await it, or do not - either is correct.
  */
@@ -325,7 +371,7 @@ export async function recordMilestones(
   if (usable.length === 0) return
 
   try {
-    const { error } = await supabase.from("milestone_events").insert(usable.map(toRow))
+    const { error } = await insertMilestoneRows(supabase, usable.map(toRow))
     if (!error) return
 
     // This branch was dead for its entire working life. A PostgREST request against an

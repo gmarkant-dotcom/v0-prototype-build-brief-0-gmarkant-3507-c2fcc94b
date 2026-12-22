@@ -218,13 +218,14 @@ export async function POST(
     // visible to them in their own onboarding tab. `customMessage` is left out for the same
     // reason as on the package route - they were sent it verbatim in the mail.
     //
-    // 079 PARAMETER CLASS: milestone_events.org_id REFERENCES organizations(id). writeOrgId
-    // is the caller's own organization - the same value written to
-    // onboarding_deployments.org_id above. `partnerId` is partnerships.vendor_org_id, an
-    // ORGANIZATION id, already proved non-null by the guard at line 116. user.id is the ACTOR.
+    // 079 PARAMETER CLASS: milestone_events.org_id REFERENCES organizations(id). It is the
+    // PROJECT's organization, which is also the partnership's lead (122): a caller in two
+    // agencies may be acting under the other one, and 124 refuses a row that names another
+    // agency's partnership. `partnerId` is partnerships.vendor_org_id, an ORGANIZATION id,
+    // already proved non-null by the guard above. user.id is the ACTOR.
     await recordMilestone(supabase, {
       eventType: 'onboarding.deploy',
-      orgId: writeOrgId,
+      orgId: orgIdFromColumn(project.org_id),
       actorId: user.id,
       vendorOrgId: orgIdFromColumn(partnerId),
       // Null only if the embed could not read the partnership row, which the guard above

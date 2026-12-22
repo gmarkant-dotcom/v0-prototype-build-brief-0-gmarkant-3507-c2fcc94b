@@ -339,7 +339,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const { data: existing, error: existingErr } = await supabase
       .from("partner_rfp_responses")
-      .select("id, status")
+      .select("id, status, vendor_org_id")
       .eq("inbox_item_id", inboxId)
       .in("vendor_org_id", callerOrgIds)
       .maybeSingle()
@@ -614,7 +614,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             orgId: orgIdFromColumn(inbox.lead_org_id),
             actorId: user.id,
             // actorEmail deliberately absent. See the block above.
-            vendorOrgId: writeOrgId,
+            // The bid's own organization. A caller in two vendor organizations may be editing the
+            // other one's bid, and 124 refuses an entry whose vendor is not the bid's.
+            vendorOrgId: orgIdFromColumn(existing?.vendor_org_id) ?? writeOrgId,
             partnershipId: milestonePartnershipId,
             // The response id, not the inbox id - lib/activity-feed.ts:498 keys the derived
             // union for this type on the response, and source 2 on the agency dashboard keys
