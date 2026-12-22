@@ -5,6 +5,18 @@ Branch `feat/vendor-expertise`, from `main` at `c2ce27f`. Authored 2026-11-06 in
 credentials here). Nothing was pushed or merged. Browser test script:
 `docs/test-script-vendor-expertise.md`.
 
+> **UPDATED 2026-12-22 (`release/expertise`). This note supersedes the text below where they differ.**
+> The owner ruled on D1, D2 and D4: tags are private to each agency; a vendor can have several; any member
+> adds tags and puts them on or takes them off a vendor; only owners and admins rename, merge or delete
+> one; the filter covers Active, Invited and Discovered. 125 already matched. Changed in the code:
+> - the filter narrows all three columns (it narrowed Active only);
+> - owners and admins can delete a tag no vendor has (there was no way to);
+> - the browser cache key names the user, so tags do not outlive a sign out;
+> - a save skips a tag the vendor already has, and lists over 1000 rows load whole.
+>
+> 122, 126, 123 and 127 are applied, so 125 takes the public policies from 160 to 167, not 161 to 168.
+> 125 is still not applied. Line numbers below are from 2026-11-06 and have moved.
+
 Owner request (2026-11-06): on `/agency/pool`, an "Expertise" filter row directly after Designations.
 Expertise is free text written by whoever adds or edits a vendor ("theatrical lighting"). The first time
 a term is entered it is typed; from then on it is an option in the filter and in the add or edit vendor
