@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import Link from "next/link"
 import { useSelectedProject, type MasterProject } from "@/contexts/selected-project-context"
 import { cn } from "@/lib/utils"
@@ -45,7 +45,14 @@ function ProjectSwitcherDropdown({ projects, selectedProject }: { projects: Mast
     () => uniqueProjects.filter((p) => p.status === "active" || p.status === "onboarding"),
     [uniqueProjects]
   )
-  const onHoldProjects = useMemo(() => uniqueProjects.filter((p) => p.status === "on_hold"), [uniqueProjects])
+  const parkedGroups = useMemo(
+    () =>
+      [
+        { label: "On Hold", projects: uniqueProjects.filter((p) => p.status === "on_hold") },
+        { label: "Cancelled", projects: uniqueProjects.filter((p) => p.status === "cancelled") },
+      ].filter((group) => group.projects.length > 0),
+    [uniqueProjects]
+  )
 
   return (
     <div className="relative shrink-0">
@@ -91,13 +98,13 @@ function ProjectSwitcherDropdown({ projects, selectedProject }: { projects: Mast
                 </button>
               ))}
             </div>
-            {onHoldProjects.length > 0 && (
-              <>
+            {parkedGroups.map((group) => (
+              <Fragment key={group.label}>
                 <div className="px-3 py-1.5 bg-white/5 border-t border-border/50">
-                  <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">On Hold</span>
+                  <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">{group.label}</span>
                 </div>
                 <div className="p-1.5">
-                  {onHoldProjects.map((project) => (
+                  {group.projects.map((project) => (
                     <button
                       key={project.id}
                       type="button"
@@ -121,8 +128,8 @@ function ProjectSwitcherDropdown({ projects, selectedProject }: { projects: Mast
                     </button>
                   ))}
                 </div>
-              </>
-            )}
+              </Fragment>
+            ))}
           </div>
         </>
       )}
@@ -173,7 +180,7 @@ export function SelectedProjectHeader({ className, dropdown }: SelectedProjectHe
               "w-2 h-2 rounded-full",
               selectedProject.status === "active" ? "bg-success" :
               selectedProject.status === "onboarding" ? "bg-yellow-400" :
-              selectedProject.status === "on_hold" ? "bg-gray-400" : "bg-blue-400"
+              selectedProject.status === "on_hold" || selectedProject.status === "cancelled" ? "bg-gray-400" : "bg-blue-400"
             )} />
             <span className="font-mono text-2xs text-foreground-muted uppercase">
               {selectedProject.status.replace("_", " ")}

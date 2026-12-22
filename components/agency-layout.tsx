@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { Fragment, useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -435,8 +435,12 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
     () => uniqueProjects.filter((project) => project.status === "active" || project.status === "onboarding"),
     [uniqueProjects]
   )
-  const onHoldProjects = useMemo(
-    () => uniqueProjects.filter((project) => project.status === "on_hold"),
+  const parkedGroups = useMemo(
+    () =>
+      [
+        { label: "On Hold", projects: uniqueProjects.filter((project) => project.status === "on_hold") },
+        { label: "Cancelled", projects: uniqueProjects.filter((project) => project.status === "cancelled") },
+      ].filter((group) => group.projects.length > 0),
     [uniqueProjects]
   )
   const duplicateNameCounts = useMemo(() => {
@@ -704,12 +708,12 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
                       </button>
                     ))}
                   </div>
-                  {onHoldProjects.length > 0 && (
-                    <>
+                  {parkedGroups.map((group) => (
+                    <Fragment key={group.label}>
                       <div className="px-4 py-1.5 bg-white/5 border-t border-border/50">
-                        <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">On Hold</span>
+                        <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">{group.label}</span>
                       </div>
-                      {onHoldProjects.map((project) => (
+                      {group.projects.map((project) => (
                         <button
                           key={project.id}
                           onClick={() => selectProjectAndNavigate(project)}
@@ -732,8 +736,8 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
                           )}
                         </button>
                       ))}
-                    </>
-                  )}
+                    </Fragment>
+                  ))}
                 </div>
               )}
             </div>

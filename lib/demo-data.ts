@@ -81,7 +81,7 @@ export type MasterProject = {
   id: string
   name: string
   client: string
-  status: "active" | "onboarding" | "completed" | "on_hold"
+  status: "active" | "onboarding" | "completed" | "on_hold" | "cancelled"
   createdAt?: string | null
 }
 

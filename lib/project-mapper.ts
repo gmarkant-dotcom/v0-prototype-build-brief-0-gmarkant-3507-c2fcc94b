@@ -18,7 +18,9 @@ export function mapDbProjectToMaster(p: {
     status = "active"
   } else if (raw === "completed") {
     status = "completed"
-  } else if (raw === "cancelled" || raw === "on_hold") {
+  } else if (raw === "cancelled") {
+    status = "cancelled"
+  } else if (raw === "on_hold" || raw === "paused") {
     status = "on_hold"
   } else {
     status = "onboarding"
