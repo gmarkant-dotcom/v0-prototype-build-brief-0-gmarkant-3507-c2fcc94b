@@ -484,6 +484,7 @@ export const SCENARIO: Stage[] = [
       {
         id: "draft.second-invite-refused",
         says: "Inviting a vendor who is already in the pool is refused with a clear message, and adds nothing",
+        knownBug: "bug 2 in docs/scenario-tool-report.md: app/api/partnerships/route.ts:596 compares an organization id with a user id",
         check: async (c) => {
           const mine = { lead_org_id: orgOf(c, "agencyAdmin") }
           const before = new Set((await c.find("partnerships", mine, "id")).map((r) => r.id as string))
@@ -849,6 +850,7 @@ export const SCENARIO: Stage[] = [
       {
         id: "awarded.payments-name-vendor",
         says: "The agency's payment schedule shows the vendor's company name on the milestone",
+        knownBug: "bug 4 in docs/scenario-tool-report.md: app/api/agency/msa/milestones/route.ts:273-277 looks a company up in the table of people",
         check: async (c) => {
           const res = await c.attempt("agencyAdmin", "GET", "/api/agency/msa/milestones")
           const all = ((res.json?.projects as { milestones: { id: string; partner_name: string | null }[] }[] | undefined) ?? []).flatMap((p) => p.milestones)
@@ -1189,6 +1191,7 @@ export const SCENARIO: Stage[] = [
       {
         id: "delivery.agency-can-override",
         says: "The agency can set the delivery status itself (the Override form on Delivery Performance)",
+        knownBug: "bug 3 in docs/scenario-tool-report.md: app/agency/project/page.tsx:222 writes a row the database never accepts",
         check: async (c) => {
           // Exactly what the form sends: app/agency/project/page.tsx:222-233.
           const now = new Date().toISOString()

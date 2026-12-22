@@ -21,6 +21,7 @@
     "scenario:smoke": "npx -y tsx scripts/scenario/cli.ts smoke",
     "scenario:clean": "npx -y tsx scripts/scenario/cli.ts clean",
     "scenario:count": "npx -y tsx scripts/scenario/cli.ts count",
+    "scenario:show": "npx -y tsx scripts/scenario/cli.ts show",
     "scenario:browser": "playwright test -c scripts/scenario/browser/playwright.config.ts",
     "scenario:test": "npx -y tsx scripts/scenario/safety.test.ts && npx -y tsx scripts/scenario/email-policy.test.ts && npx -y tsx scripts/scenario/census.test.ts"
   },

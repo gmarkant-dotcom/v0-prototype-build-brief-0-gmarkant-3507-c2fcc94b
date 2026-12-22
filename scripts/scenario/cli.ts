@@ -7,8 +7,9 @@
  *   pnpm scenario:smoke  [--stage <stage>]     the same run with assertions; exit 1 on any failure
  *   pnpm scenario:clean  [--run <id>]          remove one run's data, by its recorded ids
  *   pnpm scenario:count                        read-only: how many rows every table holds
+ *   pnpm scenario:show                         no network: the runs still on staging and who to sign in as
  *
- * The target gate (safety.ts) runs first in every command, before any network call.
+ * The target gate (safety.ts) runs first in every command that uses the network, before the first call.
  */
 import { STAGES, type StageName } from "./scenario"
 
@@ -53,8 +54,13 @@ async function main(): Promise<number> {
       await printCounts()
       return 0
     }
+    case "show": {
+      const { show } = await import("./show")
+      show()
+      return 0
+    }
     default:
-      console.error("usage: scenario <serve|create|trace|smoke|clean|count> [--stage <stage>] [--run <id>] [--with-ai]")
+      console.error("usage: scenario <serve|create|trace|smoke|clean|count|show> [--stage <stage>] [--run <id>] [--with-ai]")
       return 2
   }
 }

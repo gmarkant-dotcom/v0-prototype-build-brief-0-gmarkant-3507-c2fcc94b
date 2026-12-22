@@ -8,6 +8,10 @@ Every step goes through the app's own routes, signed in as a real test user with
 guards, notifications and activity events all run. The service role (the database master key) is
 used only to create the test accounts, to read for the trace and the checks, and to clean up.
 
+Not an engineer? Use `docs/scenario-owner-guide.md`. One exception to "every step goes through a
+route": expertise tags have no route, so the tool writes them as the app does, from the user's own
+database session.
+
 Setup, once: `docs/staging-setup.md`. The tool refuses to start unless `SCENARIO_TARGET=staging`
 and the Supabase project is on your staging allow-list; production (`jtoyptxaqjcwquuhdewr`,
 `withligament.com`) is refused before any network call.
@@ -23,12 +27,12 @@ from their user id.
 
 | Stage | What happens |
 |---|---|
-| `draft` | Colleague joins A; A and B invite the vendors, who accept; A writes a private note; A and B each create a client and a project; A adds a budget line |
+| `draft` | Colleague joins A; A and B invite the vendors, who accept; A writes a private note and an expertise tag; A and B each create a client and a project; A adds a budget line |
 | `broadcast` | A sends the RFP (request for proposal) to both vendors, client hidden, budget not released; both vendors open it |
 | `bids` | Both vendors bid; A's colleague reviews; A shortlists vendor 1 |
 | `awarded` | A awards vendor 1 and records a payment milestone |
 | `onboarding` | A sends onboarding and uploads a project document |
-| `delivery` | Vendor 1 posts a status update |
+| `delivery` | Vendor 1 posts two status updates: at risk at 40%, then on track at 65% |
 
 ## The commands
 
@@ -53,7 +57,13 @@ expected rows, notifications, activity events and captured emails exist, and tha
 - vendor 1 cannot read vendor 2's bid, the budget, the private note or the hidden client name;
 - agency B cannot read or write anything of agency A's;
 - a vendor cannot award its own bid or attach itself to another agency's project;
-- a document cannot be downloaded or deleted by someone outside its project.
+- a vendor gets a project only after an award, only through `vendor_awarded_projects()`, and never
+  the master budget, the description or the client record (migration 126);
+- a vendor cannot edit a posted status, pose as the agency, or forge activity feed entries
+  (migrations 122 and 124);
+- the latest status update is the status, and only it raises an alert;
+- a document cannot be downloaded or deleted by someone outside its project (NOT RUN without a
+  staging Blob store; the check on the document row itself always runs).
 
 It exits 1 on any failure. Failures caused by a known, unfixed defect stay failing on purpose and
 are listed separately with the finding they come from. Where an attack succeeds, the tool repairs
@@ -62,7 +72,16 @@ what it changed (service role) and records the repair in the run record. Results
 
 **`pnpm scenario:clean [--run <run id>]`** removes one run's accounts, organizations, rows and
 files, found by the ids that run recorded, never by name. Without `--run` it cleans the latest run.
-It refuses if the run was made against a different Supabase project.
+It refuses if the run was made against a different Supabase project. It counts and compares every row
+of every table before and after, and fails unless only this run's rows went, every other row is
+unchanged, and nothing left mentions the run. Do not run another scenario command at the same time.
+
+**`pnpm scenario:count`** (read-only) prints how many rows every table holds.
+
+**`pnpm scenario:show`** (no network) lists the runs still on staging, the sign-in addresses and the
+file that holds the passwords.
+
+`create`, `trace` and `smoke` can run side by side: each makes its own accounts.
 
 ## The browser pass
 

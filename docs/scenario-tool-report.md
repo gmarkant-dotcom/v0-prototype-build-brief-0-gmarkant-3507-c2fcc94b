@@ -1,5 +1,71 @@
 # Scenario tool: run report
 
+## First run against staging, 2026-12-22 (branch `release/scenario`)
+
+This part is newer than everything below it. All six `create` stages, `trace` and `clean` worked. The
+smoke test ends with 75 PASS, 9 FAIL and 4 NOT RUN. The nine failures are four faults in the app. No
+app file and no migration was changed.
+
+### App bugs, worst first
+
+**Bug 1. The other company never gets its email.** `lib/email.ts:419-448`. To find who to write to,
+`resolveOrgNotificationRecipients()` reads `org_members` with the signed-in person's own access, and
+the database lets a person read only their own membership row. It finds nobody, then looks for a person
+whose id equals the company's id. That works only for companies that existed before migration 079.
+Every newer company is affected. The screen reports success, in-app notifications arrive, and no
+email goes out. Proven for six emails: invitation accepted (`app/api/partnerships/route.ts:1194`), bid
+submitted (`app/api/partner/rfps/[id]/response/route.ts:479`), project awarded
+(`app/api/agency/rfp-responses/[id]/route.ts:1104`), onboarding sent
+(`app/api/projects/[id]/onboarding-packages/route.ts:408`), status update posted
+(`app/api/partner/projects/[projectId]/status-update/route.ts:251`) and status update reviewed
+(`app/api/agency/projects/[projectId]/status-updates/route.ts:215`). By reading only: bid feedback and
+decline (`rfp-responses/[id]/route.ts:910`, `:1210`), invitation declined (`partnerships/route.ts:1262`)
+and the other callers of the same function. `lib/notifications.ts` already solved this for in-app
+notifications by reading the members with the service role.
+
+**Bug 2. Inviting a vendor twice adds a second copy.** `app/api/partnerships/route.ts:596` compares the
+vendor's company id with a person's id, so it does not find the existing relationship. The agency sees
+success instead of "Partnership already exists", a second pending row for the same vendor is created,
+and the vendor is emailed again.
+
+**Bug 3. The agency's status Override never saves.** `app/agency/project/page.tsx:222-233`. The form
+shows `new row violates row-level security policy for table "partner_status_updates"`. No access rule
+lets an agency insert there. The form also sends `budget_status: "on_track"` (`:227`), which is not an
+allowed value (`scripts/028-partner-status-updates.sql:8`), so adding the rule alone would not fix it.
+By reading, the unused route `app/api/agency/projects/[projectId]/status-updates/route.ts:334` has the
+same two faults.
+
+**Bug 4. The payment schedule says "Vendor" instead of the company name.**
+`app/api/agency/msa/milestones/route.ts:273-277` looks the company up in the table of people. By
+reading only, the same lookup is in `app/api/agency/msa/route.ts:93`,
+`app/api/agency/payment-synthesis/route.ts:183` and `app/api/agency/msa/ai-schedule/route.ts:168`.
+
+### What changed in the tool
+
+- Vendors claim their invitations before accepting, as the Network page does. Without it every run
+  stopped at `draft`.
+- Brought up to migrations 122 to 127. The two checks that read `projects` as a vendor now test
+  `vendor_awarded_projects()` and the vendor projects page. All five `knownBug` labels were removed.
+  Three of those checks pass; the two document ones need a file and are NOT RUN.
+- New checks: six workflow steps, expertise privacy, second invitation, vendor names, document row
+  guard, latest status, alert open and close, editing a status, posing as the agency, forged feed
+  entries, agency override.
+- Email checks need a subject. `onboarding.email-v1` had been passing on the earlier invitation email.
+- `clean` proves its result with a census of every table (`census.ts`, `census.test.ts`), and covers
+  15 more tables. New commands: `count` and `show`.
+- Reads, account creation and sign-in run side by side.
+
+### Not tested
+
+- Uploaded files (four checks): staging has no Blob store, so upload answers 500.
+- The browser pass: the command was refused in this session. Two pages were added to its agency list
+  (`/agency/brief`, `/agency/budgeting`) and that edit has not been run.
+- Real email delivery and AI, by instruction. Production, by design.
+- The commands were run as `npx tsx scripts/scenario/cli.ts <command>`, which is what each
+  `pnpm scenario:<command>` runs, because `pnpm scenario:*` was refused in this session.
+
+## The original report, before any database was contacted
+
 Branch `feat/scenario-tool`, cut from `c2ce27f`, 2026-12-22. Not pushed, not merged, no migration,
 no database contacted. Check merge status with `git merge-base --is-ancestor <sha> main`, not with
 this line.

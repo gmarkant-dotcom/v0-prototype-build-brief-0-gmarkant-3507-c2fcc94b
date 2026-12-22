@@ -16,7 +16,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { Actor, Api, type ApiResult } from "./actors"
 import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
-import { addIds, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
+import { addIds, loadManifest, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
 import { checkBlobStore, checkTarget } from "./safety"
 import { ACTORS, fixtures, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
@@ -303,6 +303,8 @@ export function printSummary(outcome: RunOutcome, mode: Mode): void {
   const by = (s: string) => outcome.results.filter((r) => r.status === s)
   console.log(`\n=== ${mode.toUpperCase()} SUMMARY for run ${outcome.runId} ===`)
   if (outcome.stoppedAt) console.log(`stopped at stage "${outcome.stoppedAt}": ${outcome.error}`)
+  const made = Object.entries(loadManifest(outcome.runId).rows).filter(([, ids]) => ids.length)
+  console.log(`rows on staging: ${made.reduce((n, [, ids]) => n + ids.length, 0)} (${made.map(([t, ids]) => `${t} ${ids.length}`).join(", ")})`)
   if (mode === "smoke") {
     console.log(`PASS ${by("PASS").length}, FAIL ${by("FAIL").length}, NOT RUN ${by("NOT RUN").length}, INFO ${by("INFO").length}`)
     const known = by("FAIL").filter((r) => r.knownBug)

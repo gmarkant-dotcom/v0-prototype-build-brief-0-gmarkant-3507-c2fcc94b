@@ -17,7 +17,7 @@ const { m } = currentRun()
 const f = fixtures(m.runId)
 const ids = m.ids ?? {}
 
-const AGENCY_NAV = ["/agency/dashboard", "/agency/pool", "/agency", "/agency/bids", "/agency/onboarding", "/agency/project", "/agency/clients", "/agency/documents", "/agency/usage"]
+const AGENCY_NAV = ["/agency/dashboard", "/agency/pool", "/agency/brief", "/agency/budgeting", "/agency", "/agency/bids", "/agency/onboarding", "/agency/project", "/agency/clients", "/agency/documents", "/agency/usage"]
 const VENDOR_NAV = ["/partner", "/partner/rfps", "/partner/bids", "/partner/projects", "/partner/onboarding", "/partner/payments", "/partner/budget-documents", "/partner/network", "/partner/legal"]
 
 async function asRole(browser: Browser, role: Role) {
