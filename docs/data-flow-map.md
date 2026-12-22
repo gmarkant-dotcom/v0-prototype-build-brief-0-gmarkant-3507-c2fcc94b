@@ -171,7 +171,7 @@ weaker sign-in path is needed.
 | Route | `POST /api/documents/upload` (form data, `app/api/documents/upload/route.ts`) |
 | Files written | A PRIVATE Vercel Blob at `projects/{project}/assignments/{assignment}/{time}_{name}` (`:94`) |
 | Rows written | `project_documents` with `blob_url` and `blob_path` (`:101`) |
-| Download and delete | `GET /api/documents/[id]` streams `blob_path` (`app/api/documents/[id]/route.ts:78`); `DELETE /api/documents/delete` deletes `blob_url` (`app/api/documents/delete/route.ts:31`). On `main` neither checks that the path belongs to the row's project (PD-2, PD-3 in `docs/vendor-write-pass-2-design.md`); branch `fix/doc-routes-and-db-errors` (`6005b92`) adds that check and is not merged into this branch |
+| Download and delete | `GET /api/documents/[id]` streams `blob_path` (`app/api/documents/[id]/route.ts:78`); `DELETE /api/documents/delete` deletes `blob_url` (`app/api/documents/delete/route.ts:31`). On `main` neither checks that the path belongs to the row's project (PD-2, PD-3 in `docs/vendor-write-pass-2-design.md`); branch `fix/doc-routes-and-db-errors` adds that check; it was merged into `main` at `d6dfa05` during this run, after this map was read at `c2ce27f` |
 
 ## Step 12. Vendor reports delivery status
 

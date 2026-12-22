@@ -867,7 +867,7 @@ export const SCENARIO: Stage[] = [
       {
         id: "onboarding.forged-row-cannot-read-file",
         says: "Agency B cannot read agency A's file by pointing a row in its own project at it",
-        knownBug: "PD-2 in docs/vendor-write-pass-2-design.md section 4.3; fixed on fix/doc-routes-and-db-errors (7721c48), not merged here",
+        knownBug: "PD-2 in docs/vendor-write-pass-2-design.md section 4.3; fixed on main at d6dfa05 (7721c48); expected to PASS against a server built from main, FAIL against this branch's base c2ce27f",
         check: async (c) => {
           if (!c.ids.documentA) return notRun("no document was uploaded")
           const B = c.actors.agencyB
@@ -895,7 +895,7 @@ export const SCENARIO: Stage[] = [
       {
         id: "onboarding.forged-row-cannot-delete-file",
         says: "Agency B cannot delete agency A's file through a forged row",
-        knownBug: "PD-3 in docs/vendor-write-pass-2-design.md section 4.3; fixed on fix/doc-routes-and-db-errors (7721c48, 8691e2d), not merged here",
+        knownBug: "PD-3 in docs/vendor-write-pass-2-design.md section 4.3; fixed on main at d6dfa05 (7721c48, 8691e2d); expected to PASS against main, FAIL against c2ce27f",
         check: async (c) => {
           const forged = c.ids.forgedDocumentB
           if (!c.ids.documentA) return notRun("no document was uploaded")

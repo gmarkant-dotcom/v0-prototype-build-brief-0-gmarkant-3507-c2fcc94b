@@ -260,6 +260,7 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
       const keys = [...(after.get(spec.table)?.rows.keys() ?? [])]
       if (keys.length) addIds(m, spec.table, keys)
     }
+    m.ids = Object.fromEntries(Object.entries(ids).filter(([, v]) => typeof v === "string")) as Record<string, string>
     if (mode === "trace") trace.push(...(await printDiff(s.name, diffReadings(before, after), actorList)))
     before = after
     saveManifest(m)

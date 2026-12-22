@@ -38,6 +38,8 @@ export type Manifest = {
   /** Attacks the smoke test ran and the service-role repair it made afterwards. */
   repairs: string[]
   cleanedAt: string | null
+  /** The scenario's named ids (project A, vendor 1's bid, ...), saved after every stage. */
+  ids?: Record<string, string>
 }
 
 export function newRunId(): string {
