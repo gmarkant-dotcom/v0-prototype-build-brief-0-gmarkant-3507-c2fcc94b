@@ -2,7 +2,7 @@
 -- 122 DRIFT CHECK. ONE READ-ONLY QUERY, ONE RESULT SET. RUN BEFORE THE 122 PRE-APPLY TEST.
 --
 -- AUTHORED 2026-11-06 on feat/122-vendor-write-guards (unattended run). RUN LIVE 2026-12-22 by
--- the owner: B1 to B13 are all 0. It writes nothing (no TEMP table, no function, no DDL), so a failed run
+-- the owner: B1 to B13 are all 0. Section 7 and R14 were added after that run. It writes nothing (no TEMP table, no function, no DDL), so a failed run
 -- costs nothing and the error names the line. Paste the whole file into the Supabase SQL Editor
 -- (role postgres) and Run. Export the grid. docs/122-vendor-write-guards-report.md explains each row.
 --
@@ -46,10 +46,15 @@
 --     R12 org_members: a membership of a user with more than one, and no accepted invitation into
 --         that organization (OM-1 evidence; the founding membership also lands here, so read it)
 --     R13 row counts of the nine tables 122 guards
+--     R14 project_assignments per status, withdrawn included. A withdrawn row blocks nothing: 122
+--         leaves it as it is, and from then on only the agency can change it
 --   3 COLUMNS    the live columns of the guarded tables; 122's pre-flight pins these exact lists
 --   4 POLICIES   one row per policy on the ten tables 122 reads, and the public total (EXPECTED 161)
 --   5 TRIGGERS   one row per non-internal trigger on those tables (tgenabled::text)
 --   6 FUNCTIONS  prosecdef of the org_members writers (EXPECTED true): ruling 37's pre-flight
+--   7 STATUS LISTS  the values each status CHECK allows. 122 refuses to apply when one of the first
+--                five differs (that is how the live run of 2026-12-22 refused). The bid list is record
+--                only: the version guard names submitted, shortlisted and meeting_requested
 -- =====================================================================
 
 WITH
@@ -251,6 +256,11 @@ rows_out AS (
          'status updates/versions/access requests/memberships: '
          || (SELECT count(*) FROM public.partner_status_updates)::text || '/' || (SELECT count(*) FROM public.partner_rfp_response_versions)::text
          || '/' || (SELECT count(*) FROM public.partner_access_requests)::text || '/' || (SELECT count(*) FROM public.org_members)::text
+  UNION ALL
+  SELECT 2, '2 RECORD', 'R14 assignments per status', 'record',
+         (SELECT count(*) FROM public.project_assignments WHERE status = 'withdrawn')::text || ' withdrawn',
+         coalesce((SELECT string_agg(g.status || ' ' || g.n::text, ', ' ORDER BY g.status)
+                     FROM (SELECT status, count(*) AS n FROM public.project_assignments GROUP BY status) g), 'no rows')
 
   -- 3 COLUMNS
   UNION ALL
@@ -298,6 +308,24 @@ rows_out AS (
          coalesce((SELECT string_agg(p.oid::regprocedure::text, ', ') FROM pg_proc p
                     WHERE p.pronamespace = 'public'::regnamespace AND NOT p.prosecdef
                       AND p.prosrc ~* 'insert\s+into\s+(public\.)?org_members'), '')
+
+  -- 7 STATUS LISTS
+  UNION ALL
+  SELECT 7, '7 STATUS LISTS', x.tname || '.status', x.vals,
+         CASE WHEN live.vals IS NOT DISTINCT FROM x.vals THEN 'match' ELSE 'DIFFERENT' END,
+         coalesce(live.vals, 'no CHECK')
+  FROM (VALUES ('project_assignments', 'accepted, awarded, completed, declined, invited, withdrawn'),
+               ('assignment_agreements', 'declined, pending, sent, signed, viewed'),
+               ('onboarding_packages', 'reviewed, sent'),
+               ('partner_access_requests', 'approved, declined, pending'),
+               ('partnerships', 'active, pending, removed, suspended, terminated'),
+               ('partner_rfp_responses', 'awarded, declined, draft, meeting_requested, shortlisted, submitted, under_review')) AS x(tname, vals)
+  LEFT JOIN LATERAL (
+    SELECT string_agg(DISTINCT m[1], ', ' ORDER BY m[1]) AS vals
+      FROM pg_constraint k
+      JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey)
+     CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(k.oid), '''([a-z_]+)''', 'g') AS m
+     WHERE k.conrelid = to_regclass('public.' || x.tname) AND k.contype::text = 'c' AND a.attname = 'status') live ON true
 )
 SELECT section, item, expected, value, detail
 FROM rows_out

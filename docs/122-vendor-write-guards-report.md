@@ -1,7 +1,8 @@
 # 122: vendor write guards, pass 2 (report)
 
 Branch `feat/122-vendor-write-guards`, from `main` at `c2ce27f`. Authored 2026-11-06, unattended.
-**Repaired 2026-12-22** after the first live run of the test; read section 10 first.
+**Repaired 2026-12-22** after the first live run of the test (section 10), and **corrected again the same
+day** after the second live run refused on `withdrawn`. **Read section 11 first.**
 **Migration only.** Nothing is applied, nothing was pushed or merged, and no application code changed. Specification: `docs/vendor-write-pass-2-design.md` (the design).
 
 Files on this branch, and nothing else:
@@ -126,7 +127,7 @@ zero.
 | 5 | (a) | every non-trusted session: `id`, `project_id`, `partnership_id`, `created_at` fixed; on insert the project's org must be the partnership's lead. Pre-flight B1 |
 | 6 | (a) | ALTER POLICY "Agencies can create partnerships" adds `AND (vendor_org_id IS NULL OR vendor_org_id <> lead_org_id)` to 087's check, which is otherwise kept whole. Pre-flight B2. See residual R1 |
 | 7 | yes | `awarded_at`, `invited_at`, `notes`, `responded_at` are outside the vendor allow-list. The ruling also named `completed_at` and `bid_*`; production has neither (section 10.3) |
-| 8 | no | the only vendor move is from `invited` |
+| 8 | no | the only vendor move is from `invited`. `withdrawn` is the agency's to set and to leave (section 11.2, **not yet confirmed**) |
 | 9 | (a) | DROP "Uploaders can update their documents" and "Senders can update their messages"; the guards also refuse UPDATE |
 | 10 | (a), trigger half | on insert, for every session: `blob_path` under `projects/{project_id}/` (prefix compared in lower case) and `blob_url` ending in `/` + `blob_path`. The route half is F1 (the parallel build) |
 | 11 | (a) | the DELETE policy is kept |
@@ -159,12 +160,12 @@ zero.
 
 ## 4. Migration 122
 
-- **Transaction.** `BEGIN;` is at line 184 and the only `COMMIT;` at line 1401. The markers are
-  `-- >>> 122 BODY START` at line 185 and `-- <<< 122 BODY END` at line 1400.
-- **The test copy.** In `122_preapply_test.sql` the markers are at lines 868 and 2083 (BEGIN 139,
-  ROLLBACK 2307). A script compared the two marked blocks byte for byte: identical, 66182 bytes, sha256
-  `4d479a3ed02ec26668f9f245de0637ee6836117485867c4f9eaaa0173f6437b1`.
-- **Down file.** `BEGIN;` is at line 26 and `COMMIT;` at line 139.
+- **Transaction.** `BEGIN;` is at line 187 and the only `COMMIT;` at line 1414. The markers are
+  `-- >>> 122 BODY START` at line 188 and `-- <<< 122 BODY END` at line 1413.
+- **The test copy.** In `122_preapply_test.sql` the markers are at lines 899 and 2124 (BEGIN 143,
+  ROLLBACK 2348). A script compared the two marked blocks byte for byte: identical, 66875 bytes, sha256
+  `d739bfce2f4b4b4a9cec8a71d3c5dc11ad74e4e0c6be75a8efea524f2724fbc7`.
+- **Down file.** `BEGIN;` is at line 30 and `COMMIT;` at line 147. It refuses while 126 is applied.
 - **The eight functions.** Each is SECURITY INVOKER with `SET search_path = public, pg_temp`, and
   EXECUTE is revoked from PUBLIC, anon and authenticated. Each trigger is `CREATE OR REPLACE TRIGGER
   <table>_write_guard BEFORE INSERT OR UPDATE FOR EACH ROW` (tgtype 23). No SECURITY DEFINER exception
@@ -194,14 +195,14 @@ zero.
 
 ### Pre-apply test
 
-- **Expected assertions: 103 scenarios + 8 self-checks + M = 112.** The scenarios break down as PA 21,
-  PD 20, AG 13, OB 13, SU 13, RV 13, OM 3, AR 7.
+- **Expected assertions: 114 scenarios + 8 self-checks + M = 123.** The scenarios break down as PA 31,
+  PD 20, AG 13, OB 13, SU 14, RV 13, OM 3, AR 7.
 - **INCONCLUSIVE by design: none.** NO SUBJECT is possible if production lacks one of these: a third
   organization with no partnership or access request with either side, or a profile email for the vendor
   (PA18) or for the agency member (OM3).
 - **Not discriminating by design.** These are the legitimate writes, and three refusals that already hold
   (PA21, PD7, RV12), with the same expectation before and after:
-  - PA1, PA2, PA13, PA14, PA15, PA20, PA21;
+  - PA1, PA2, PA13, PA14, PA15, PA20, PA21, PA29, PA30, PA31;
   - PD1, PD2, PD7, PD11, PD12, PD14, PD17, PD19;
   - AG1, AG3, AG4, AG10, AG13;
   - OB1, OB11;
@@ -224,8 +225,8 @@ zero.
   - S7: no row written.
   - S8: the org_members writers are SECURITY DEFINER, and the three dropped policies were present before
     and are gone after.
-- **Run live once, before the repair** (34 PASS, 76 FAIL, 1 INCONCLUSIVE). The repaired test has run only
-  locally: 112 PASS. See section 10.
+- **Run live once, before the repair** (34 PASS, 76 FAIL, 1 INCONCLUSIVE). The second live run
+  refused in the pre-flight (section 11). The corrected test has run only locally: 123 PASS.
 
 ## 5. Drift check
 
@@ -246,11 +247,12 @@ TEMP table, no function, no DDL.
 | B11 | signed agreements without a stamp | 15 | pre-flight |
 | B12 | reviewed packages without a stamp, or with a future stamp | 18 | pre-flight |
 | B13 | decided access requests without `reviewed_at` | 35 | pre-flight |
-| R1-R13 | counts the rulings asked to read; R13 is the row counts | 20, 21, 23, 26, 37 and others | record only |
+| R1-R14 | counts the rulings asked to read; R13 is the row counts, R14 the assignments per status | 20, 21, 23, 26, 37 and others | record only |
 | 3 COLUMNS | the live columns, NOT NULL flags and defaults of the ten tables | n/a | compare with the pinned lists |
 | 4 POLICIES | the policies on the ten tables, and the public total (expected 161) | n/a | record |
 | 5 TRIGGERS | the triggers on the ten tables | n/a | record |
 | 6 FUNCTIONS | ruling 37's `prosecdef` checks | 37 | pre-flight |
+| 7 STATUS LISTS | each live status CHECK against the list 122 expects | 4, 15, 18, 27, 35 | pre-flight |
 
 The owner decides any B row before apply. Neither the drift check nor 122 changes a row.
 
@@ -311,23 +313,23 @@ closes something a trigger cannot.
 
 All references are to `supabase/migrations/122_vendor_write_guards_pass2.sql` unless named.
 
-1. **The trusted-path tests**, the first statement of every guard: :517, :614, :693, :769, :886, :990,
-   :1100, :1189. A caller with no uid that is not anon or authenticated passes untouched.
-2. **The agency tests, before and after**: :548, :645, :717, :783-784, :911, :1000-1001, :1207. The PA,
+1. **The trusted-path tests**, the first statement of every guard: :521, :627, :706, :782, :899, :1003,
+   :1113, :1202. A caller with no uid that is not anon or authenticated passes untouched.
+2. **The agency tests, before and after**: :552, :658, :730, :796-797, :924, :1013-1014, :1220. The PA,
    OB and AR guards test one organization, because the link column is fixed earlier in the same guard
-   (:522-532, :891-909, :1194-1204).
-3. **Lead lookups under the caller's row level security**: :534, :538 (PA), :644 (documents), :716
-   (messages), :773-780 (AG), :903 (OB), :994-997 (SU). If the lookup returns nothing, the caller fails
+   (:526-536, :904-922, :1207-1217).
+3. **Lead lookups under the caller's row level security**: :538, :542 (PA), :657 (documents), :729
+   (messages), :786-793 (AG), :916 (OB), :1007-1010 (SU). If the lookup returns nothing, the caller fails
    closed.
-4. **Stamping instead of comparing**: :842-843 (signature), :948 (`partner_reviewed_at`), :1131-1135
-   (content copied under `FOR UPDATE`), :1149 (`version_number`).
-5. **The document path rule**: :627-637. The prefix is compared in lower case, and `blob_url` must end
+4. **Stamping instead of comparing**: :855-856 (signature), :961 (`partner_reviewed_at`), :1144-1148
+   (content copied under `FOR UPDATE`), :1162 (`version_number`).
+5. **The document path rule**: :640-650. The prefix is compared in lower case, and `blob_url` must end
    in `/` + `blob_path` (A3).
-6. **The policies**: DROP at :1286, :1287, :1290; ALTER at :1294-1308 and :1311-1317 (ruling 12),
-   :1322-1329 (versions), :1332-1340 (ruling 6; the new clause is :1339).
-7. **Pre-flight LG122**: :189-494. Ruling 37 is at :409-425 and the drift checks at :427-488.
-8. **Post-check**: :1346-1399.
-9. **Down file**: `122_vendor_write_guards_pass2_down.sql:61-117` restores the baseline (:1134-1139,
+6. **The policies**: DROP at :1299, :1300, :1303; ALTER at :1307-1321 and :1324-1330 (ruling 12),
+   :1335-1342 (versions), :1345-1353 (ruling 6; the new clause is :1352).
+7. **Pre-flight LG122**: :192-498. Ruling 37 is at :413-429 and the drift checks at :431-492.
+8. **Post-check**: :1359-1412.
+9. **Down file**: `122_vendor_write_guards_pass2_down.sql:69-125` restores the baseline (:1134-1139,
    :1183-1188), 079 (:1740-1742, :1607-1621, :1631-1637, :1371-1373) and 087 (:566-578), verbatim.
 
 ### Residual findings (not closed by 122)
@@ -346,15 +348,17 @@ All references are to `supabase/migrations/122_vendor_write_guards_pass2.sql` un
 1. The owner confirms every ruling in section 3.
 2. Deploy F1 (the parallel build). F2 to F8 are recommended first: they work both before and after 122.
 3. Run `supabase/sql-checks/122-drift.sql`. Decide every B row, and compare the 3 COLUMNS rows with the
-   lists pinned in the pre-flight (:322-338).
+   lists pinned in the pre-flight (:325-341), and read the 7 STATUS LISTS rows.
 4. Run the migration header's P1 to P3 and record the answers.
-5. Paste `122_preapply_test.sql` once. The first line must read "SAFE TO APPLY 122." (112 assertions).
-6. Dry run: change the COMMIT at line 1401 to ROLLBACK and run the file. P3 must be unchanged.
+5. Paste `122_preapply_test.sql` once. The first line must read "SAFE TO APPLY 122." (123 assertions).
+6. Dry run: change the COMMIT at line 1414 to ROLLBACK and run the file. P3 must be unchanged.
 7. Restore COMMIT and run the file for real. Then run V1 to V4; V4 expects 158.
 8. Update the migrations table in `LIGAMENT_CONTEXT.md` and the state of record. This branch does not.
    The next free number is 124.
+9. Then 123, 125 and 126, in that order, with the corrected files of section 11.5.
 
-Rollback: `122_vendor_write_guards_pass2_down.sql`, which takes 158 back to 161.
+Rollback: `122_vendor_write_guards_pass2_down.sql`, which takes 158 back to 161. Any later migration comes
+down first: 126, 125, 123, then 122.
 
 ## 9. Refused, assumptions, stopped on
 
@@ -380,6 +384,9 @@ Rollback: `122_vendor_write_guards_pass2_down.sql`, which takes 158 back to 161.
   no edits to LIGAMENT_CONTEXT, the roadmap, the state of record or the test scripts.
 
 ## 10. Repair, 2026-12-22
+
+**History.** Line numbers and counts in this section describe commit `3e05ac0`. Section 11 supersedes them,
+and closes the second and third items of 10.6.
 
 The owner ran the pre-apply test in the Supabase SQL Editor. It rolled back with 34 PASS, 76 FAIL and 1
 INCONCLUSIVE. The repair was done against a local embedded Postgres (PGlite 0.6.4, PostgreSQL 19.0). It
@@ -499,3 +506,91 @@ same local database, in order after 122. **Neither raised an error, and neither 
 - Both tests share the weakness fixed in 10.2: if the migration raises, they carry on and cut the message
   to 300 characters (`123_preapply_test.sql:1349-1350`, `:1521-1523`; `125_preapply_test.sql:829-830`,
   `:1018-1020`). Proposed fix: the same early stop.
+
+## 11. Correction against the live structure, 2026-12-22
+
+The repaired 122 refused on the live database: `project_assignments.status` allows six values there, not
+five. The sixth is `withdrawn`. The local copy used in section 10 had been built from repository files,
+which do not match production. This section replaces it with a copy built from the live structure itself
+(`live-snapshot.json`, read from production on 2026-12-22; it holds no rows).
+
+### 11.1 The local copy
+
+All public tables, columns, defaults, constraints, indexes, access rules, functions, triggers and grants
+were created from the snapshot, then read back and compared: **0 differences**. What it does not reproduce:
+
+- **Version.** PGlite runs PostgreSQL 19.0; production runs 17.6.
+- **`profiles.notify-new-user`** is a stub (AFTER INSERT, does nothing). Its real timing and events are
+  not in the snapshot.
+- **`partnerships_guard_identity_columns`** is taken from
+  `093_partnership_claim_and_column_guard.sql:666`, its latest definition on disk.
+- **The `auth` and `storage` schemas** and `auth.uid()` are stubs. The extensions pg_net, vault and
+  pg_stat_statements are absent.
+- **Rows** are fictional. They were built twice: once with organization ids equal to user ids for the
+  tested pair, once with different ids. Every run below was done on both, with the same result.
+
+### 11.2 Withdrawn
+
+**Recommended, owner confirmation required before apply:** withdrawn belongs to the agency. A vendor can
+neither set it nor move out of it, nor touch `updated_at` on such a row. An agency can do both.
+
+**Nobody writes it today.** In `app/api/projects/[id]/assignments/route.ts` a vendor may send only
+`accepted` or `declined` (:318) and an agency only `awarded`, `completed` or `declined` (:391).
+
+The committed transition rule would already have refused these vendor writes. The new rule states it
+explicitly, with its own message. Tests PA22 to PA28 and SU14 are refused after 122 and succeeded before
+it; PA29 to PA31 show that the agency keeps the right.
+
+### 11.3 Every other live fact in 122
+
+The status list was the **only** remaining mismatch. The six pinned column lists, the `now()` defaults, the
+four copied types, the other status lists, the policy names and text, the function signatures, the
+triggers and the count of 161 all match the live structure.
+
+### 11.4 Results
+
+| Migration | Test | Public policies | Down file |
+|---|---|---|---|
+| 122 | 123 PASS, 0 FAIL, 0 INCONCLUSIVE | 161 to 158 | back to 161, identical |
+| 123 (corrected) | 81 PASS, 0, 0 | 158 to 161 | back to 158, identical |
+| 125 (corrected) | 58 PASS, 0, 0 | 161 to 168 | back to 161, identical |
+| 126 (corrected) | 65 PASS, 0, 0 | 168 to 167 | back to 168, identical |
+
+- Each was applied, taken down and applied again. A second run of 122 or 126 reports "already applied"; 123 and 125
+  refuse a second run by design.
+- **After all four**, every scenario of every test was run again on the final state: 122 114 of 114, 123
+  72 of 72, 125 48 of 48, 126 54 of 54. The self-checks that compare with "before the migration" cannot
+  hold there and were left out (122 S1, S8; 123 S1; 125 S1; 126 S1, S5).
+- **Four down files in reverse:** 167, 168, 161, 158, 161, and 0 differences from the snapshot.
+- **Wrong order is refused**, with nothing changed: 126 without 122, 122 after 123, 122 again after 126,
+  and 122's down file while 123 or 126 is applied.
+
+### 11.5 122 and 126
+
+126 was written without 122. Its original file passed its own test on top of 122 and still broke it: 126 drops the
+policy through which a vendor could read `public.projects`, and 122's status-update guard reads the
+project's organization there. **After the original 126, no vendor could post a status update** (SU1 and
+SU12, 42501). It also stacked a second guard on `project_assignments`.
+
+The corrected 126 removes its own assignment guard, because 122's already refuses everything it refused.
+It requires 122's guards to be in place, and re-creates 122's status-update guard with one change: the
+project's organization is read through 126's function `vendor_awarded_projects(uuid[])`. Its down file
+restores 122's version. One guard remains on each table.
+
+The corrected files are not in this repository. They are in
+`/Users/gam/ligament-reports/live-copy-2026-12-22/lab/fixed/`, with patches in `lab/patches/`. The
+branches of 123, 125 and 126 were not edited: **do not run their own copies of 126.** For 123 and 125 the
+migrations' SQL is unchanged; only comments and the tests' early stop differ.
+
+### 11.6 Still unproven
+
+- Live rows. 122's B1 to B13 were 0 on 2026-12-22 and must be read again before apply.
+- PostgreSQL 17.6 itself, and anything changed in production after the snapshot.
+- Two sessions at once, the app itself, and A3 beyond B5 being 0.
+- The real `notify-new-user` trigger.
+
+### 11.7 App findings (not changed)
+
+`app/api/projects/[id]/assignments/route.ts`: `projects.title` (:124, :300) and `bid_notes` (:170) are
+confirmed absent from the live structure, so section 10.7 holds. The route also sets the project status to
+`open` (:194) and `in_progress` (:419), and the live CHECK on `projects.status` allows neither.

@@ -3,8 +3,9 @@
 -- plus org_members (ruling 37) and the self-partnership refusal (ruling 6).
 --
 -- AUTHORED 2026-11-06, REPAIRED 2026-12-22 on feat/122-vendor-write-guards (unattended runs). NOT
--- APPLIED. The repaired file ran on a LOCAL embedded Postgres only, which is not production (report
--- section 10). OWNER-RUN, in the Supabase SQL Editor.
+-- APPLIED. Its second live test (2026-12-22) refused in the pre-flight: project_assignments.status has a
+-- sixth live value, withdrawn. Corrected the same day against the live structure and run on a LOCAL
+-- copy of it, which holds no live row (report section 11). OWNER-RUN, in the Supabase SQL Editor.
 -- Specification: docs/vendor-write-pass-2-design.md (merged at c2ce27f). Report:
 -- docs/122-vendor-write-guards-report.md.
 --
@@ -29,7 +30,9 @@
 --        every session: id, project_id, partnership_id, created_at fixed once; on INSERT the
 --        project's org_id must be the partnership's lead_org_id.
 --        vendor: INSERT refused; UPDATE only status and updated_at, and only invited -> accepted or
---        declined.
+--        declined. The live status list has a sixth value, withdrawn, that no file in the repository
+--        writes: it belongs to the agency. A vendor can neither set it nor move out of it; an agency
+--        can. RECOMMENDED, OWNER CONFIRMATION REQUIRED BEFORE APPLY.
 --   2. project_documents_write_guard and 3. project_messages_write_guard (ranks 2 and 6; rulings 9,
 --        10 (a, the trigger half), 13 (a))
 --        every session: UPDATE refused; on INSERT created_at is the default, documents' blob_path is
@@ -178,8 +181,8 @@
 -- V4. POLICY COUNT. EXPECTED: 158.
 --   SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 --
--- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 185, BODY END 1400):
--- BEGIN is at line 184 and COMMIT is at line 1401. Requires PostgreSQL 14+ (CREATE OR REPLACE TRIGGER).
+-- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 188, BODY END 1413):
+-- BEGIN is at line 187 and COMMIT is at line 1414. Requires PostgreSQL 14+ (CREATE OR REPLACE TRIGGER).
 
 BEGIN;
 -- >>> 122 BODY START
@@ -317,8 +320,8 @@ BEGIN
 
   -- The exact columns of the six deny-by-default tables. project_assignments is the LIVE list the
   -- owner measured on 2026-12-22 (scripts/010 does not describe it: production has no completed_at and
-  -- no bid_* column). The other five are the scripts' (012, 021-022, 024, 028, 008, renamed by 079). A
-  -- column outside them has no place in an allow-list.
+  -- no bid_* column). The other five were written from the scripts and match the live structure read on
+  -- 2026-12-22. A column outside them has no place in an allow-list.
   FOR r IN
     SELECT * FROM (VALUES
       ('project_assignments', ARRAY['awarded_at', 'created_at', 'id', 'invited_at', 'notes', 'partnership_id',
@@ -386,7 +389,8 @@ BEGIN
   -- The status vocabularies each transition rule places (the CHECK on the status column).
   FOR r IN
     SELECT * FROM (VALUES
-      ('project_assignments', ARRAY['accepted', 'awarded', 'completed', 'declined', 'invited']),
+      -- Six values, read from production on 2026-12-22. No script or migration on disk writes 'withdrawn'.
+      ('project_assignments', ARRAY['accepted', 'awarded', 'completed', 'declined', 'invited', 'withdrawn']),
       ('assignment_agreements', ARRAY['declined', 'pending', 'sent', 'signed', 'viewed']),
       ('onboarding_packages', ARRAY['reviewed', 'sent']),
       ('partner_access_requests', ARRAY['approved', 'declined', 'pending']),
@@ -568,6 +572,14 @@ BEGIN
             DETAIL  = 'A vendor may change only status and updated_at on its assignment (migration 122, rulings 4 and 7).';
   END IF;
 
+  -- Withdrawn belongs to the agency: a vendor can neither set it nor move out of it. RECOMMENDED,
+  -- OWNER CONFIRMATION REQUIRED BEFORE APPLY. The next rule refuses the same writes; this one says why.
+  IF OLD.status = 'withdrawn' OR NEW.status = 'withdrawn' THEN
+    RAISE EXCEPTION 'Only the lead agency can withdraw an assignment or change a withdrawn one.'
+      USING ERRCODE = '42501',
+            DETAIL  = 'The status withdrawn is the agency''s to set and to leave (migration 122).';
+  END IF;
+
   -- Rulings 4 (B) and 8: the only vendor move is from invited, to accepted or declined.
   IF OLD.status IS DISTINCT FROM 'invited' OR NEW.status IS NULL OR NEW.status NOT IN ('accepted', 'declined') THEN
     RAISE EXCEPTION 'A vendor can only accept or decline an invitation, not move an assignment from % to %.',
@@ -584,7 +596,8 @@ COMMENT ON FUNCTION public.project_assignments_write_guard() IS
   'Migration 122. BEFORE INSERT OR UPDATE on project_assignments. Every non-trusted session: id, project_id, '
   'partnership_id and created_at are fixed once inserted, and a new row''s project belongs to the '
   'partnership''s lead (ruling 5). Vendor sessions (not a member of the partnership''s lead): no insert; '
-  'only status and updated_at change, and only invited -> accepted or declined (rulings 4, 7, 8).';
+  'only status and updated_at change, and only invited -> accepted or declined (rulings 4, 7, 8). '
+  'withdrawn is set and left by the agency only.';
 
 REVOKE EXECUTE ON FUNCTION public.project_assignments_write_guard() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.project_assignments_write_guard() FROM anon;

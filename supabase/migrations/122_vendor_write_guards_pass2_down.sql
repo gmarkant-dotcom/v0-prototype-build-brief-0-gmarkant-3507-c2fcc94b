@@ -2,14 +2,18 @@
 -- 122 DOWN. Removes the eight write guards, re-creates the three policies 122 dropped and restores
 -- the four it rewrote, exactly as the baseline, 079 and 087 wrote them.
 --
--- AUTHORED 2026-11-06. RUN ONLY LOCALLY (2026-12-22, report section 10). OWNER-RUN, in the Supabase SQL Editor.
+-- AUTHORED 2026-11-06. RUN ONLY LOCALLY (2026-12-22, report section 11). OWNER-RUN, in the Supabase SQL Editor.
 --
 -- READ THIS FIRST. Running it REOPENS every finding 122 closes: a vendor can again move its
 -- assignment, agreement, package or status update into another agency's project, self-award, forge a
 -- signature, rewrite a version's price, point a document at any stored file, and impersonate another
--- vendor's access request; any organization owner can again add any user to its organization; a
+-- vendor's access request, or set and leave the withdrawn status; any organization owner can again add any user to its organization; a
 -- vendor-only organization can again partner with itself. No row is written. No other policy, grant
--- or trigger changes; the public policy count goes from 158 back to 161.
+-- or trigger changes; the public policy count goes from 158 back to 161. A row that is withdrawn stays
+-- withdrawn.
+--
+-- ORDER. Migrations 123, 125 and 126 come after 122, so their down files run first: 126, 125, 123, then
+-- this one. 126 relies on 122's assignment guard, so this file refuses while 126 is applied.
 --
 -- VERIFICATION AFTER IT RUNS:
 --   SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
@@ -20,7 +24,7 @@
 --     AND policyname = 'Agencies can create partnerships';
 --     EXPECTED: names org_has_member_with_email and does not contain "<> lead_org_id".
 --
--- BEGIN is at line 26 and COMMIT is at line 139.
+-- BEGIN is at line 30 and COMMIT is at line 147.
 -- =====================================================================
 
 BEGIN;
@@ -29,6 +33,10 @@ DO $preflight$
 BEGIN
   IF auth.uid() IS NOT NULL OR current_user IN ('anon', 'authenticated') THEN
     RAISE EXCEPTION '122 down refuses to run: it must run with no end-user session (the SQL Editor role).'
+      USING ERRCODE = 'LG122';
+  END IF;
+  IF to_regprocedure('public.vendor_awarded_projects(uuid[])') IS NOT NULL THEN
+    RAISE EXCEPTION '122 down refuses to run: 126 is applied and trusts the assignment guard this file removes. Run the 126 down file first.'
       USING ERRCODE = 'LG122';
   END IF;
   IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public') <> 158 THEN

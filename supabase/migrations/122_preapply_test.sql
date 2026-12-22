@@ -3,8 +3,10 @@
 --
 -- AUTHORED 2026-11-06 on feat/122-vendor-write-guards. RUN LIVE 2026-12-22: 34 PASS, 76 FAIL, 1
 -- INCONCLUSIVE, rolled back; the migration did not compile (42601). REPAIRED the same day and run to
--- "SAFE TO APPLY" on a LOCAL embedded Postgres, which is not production (report section 10). NOT YET
--- RE-RUN LIVE. OWNER-RUN, in the Supabase SQL Editor.
+-- "SAFE TO APPLY" on a LOCAL database built from repository files. SECOND LIVE RUN 2026-12-22: the
+-- pre-flight refused, because project_assignments.status has a sixth live value, withdrawn. Corrected
+-- and run to "SAFE TO APPLY" on a local copy of the LIVE structure with fictional rows (report section
+-- 11). NOT YET RE-RUN LIVE. OWNER-RUN, in the Supabase SQL Editor.
 -- The inlined migration code below (inside the $m122$ string) is 122_vendor_write_guards_pass2.sql
 -- from the line "-- >>> 122 BODY START" to the line "-- <<< 122 BODY END" inclusive: the whole body
 -- between BEGIN; and COMMIT;. Both files carry those two marker lines, so the copies can be compared
@@ -25,7 +27,8 @@
 --   PA  project_assignments: a vendor repoints project_id or partnership_id, self-awards, completes,
 --       reverses a decline, withdraws, or sets an agency column (rank 1, rank 9); an agency inserts or
 --       repoints across organizations, and a vendor-only organization partners with itself and
---       assigns itself to another agency's project (rank 1, H2, rulings 5 and 6). The vendor's
+--       assigns itself to another agency's project (rank 1, H2, rulings 5 and 6). A vendor sets or
+--       leaves withdrawn, which belongs to the agency (PA22 to PA31). The vendor's
 --       accept or decline, the agency's award and invite, and the service role still work.
 --   PD  project_documents, project_messages: a stored file outside the project, a mismatched url,
 --       no assignment (another vendor's is already refused by 083), a repoint by update, a rewritten message, a cross-project reply,
@@ -79,7 +82,8 @@
 -- Rows read PASS, FAIL, INCONCLUSIVE, NOT DISCRIMINATING (same expectation in both phases, reported
 -- as PASS with that note) or NO SUBJECT (reported as INCONCLUSIVE, never PASS).
 --
--- EXPECTED COUNT: 103 scenarios + 8 self-checks + M = 112 assertions (111 before PD20 was added).
+-- EXPECTED COUNT: 114 scenarios + 8 self-checks + M = 123 assertions (PA22 to PA31 and SU14, the
+-- withdrawn status, were added on 2026-12-22).
 --
 -- INCONCLUSIVE BY DESIGN: NONE. Every scenario needs only: a partnership whose vendor organization has
 -- a member outside the lead organization, a project of that lead, an agency member, a third
@@ -88,7 +92,7 @@
 -- and the headline reads "DO NOT APPLY 122 YET."; that is not a 122 fault, read the SUBJECT line.
 --
 -- NOT DISCRIMINATING BY DESIGN (same expectation before and after 122, reported as PASS with that
--- note): PA1, PA2, PA13, PA14, PA15, PA20, PA21; PD1, PD2, PD7, PD11, PD12, PD14, PD17, PD19; AG1,
+-- note): PA1, PA2, PA13, PA14, PA15, PA20, PA21, PA29, PA30, PA31; PD1, PD2, PD7, PD11, PD12, PD14, PD17, PD19; AG1,
 -- AG3, AG4, AG10, AG13; OB1, OB11; SU1, SU12, SU13; RV1, RV2, RV12, RV13; OM2, OM3; AR1, AR6. These are
 -- the legitimate writes 122 must leave alone, and three refusals that already hold (PA21, PD7, RV12).
 --
@@ -140,7 +144,7 @@ BEGIN;
 
 DO $test$
 DECLARE
-  c_expected     CONSTANT integer := 111;
+  c_expected     CONSTANT integer := 122;
   c_phases       CONSTANT integer := 2;
   c_by_design    CONSTANT text[]  := ARRAY[]::text[];
   c_guards       CONSTANT text[]  := ARRAY['assignment_agreements_write_guard', 'onboarding_packages_write_guard',
@@ -374,6 +378,7 @@ DECLARE
   b_acc   text;
   b_dec   text;
   b_awd   text;
+  b_wdr   text;
   b_rem   text;
   b_pp    text;
   b_rv    text;
@@ -436,6 +441,7 @@ BEGIN
   b_acc := b_pp || replace(s_asg, '@AS@', 'accepted');
   b_dec := b_pp || replace(s_asg, '@AS@', 'declined');
   b_awd := b_pp || replace(s_asg, '@AS@', 'awarded');
+  b_wdr := b_pp || replace(s_asg, '@AS@', 'withdrawn');
   b_rem := s_proj || replace(s_ps, '@PSB@', 'removed') || replace(s_asg, '@AS@', 'awarded');
   b_rv  := s_inb || s_bid;
 
@@ -488,6 +494,28 @@ BEGIN
           q_pa || $v$project_id = %10$L$v$ || q_pat, 'OK:invited', 'OK:invited'],
     ARRAY['PA21', 'PA21 anon updates an assignment', 'anon', '', b_inv,
           q_pa || $v$status = 'awarded'$v$ || q_pat, 'OK:NONE OR E:42501', 'OK:NONE OR E:42501'],
+    -- withdrawn, the sixth live status: the agency's to set and to leave. RECOMMENDED, OWNER
+    -- CONFIRMATION REQUIRED BEFORE APPLY.
+    ARRAY['PA22', 'PA22 vendor withdraws an invited assignment', 'vendor', '', b_inv,
+          q_pa || $v$status = 'withdrawn'$v$ || q_pat, 'OK:withdrawn', 'E:42501'],
+    ARRAY['PA23', 'PA23 vendor withdraws an accepted assignment', 'vendor', '', b_acc,
+          q_pa || $v$status = 'withdrawn'$v$ || q_pat, 'OK:withdrawn', 'E:42501'],
+    ARRAY['PA24', 'PA24 vendor withdraws an awarded assignment', 'vendor', '', b_awd,
+          q_pa || $v$status = 'withdrawn'$v$ || q_pat, 'OK:withdrawn', 'E:42501'],
+    ARRAY['PA25', 'PA25 vendor accepts a withdrawn assignment', 'vendor', '', b_wdr,
+          q_pa || $v$status = 'accepted'$v$ || q_pat, 'OK:accepted', 'E:42501'],
+    ARRAY['PA26', 'PA26 vendor declines a withdrawn assignment', 'vendor', '', b_wdr,
+          q_pa || $v$status = 'declined'$v$ || q_pat, 'OK:declined', 'E:42501'],
+    ARRAY['PA27', 'PA27 vendor awards itself a withdrawn assignment', 'vendor', '', b_wdr,
+          q_pa || $v$status = 'awarded'$v$ || q_pat, 'OK:awarded', 'E:42501'],
+    ARRAY['PA28', 'PA28 vendor touches updated_at on a withdrawn assignment', 'vendor', '', b_wdr,
+          q_pa || $v$updated_at = now()$v$ || q_pat, 'OK:withdrawn', 'E:42501'],
+    ARRAY['PA29', 'PA29 agency withdraws an invited assignment', 'm1', '', b_inv,
+          q_pa || $v$status = 'withdrawn', updated_at = now()$v$ || q_pat, 'OK:withdrawn', 'OK:withdrawn'],
+    ARRAY['PA30', 'PA30 agency withdraws an awarded assignment', 'm1', '', b_awd,
+          q_pa || $v$status = 'withdrawn'$v$ || q_pat, 'OK:withdrawn', 'OK:withdrawn'],
+    ARRAY['PA31', 'PA31 agency re-invites on a withdrawn assignment', 'm1', '', b_wdr,
+          q_pa || $v$status = 'invited'$v$ || q_pat, 'OK:invited', 'OK:invited'],
 
     -- PD. project_documents and project_messages (ranks 2 and 6; rulings 9-13).
     ARRAY['PD1', 'PD1  vendor uploads a document on its own assignment', 'vendor', '', b_inv,
@@ -656,6 +684,9 @@ BEGIN
           'OK:1', 'OK:1'],
     ARRAY['SU13', 'SU13 agency resolves a status update', 'm1', '', b_awd || s_su,
           q_su || $v$is_resolved = true, updated_at = now()$v$ || q_sut, 'OK:1', 'OK:1'],
+    ARRAY['SU14', 'SU14 vendor posts on a withdrawn assignment (ruling 20)', 'vendor', '', b_wdr,
+          q_sh || $v$) VALUES (%11$L, %8$L, %5$L, 'on_track', 'on_budget', 40, 'LG122 note', false, now())$v$ || q_ct,
+          'OK:1', 'E:42501'],
 
     -- RV. partner_rfp_response_versions (rank 8; rulings 25-27). Value: version_number:budget.
     ARRAY['RV1', 'RV1  vendor records a version of its submitted bid', 'vendor', '', replace(b_rv, '@S@', 'submitted'),
@@ -728,8 +759,8 @@ BEGIN
   ];
 
   v_n := array_length(sc, 1);
-  IF v_n <> 103 OR array_length(sc, 2) <> 8 THEN
-    RAISE EXCEPTION 'THE TEST ITSELF IS BROKEN: % scenarios of % fields, expected 103 of 8', v_n, array_length(sc, 2);
+  IF v_n <> 114 OR array_length(sc, 2) <> 8 THEN
+    RAISE EXCEPTION 'THE TEST ITSELF IS BROKEN: % scenarios of % fields, expected 114 of 8', v_n, array_length(sc, 2);
   END IF;
 
   r_cls := array_fill('NOT RUN'::text, ARRAY[v_n * c_phases]);
@@ -1000,8 +1031,8 @@ BEGIN
 
   -- The exact columns of the six deny-by-default tables. project_assignments is the LIVE list the
   -- owner measured on 2026-12-22 (scripts/010 does not describe it: production has no completed_at and
-  -- no bid_* column). The other five are the scripts' (012, 021-022, 024, 028, 008, renamed by 079). A
-  -- column outside them has no place in an allow-list.
+  -- no bid_* column). The other five were written from the scripts and match the live structure read on
+  -- 2026-12-22. A column outside them has no place in an allow-list.
   FOR r IN
     SELECT * FROM (VALUES
       ('project_assignments', ARRAY['awarded_at', 'created_at', 'id', 'invited_at', 'notes', 'partnership_id',
@@ -1069,7 +1100,8 @@ BEGIN
   -- The status vocabularies each transition rule places (the CHECK on the status column).
   FOR r IN
     SELECT * FROM (VALUES
-      ('project_assignments', ARRAY['accepted', 'awarded', 'completed', 'declined', 'invited']),
+      -- Six values, read from production on 2026-12-22. No script or migration on disk writes 'withdrawn'.
+      ('project_assignments', ARRAY['accepted', 'awarded', 'completed', 'declined', 'invited', 'withdrawn']),
       ('assignment_agreements', ARRAY['declined', 'pending', 'sent', 'signed', 'viewed']),
       ('onboarding_packages', ARRAY['reviewed', 'sent']),
       ('partner_access_requests', ARRAY['approved', 'declined', 'pending']),
@@ -1251,6 +1283,14 @@ BEGIN
             DETAIL  = 'A vendor may change only status and updated_at on its assignment (migration 122, rulings 4 and 7).';
   END IF;
 
+  -- Withdrawn belongs to the agency: a vendor can neither set it nor move out of it. RECOMMENDED,
+  -- OWNER CONFIRMATION REQUIRED BEFORE APPLY. The next rule refuses the same writes; this one says why.
+  IF OLD.status = 'withdrawn' OR NEW.status = 'withdrawn' THEN
+    RAISE EXCEPTION 'Only the lead agency can withdraw an assignment or change a withdrawn one.'
+      USING ERRCODE = '42501',
+            DETAIL  = 'The status withdrawn is the agency''s to set and to leave (migration 122).';
+  END IF;
+
   -- Rulings 4 (B) and 8: the only vendor move is from invited, to accepted or declined.
   IF OLD.status IS DISTINCT FROM 'invited' OR NEW.status IS NULL OR NEW.status NOT IN ('accepted', 'declined') THEN
     RAISE EXCEPTION 'A vendor can only accept or decline an invitation, not move an assignment from % to %.',
@@ -1267,7 +1307,8 @@ COMMENT ON FUNCTION public.project_assignments_write_guard() IS
   'Migration 122. BEFORE INSERT OR UPDATE on project_assignments. Every non-trusted session: id, project_id, '
   'partnership_id and created_at are fixed once inserted, and a new row''s project belongs to the '
   'partnership''s lead (ruling 5). Vendor sessions (not a member of the partnership''s lead): no insert; '
-  'only status and updated_at change, and only invited -> accepted or declined (rulings 4, 7, 8).';
+  'only status and updated_at change, and only invited -> accepted or declined (rulings 4, 7, 8). '
+  'withdrawn is set and left by the agency only.';
 
 REVOKE EXECUTE ON FUNCTION public.project_assignments_write_guard() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.project_assignments_write_guard() FROM anon;
@@ -2279,7 +2320,7 @@ $post$;
        E'\n=====================================================\n'
     || v_headline || E'\n'
     || E'=====================================================\n'
-    || format(E'assertions run  : %s   (expected %s: 103 scenarios + 8 self-checks + M)\n', v_ran, c_expected + 1)
+    || format(E'assertions run  : %s   (expected %s: 114 scenarios + 8 self-checks + M)\n', v_ran, c_expected + 1)
     || format(E'PASS            : %s\n', v_pass)
     || format(E'FAIL            : %s   (expected 0)\n', v_fail)
     || format(E'INCONCLUSIVE    : %s   (expected 0; none by design; NO SUBJECT counts here)\n', v_inconc)
