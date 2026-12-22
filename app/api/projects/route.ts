@@ -15,6 +15,7 @@ import { actingRole } from '@/lib/acting-role'
 import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { agencyGateResponse } from '@/lib/api-auth'
 import { recordMilestone } from "@/lib/milestone-events"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 export const dynamic = 'force-dynamic'
 
 type BudgetJson = { amount?: number; currency?: string }
@@ -352,15 +353,34 @@ export async function GET(request: NextRequest) {
           id,
           status,
           created_at,
-          project:projects(
-            *,
-            lead_org:organizations!org_id(${ORG_CONTACT_SELECT})
-          )
+          project_id
         `)
         .in('partnership_id', partnershipIds)
         .order('created_at', { ascending: false })
 
       if (error) throw error
+
+      // 126: the project comes from the vendor-safe read, so an assignment that was not awarded
+      // (invited, accepted, declined) returns no project and is left out of this list.
+      const { data: vendorProjects, error: vpErr } = await readVendorProjects(
+        supabase,
+        callerOrgIds,
+        (data || []).map((a) => a.project_id as string)
+      )
+      if (vpErr) throw vpErr
+      const vendorProjectById = new Map(vendorProjects.map((p) => [p.id, p]))
+      const leadOrgById = new Map<string, OrgEmbed>()
+      const leadOrgIds = [...new Set(vendorProjects.map((p) => p.org_id))]
+      if (leadOrgIds.length > 0) {
+        const { data: leadOrgs, error: loErr } = await supabase
+          .from('organizations')
+          .select(ORG_CONTACT_SELECT)
+          .in('id', leadOrgIds)
+        if (loErr) logSupabaseError('vendor GET lead organizations query failed', loErr)
+        for (const org of (leadOrgs || []) as unknown[]) {
+          leadOrgById.set((org as { id: string }).id, org as OrgEmbed)
+        }
+      }
 
       projects = (data || [])
         .map((a) => {
@@ -368,16 +388,15 @@ export async function GET(request: NextRequest) {
             id: string
             status: string
             created_at: string
-            project: unknown
+            project_id: string
           }
-          const pr = row.project
-          const proj = (Array.isArray(pr) ? pr[0] : pr) as Record<string, unknown> | null | undefined
-          if (!proj || typeof proj !== 'object') return null
+          const proj = vendorProjectById.get(row.project_id)
+          if (!proj) return null
           // 079-EMBED. The lead agency's identity now arrives as an organization plus its
           // primary contact. Both can be null - a missing foreign key, a deleted contact
           // (ON DELETE SET NULL), or row level security - and both are logged rather than
           // allowed to render blank downstream.
-          const leadContact = resolveOrgContact(proj.lead_org as OrgEmbed, null)
+          const leadContact = resolveOrgContact(leadOrgById.get(proj.org_id) ?? null, null)
           if (proj.org_id) {
             logOrgContactGap('GET /api/projects (vendor)', leadContact, {
               projectId: proj.id,
@@ -393,13 +412,12 @@ export async function GET(request: NextRequest) {
                 name: leadContact.orgName,
                 contact_name: leadContact.contactFullName,
               }
-          const titleRaw = (proj.title ?? proj.name ?? '') as string
-          const title = String(titleRaw).trim() || 'Untitled project'
+          const title = (proj.name ?? '').trim() || 'Untitled project'
           return {
-            id: proj.id as string,
+            id: proj.id,
             title,
             name: title,
-            client_name: (proj.client_name as string | null) ?? null,
+            client_name: proj.client_name,
             status: proj.status as string,
             lead_org: leadOrg
               ? {

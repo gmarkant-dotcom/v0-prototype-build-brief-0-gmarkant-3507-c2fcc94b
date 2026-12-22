@@ -6,6 +6,7 @@ import { requirePartnerRole } from "@/lib/api-auth"
 import { isActivePartnership } from "@/lib/partnership-state"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -280,10 +281,12 @@ export async function GET() {
       agencyIds.size > 0
         ? supabase.from("organizations").select(ORG_CONTACT_SELECT).in("id", Array.from(agencyIds))
         : Promise.resolve({ data: [] as unknown[], error: null }),
-      projectIds.size > 0
-        ? supabase.from("projects").select("id, name").in("id", Array.from(projectIds))
-        : Promise.resolve({ data: [] as { id: string; name: string | null }[], error: null }),
+      // 126: names of awarded projects only. Every other row falls back to "a project" below.
+      readVendorProjects(supabase, callerOrgIds, Array.from(projectIds)),
     ])
+    if (projectsRes.error) {
+      console.error("[api] failure", { route, method: "GET", table: "projects", message: projectsRes.error.message })
+    }
 
     const agencyNameById = new Map<string, string>()
     for (const a of (agenciesRes.data || []) as { id?: string | null }[]) {
@@ -294,9 +297,7 @@ export async function GET() {
       if (a.id) agencyNameById.set(a.id as string, name || "Lead agency")
     }
     const projectNameById = new Map<string, string>()
-    for (const p of projectsRes.data || []) {
-      projectNameById.set(p.id as string, (p.name as string | null) || "Project")
-    }
+    for (const p of projectsRes.data) projectNameById.set(p.id, p.name || "Project")
 
     // ── Needs Your Response ──────────────────────────────────────────────────────
     const now = Date.now()
@@ -423,8 +424,8 @@ export async function GET() {
         const partnershipAgencyById = new Map(partnerships.map((p) => [p.id as string, p.lead_org_id as string | null]))
         let pkgProjectNameById = new Map<string, string>()
         if (pkgProjectIds.length > 0) {
-          const { data: pkgProjects } = await supabase.from("projects").select("id, name").in("id", pkgProjectIds)
-          pkgProjectNameById = new Map((pkgProjects || []).map((p) => [p.id as string, (p.name as string | null) || "Project"]))
+          const { data: pkgProjects } = await readVendorProjects(supabase, callerOrgIds, pkgProjectIds)
+          pkgProjectNameById = new Map(pkgProjects.map((p) => [p.id, p.name || "Project"]))
         }
         onboardingPending = packages.map((pkg) => {
           const agencyId = partnershipAgencyById.get(pkg.partnership_id as string) || null

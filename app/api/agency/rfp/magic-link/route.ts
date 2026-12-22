@@ -293,8 +293,12 @@ export async function POST(request: NextRequest) {
     // must be writeOrgId's own (118's WITH CHECK). FAIL CLOSED: any error other than the two
     // fallbacks returns before the token is written or any mail leaves. A missing table (118 not
     // applied) skips the record and this route behaves exactly as before.
-    const recordEstimatedBudget =
-      (recordFields.data.estimated_budget || "").trim() || (project.budget_range as string | null) || null
+    const enteredBudget = (recordFields.data.estimated_budget || "").trim() || null
+    // The agency's own record falls back to the project's budget. The RELEASE never does: budget_range
+    // is the master budget and reaches no vendor (owner ruling 2026-12-22), so a send with
+    // release_budget on and no figure entered releases nothing.
+    const recordEstimatedBudget = enteredBudget || (project.budget_range as string | null) || null
+    const releasedBudget = recordFields.data.release_budget === true ? enteredBudget : null
     const recordDraft = await createRfpRecordDraft(
       auth.supabase,
       RECORD_SITE,
@@ -329,7 +333,7 @@ export async function POST(request: NextRequest) {
           scopeItemDescription,
           estimatedBudget: recordEstimatedBudget,
           // D2: hidden unless the agency released this line. Only an explicit true releases it.
-          releasedBudget: recordFields.data.release_budget === true ? recordEstimatedBudget : null,
+          releasedBudget,
           sortOrder: 0,
         },
       ]
@@ -349,7 +353,6 @@ export async function POST(request: NextRequest) {
     // two choices.
     const showClientToVendors = recordFields.data.show_client_to_vendors === true
     const clientNameReleased = showClientToVendors ? ((project.client_name as string | null)?.trim() || null) : null
-    const releasedBudget = recordFields.data.release_budget === true ? recordEstimatedBudget : null
 
     // The deadline this send is about to OVERWRITE, read before the upsert discards it.
     //

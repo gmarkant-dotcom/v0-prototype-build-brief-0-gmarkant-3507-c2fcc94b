@@ -2,6 +2,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { canActAs } from '@/lib/acting-role'
+import { readVendorProjects } from '@/lib/server/vendor-projects'
 
 /** Partner-only: single project + assignment + agency + agreements + deployments */
 export const dynamic = 'force-dynamic'
@@ -54,40 +55,23 @@ export async function GET(
         id,
         status,
         bid_notes,
-        partnership_id,
-        project:projects(
-          id,
-          title,
-          client_name,
-          description,
-          budget_range,
-          status,
-          start_date,
-          end_date,
-          created_at,
-          org_id
-        )
+        partnership_id
       `)
       .eq('project_id', projectId)
       .in('partnership_id', partnershipIds)
       .maybeSingle()
 
     if (aErr) throw aErr
-    if (!assignment?.project) {
+    if (!assignment) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const project = (assignment.project as unknown) as {
-      id: string
-      title: string
-      org_id: string
-      client_name: string | null
-      description: string | null
-      budget_range: string | null
-      status: string
-      start_date: string | null
-      end_date: string | null
-      created_at: string
+    // 126: the vendor-safe read. This route used to select and return budget_range and description.
+    const { data: projectRows, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+    if (projectErr) throw projectErr
+    const project = projectRows[0]
+    if (!project) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
     // 079-ORG-ID-READ, DELIBERATELY NOT FIXED. `project.org_id` is an ORGANISATION id
@@ -134,14 +118,11 @@ export async function GET(
       },
       project: {
         id: project.id,
-        title: project.title,
+        title: project.name,
         client_name: project.client_name,
-        description: project.description,
-        budget_range: project.budget_range,
         status: project.status,
         start_date: project.start_date,
         end_date: project.end_date,
-        created_at: project.created_at,
       },
       agency: agency || null,
       agreements,

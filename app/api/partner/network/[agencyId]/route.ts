@@ -5,6 +5,7 @@ import { isActivePartnership } from "@/lib/partnership-state"
 import { canActAs } from "@/lib/acting-role"
 import { buildEngagementHistory, unwrapInbox } from "@/lib/engagement-history"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 // The reciprocal of app/api/agency/pool/[partnerId]/route.ts. That route tiers what a lead
 // agency may see of a vendor; this one tiers what a vendor may see of a lead agency. It is a
@@ -259,30 +260,27 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
       if (inbox?.project_id) projectIds.add(inbox.project_id)
     }
 
-    // Shared work, half two: projects of this agency the vendor is actually assigned to. The
-    // projects_partner_select_assigned policy already restricts this to assignments the caller
-    // holds; .eq("lead_org_id", agencyId) narrows it to this one agency. The agency's other
-    // projects are unreachable both ways.
+    // Shared work, half two: projects of this agency awarded to the vendor. readVendorProjects (126)
+    // restricts this to the caller's awards; the org_id filter narrows it to this one agency. A
+    // project the vendor was only invited to, or declined, is not shared work.
     const shared_projects: { id: string; name: string; status: string | null; updated_at: string | null }[] = []
     const projectMeta = new Map<string, { name: string | null }>()
     if (hasActivePartnership) {
-      const projs = await supabase
-        .from("projects")
-        .select("id, name, status, updated_at")
-        .eq("org_id", leadOrgId ?? agencyId)
-        .order("updated_at", { ascending: false })
+      const projs = await readVendorProjects(supabase, callerOrgIds)
 
       if (projs.error) {
         console.error("[api/partner/network/agency] projects batch", projs.error)
       } else {
-        for (const p of projs.data || []) {
-          const pr = p as { id: string; name?: string | null; status?: string | null; updated_at?: string | null }
-          projectMeta.set(String(pr.id), { name: pr.name ?? null })
+        const ours = projs.data
+          .filter((p) => p.org_id === (leadOrgId ?? agencyId))
+          .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
+        for (const pr of ours) {
+          projectMeta.set(pr.id, { name: pr.name })
           shared_projects.push({
-            id: String(pr.id),
+            id: pr.id,
             name: (pr.name || "").trim() || "Untitled project",
-            status: pr.status ?? null,
-            updated_at: pr.updated_at ?? null,
+            status: pr.status,
+            updated_at: pr.updated_at,
           })
         }
       }

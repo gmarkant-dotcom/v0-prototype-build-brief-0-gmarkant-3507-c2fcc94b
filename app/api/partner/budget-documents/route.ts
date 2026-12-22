@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { listVendorBudgetDocuments } from "@/lib/server/budget/vendor-documents"
 import { NOT_ENABLED_BODY, noStore } from "@/lib/server/budget/http"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -31,7 +32,16 @@ export async function GET() {
       console.error("[api/partner/budget-documents] GET", { code: result.code, message: result.message })
       return NextResponse.json({ error: "Failed" }, { status: 500, headers: noStore })
     }
-    return NextResponse.json({ projects: result.data }, { headers: noStore })
+    // 126: listVendorBudgetDocuments reads project names from `projects`, which a vendor can no longer
+    // read. The name comes from the vendor-safe read instead: awarded work is named, and a document
+    // shared before an award keeps the generic label.
+    const names = await readVendorProjects(supabase, orgIds, result.data.map((g) => g.projectId))
+    if (names.error) {
+      console.error("[api/partner/budget-documents] project names", { code: names.error.code, message: names.error.message })
+    }
+    const nameById = new Map(names.data.map((p) => [p.id, (p.name || "").trim()]))
+    const projects = result.data.map((g) => ({ ...g, projectName: nameById.get(g.projectId) || "Project" }))
+    return NextResponse.json({ projects }, { headers: noStore })
   } catch (e) {
     console.error("[api/partner/budget-documents] GET", e)
     return NextResponse.json({ error: "Failed" }, { status: 500, headers: noStore })

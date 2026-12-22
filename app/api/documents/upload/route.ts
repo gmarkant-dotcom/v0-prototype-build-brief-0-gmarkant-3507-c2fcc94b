@@ -31,19 +31,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validation.message }, { status: 400 })
     }
 
-    // Verify user has access to this project
+    // Is the caller the project's agency? 126: a vendor cannot read the project row, so no row means
+    // "not the agency", and the assignment checks below decide a vendor's access.
     const { data: project } = await supabase
       .from('projects')
       .select('id, org_id')
       .eq('id', projectId)
-      .single()
-
-    if (!project) {
-      return NextResponse.json({ error: 'Project not found' }, { status: 404 })
-    }
-
-    // Check if user is the agency owner or an assigned partner
-    const isAgency = callerOwnsOrg(callerOrgIds, project.org_id)
+      .maybeSingle()
+    const isAgency = callerOwnsOrg(callerOrgIds, project?.org_id)
 
     if (assignmentId) {
       if (isAgency) {

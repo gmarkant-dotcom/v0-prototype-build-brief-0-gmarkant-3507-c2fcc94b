@@ -9,6 +9,7 @@ import {
   type OrgEmbed,
   type OrgWireShape,
 } from "@/lib/org-contact"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -58,18 +59,14 @@ export async function GET(_request: NextRequest) {
     const leadOrgMap: Record<string, OrgWireShape> = {}
 
     if (projectIds.length > 0) {
-      const { data: projects, error: projectsError } = await supabase
-        .from("projects")
-        .select("id, name, client_name")
-        .in("id", projectIds)
-      console.log("[partner/onboarding-packages] projects lookup raw result", {
+      // 126: awarded projects only, vendor-safe fields. The count is logged, not the rows.
+      const { data: projects, error: projectsError } = await readVendorProjects(supabase, callerOrgIds, projectIds)
+      console.log("[partner/onboarding-packages] projects lookup result", {
         projectIds,
-        data: projects,
         error: projectsError,
-        rowCount: projects?.length ?? 0,
+        rowCount: projects.length,
       })
-      for (const pr of projects || []) {
-        const row = pr as { id: string; name: string | null; client_name: string | null }
+      for (const row of projects) {
         projectMap[row.id] = { name: row.name, client_name: row.client_name }
       }
     } else {
