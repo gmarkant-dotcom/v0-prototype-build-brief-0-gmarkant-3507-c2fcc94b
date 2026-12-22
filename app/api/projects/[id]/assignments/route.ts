@@ -17,6 +17,7 @@ import {
   notifyProjectAwarded,
 } from '@/lib/notifications'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import { dbRefusalResponse } from '@/lib/server/db-refusal'
 
 export const dynamic = 'force-dynamic'
 
@@ -268,7 +269,7 @@ export async function POST(
     return NextResponse.json({ assignment: shapedAssignment })
   } catch (error) {
     console.error('Error creating assignment:', error)
-    return NextResponse.json({ error: 'Failed to create assignment' }, { status: 500 })
+    return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Failed to create assignment' }, { status: 500 })
   }
 }
 
@@ -478,6 +479,6 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid operation' }, { status: 400 })
   } catch (error) {
     console.error('Error updating assignment:', error)
-    return NextResponse.json({ error: 'Failed to update assignment' }, { status: 500 })
+    return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Failed to update assignment' }, { status: 500 })
   }
 }

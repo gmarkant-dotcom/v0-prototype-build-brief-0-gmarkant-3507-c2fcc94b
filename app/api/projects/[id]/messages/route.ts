@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
+import { dbRefusalResponse } from '@/lib/server/db-refusal'
 
 export const dynamic = 'force-dynamic'
 
@@ -326,7 +327,8 @@ export async function POST(
       method: 'POST',
       code: 500,
       message: error instanceof Error ? error.message : String(error),
+      dbCode: (error as { code?: unknown } | null)?.code ?? null,
     })
-    return NextResponse.json({ error: 'Failed to send message' }, { status: 500 })
+    return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Failed to send message' }, { status: 500 })
   }
 }

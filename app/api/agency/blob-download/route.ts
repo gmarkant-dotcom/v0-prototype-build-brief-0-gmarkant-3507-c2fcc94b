@@ -3,8 +3,8 @@ import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import {
-  isVercelBlobStorageUrl,
   parsePartnerRfpBlobPathFromUrl,
   parseProjectBlobPathFromUrl,
   parseGuestUploadBlobPathFromUrl,
@@ -38,9 +38,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid url" }, { status: 400 })
     }
 
-    if (!isVercelBlobStorageUrl(blobUrl)) {
-      return NextResponse.json({ error: "Only Vercel Blob URLs are supported" }, { status: 400 })
+    // Only THIS deployment's store, parsed with no traversal. get() below sends the app token to
+    // any *.blob.vercel-storage.com host, and fetches the canonical URL that was checked, never
+    // the raw query value.
+    const ref = parseOurBlobUrl(blobUrl)
+    if (!ref) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
+    blobUrl = ref.target
 
     const parsedRfp = parsePartnerRfpBlobPathFromUrl(blobUrl)
     const parsedProject = parseProjectBlobPathFromUrl(blobUrl)

@@ -3,6 +3,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { DB_REFUSAL_FORBIDDEN, dbRefusalResponse } from "@/lib/server/db-refusal"
 import {
   ORG_CONTACT_SELECT,
   logOrgContactGap,
@@ -182,10 +183,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ projec
 
     if (error) {
       console.error("[agency/status-updates] PATCH", error)
-      return NextResponse.json({ error: "Update failed" }, { status: 500, headers: noStoreHeaders })
+      return (
+        dbRefusalResponse(error, {}, { headers: noStoreHeaders }) ??
+        NextResponse.json({ error: "Update failed" }, { status: 500, headers: noStoreHeaders })
+      )
     }
     if (!updated) {
-      return NextResponse.json({ error: "Update failed" }, { status: 500, headers: noStoreHeaders })
+      // The row was readable a moment ago (`existing`), so zero updated rows is row level
+      // security filtering the UPDATE: a refusal, not a server fault.
+      return NextResponse.json({ error: DB_REFUSAL_FORBIDDEN }, { status: 403, headers: noStoreHeaders })
     }
 
     if (!wasResolved && updated.is_resolved === true) {
@@ -350,7 +356,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
 
     if (error) {
       console.error("[agency/status-updates] POST override", error)
-      return NextResponse.json({ error: "Failed to save override" }, { status: 500, headers: noStoreHeaders })
+      return (
+        dbRefusalResponse(error, {}, { headers: noStoreHeaders }) ??
+        NextResponse.json({ error: "Failed to save override" }, { status: 500, headers: noStoreHeaders })
+      )
     }
 
     return NextResponse.json({ update: inserted }, { headers: noStoreHeaders })
