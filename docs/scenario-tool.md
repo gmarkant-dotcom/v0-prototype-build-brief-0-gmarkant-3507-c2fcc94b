@@ -62,6 +62,8 @@ expected rows, notifications, activity events and captured emails exist, and tha
 - a vendor cannot edit a posted status, pose as the agency, or forge activity feed entries
   (migrations 122 and 124);
 - the latest status update is the status, and only it raises an alert;
+- each email about the other company reaches every person there once per event, and no email reaches
+  a person outside the two companies it is about;
 - a document cannot be downloaded or deleted by someone outside its project (NOT RUN without a
   staging Blob store; the check on the document row itself always runs).
 

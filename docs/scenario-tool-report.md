@@ -1,5 +1,10 @@
 # Scenario tool: run report
 
+> **Update, 2026-12-22 (branch `fix/emails-and-invites`).** Bugs 1, 2 and 4 below are fixed, and so is
+> section 2 item 6 (`sendTransactionalEmail` answering success after a refusal, fixed earlier by
+> `bd1f868`). Smoke now gives 96 PASS, 1 FAIL and 4 NOT RUN. The one failure is bug 3, the agency status
+> Override, which waits for a database change. See `docs/emails-and-invites-report.md`.
+
 ## First run against staging, 2026-12-22 (branch `release/scenario`)
 
 This part is newer than everything below it. All six `create` stages, `trace` and `clean` worked. The
@@ -110,7 +115,7 @@ Compared with `c2ce27f`: nothing under `supabase/`, `app/`, `lib/`, `components/
    two forged-document checks are expected to FAIL against this branch's code and PASS against
    `main`. **Merging `main` into this branch is owed** (no conflict expected: this branch touches
    no app file).
-6. **`sendTransactionalEmail` reports success when Resend refuses.** Proven by the preload probe:
+6. **`sendTransactionalEmail` reports success when Resend refuses.** (Since fixed by `bd1f868`.) Proven by the preload probe:
    `/api/contact` answered `{"success":true}` while the email was blocked. The Resend SDK returns an
    error object instead of throwing, and `lib/email.ts:110-118` returns `true` either way. Not fixed
    (outside this brief).

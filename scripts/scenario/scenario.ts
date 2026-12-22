@@ -188,14 +188,77 @@ function event(id: string, eventType: string, org: ActorKey, min = 1): Expectati
   }
 }
 
-/** Found by the first run against staging. Written up in docs/scenario-tool-report.md, bug 1. */
-const ORG_EMAIL_BUG = "bug 1 in docs/scenario-tool-report.md: lib/email.ts:419-448 cannot find who to write to at the other company"
+/** The start of a subject that opens with a company's name. */
+function subjectFrom(key: ActorKey, rest: string): RegExp {
+  return new RegExp(`^${companyOf(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ${rest}`)
+}
 
-/** The subject is required: without it an earlier email to the same person would count. */
-function emailed(id: string, to: ActorKey, subjectHint: RegExp, knownBug?: string): Expectation {
+/**
+ * One email per person per event: each of `to` gets exactly `times`, and nobody else gets any.
+ * `times` is how often the event happened.
+ */
+function emailedOnceEach(id: string, to: ActorKey[], subject: RegExp, times = 1): Expectation {
   return {
     id,
-    knownBug,
+    says: `${to.join(" and ")} get one email each per event, and nobody else does (subject ${subject})`,
+    check: async (c) => {
+      const list = c.emails()
+      if (!list) return notRun("email capture is only available against the local scenario server (pnpm scenario:serve)")
+      const count = new Map<string, number>()
+      for (const e of list.filter((x) => subject.test(x.subject ?? ""))) {
+        for (const r of e.recipients) if (r.field === "to") count.set(r.address, (count.get(r.address) ?? 0) + 1)
+      }
+      const problems: string[] = []
+      for (const key of to) {
+        const got = count.get(c.actors[key].email) ?? 0
+        if (got !== times) problems.push(`${key} got ${got}, expected ${times}`)
+        count.delete(c.actors[key].email)
+      }
+      for (const [address, n] of count) problems.push(`${personAt(c, address)} got ${n}, expected none`)
+      return problems.length ? fail(problems.join("; ")) : pass(`${times} each`)
+    },
+  }
+}
+
+function personAt(c: Ctx, address: string): string {
+  return Object.values(c.actors).find((a) => a.email === address)?.key ?? "somebody outside this run"
+}
+
+/** Ligament's own inbox, copied on bids and decisions. The only address that is not a test person. */
+const COPY_INBOX = "hello@withligament.com"
+
+/**
+ * No email leaves the two companies it is about. Everything here is between agency A and its
+ * vendors, except vendor 2's answer to agency B's own invitation. An address the allow-list does
+ * not know stops the whole run (see "Email rules" in docs/scenario-tool.md).
+ */
+function noOutsiderEmailed(stage: StageName): Check {
+  return {
+    id: `${stage}.no-outsider-emailed`,
+    says: "Every email so far went to a person at one of the two companies it is about",
+    check: async (c) => {
+      const list = c.emails()
+      if (!list) return notRun("email capture is only available against the local scenario server (pnpm scenario:serve)")
+      const answerToB = subjectFrom("vendor2", "accepted your partnership invitation")
+      const problems: string[] = []
+      for (const e of list) {
+        for (const r of e.recipients) {
+          if (r.field === "cc" && r.address === COPY_INBOX) continue
+          const who = personAt(c, r.address)
+          if (who === "somebody outside this run" || (who === "agencyB" && !answerToB.test(e.subject ?? ""))) {
+            problems.push(`${who} got "${e.subject}"`)
+          }
+        }
+      }
+      return problems.length ? fail(problems.join("; ")) : pass(`${list.length} email(s) checked`)
+    },
+  }
+}
+
+/** The subject is required: without it an earlier email to the same person would count. */
+function emailed(id: string, to: ActorKey, subjectHint: RegExp): Expectation {
+  return {
+    id,
     says: `an email to ${to} is captured (subject ${subjectHint})`,
     check: async (c) => {
       const list = c.emails()
@@ -443,7 +506,8 @@ export const SCENARIO: Stage[] = [
       event("draft.event-invite", "vendor.invite", "agencyAdmin", 2),
       event("draft.event-accept", "invitation.accept", "agencyAdmin", 2),
       emailed("draft.email-invite", "vendor1", /invited you to join their vendor network/i),
-      emailed("draft.email-accepted", "agencyAdmin", /accepted your partnership invitation/i, ORG_EMAIL_BUG),
+      emailed("draft.email-accepted", "agencyAdmin", /accepted your partnership invitation/i),
+      emailedOnceEach("draft.email-accepted-once", ["agencyAdmin", "agencyMember"], subjectFrom("vendor1", "accepted your partnership invitation")),
     ],
     checks: [
       {
@@ -484,7 +548,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "draft.second-invite-refused",
         says: "Inviting a vendor who is already in the pool is refused with a clear message, and adds nothing",
-        knownBug: "bug 2 in docs/scenario-tool-report.md: app/api/partnerships/route.ts:596 compares an organization id with a user id",
         check: async (c) => {
           const mine = { lead_org_id: orgOf(c, "agencyAdmin") }
           const before = new Set((await c.find("partnerships", mine, "id")).map((r) => r.id as string))
@@ -557,6 +620,7 @@ export const SCENARIO: Stage[] = [
           return problems.length ? fail(problems.join("; ")) : pass(`update matched nothing; insert ${ins.error ? `refused (${ins.error.code})` : "wrote nothing"}; budget route ${api.status}`)
         },
       },
+      noOutsiderEmailed("draft"),
       agencyBIsolation("draft"),
     ],
   },
@@ -648,6 +712,7 @@ export const SCENARIO: Stage[] = [
           return statusIs(res, REFUSED) ? pass(`answered ${res.status}`) : fail(`answered ${res.status}`)
         },
       },
+      noOutsiderEmailed("broadcast"),
       agencyBIsolation("broadcast"),
     ],
   },
@@ -708,7 +773,9 @@ export const SCENARIO: Stage[] = [
           return res.ok && missing.length === 0 ? pass() : fail(`status ${res.status}, missing ${missing.length} bid(s)`)
         },
       },
-      emailed("bids.email-agency", "agencyAdmin", /\bbid\b/i, ORG_EMAIL_BUG),
+      emailed("bids.email-agency", "agencyAdmin", /\bbid\b/i),
+      emailedOnceEach("bids.email-v1-once", ["agencyAdmin", "agencyMember"], subjectFrom("vendor1", "submitted a bid")),
+      emailedOnceEach("bids.email-v2-once", ["agencyAdmin", "agencyMember"], subjectFrom("vendor2", "submitted a bid")),
     ],
     checks: [
       {
@@ -758,6 +825,7 @@ export const SCENARIO: Stage[] = [
         },
       },
       vendorSeesNoSecrets("bids"),
+      noOutsiderEmailed("bids"),
       agencyBIsolation("bids"),
     ],
   },
@@ -800,7 +868,8 @@ export const SCENARIO: Stage[] = [
       rowsExist("awarded.milestone", "the payment milestone exists", "payment_milestones", (c) => ({ project_id: c.ids.projectA ?? "", status: "pending" })),
       notified("awarded.v1-notified", "project_awarded", ["vendor1"]),
       event("awarded.event-award", "bid.award", "agencyAdmin"),
-      emailed("awarded.email-v1", "vendor1", /award/i, ORG_EMAIL_BUG),
+      emailed("awarded.email-v1", "vendor1", /award/i),
+      emailedOnceEach("awarded.email-v1-once", ["vendor1"], /award/i),
     ],
     checks: [
       {
@@ -850,7 +919,6 @@ export const SCENARIO: Stage[] = [
       {
         id: "awarded.payments-name-vendor",
         says: "The agency's payment schedule shows the vendor's company name on the milestone",
-        knownBug: "bug 4 in docs/scenario-tool-report.md: app/api/agency/msa/milestones/route.ts:273-277 looks a company up in the table of people",
         check: async (c) => {
           const res = await c.attempt("agencyAdmin", "GET", "/api/agency/msa/milestones")
           const all = ((res.json?.projects as { milestones: { id: string; partner_name: string | null }[] }[] | undefined) ?? []).flatMap((p) => p.milestones)
@@ -942,6 +1010,7 @@ export const SCENARIO: Stage[] = [
           return ok ? pass(`bid route ${r1.status}, milestone route ${r2.status}`) : fail(`bid route ${r1.status}, milestone route ${r2.status}, bid status ${bid.status}`)
         },
       },
+      noOutsiderEmailed("awarded"),
       agencyBIsolation("awarded"),
     ],
   },
@@ -993,7 +1062,8 @@ export const SCENARIO: Stage[] = [
       rowsExist("onboarding.package-doc", "the package carries its document link", "onboarding_package_documents", (c) => ({ package_id: c.ids.packageA ?? "" })),
       notified("onboarding.v1-notified", "onboarding_deployed", ["vendor1"]),
       event("onboarding.event", "onboarding.package_send", "agencyAdmin"),
-      emailed("onboarding.email-v1", "vendor1", /onboarding documents are ready/i, ORG_EMAIL_BUG),
+      emailed("onboarding.email-v1", "vendor1", /onboarding documents are ready/i),
+      emailedOnceEach("onboarding.email-v1-once", ["vendor1"], /onboarding documents are ready/i),
     ],
     checks: [
       {
@@ -1082,6 +1152,7 @@ export const SCENARIO: Stage[] = [
           return owner.ok ? pass("agency A's file is intact") : fail(`agency A's own download now answers ${owner.status}: the file was deleted through agency B's row`)
         },
       },
+      noOutsiderEmailed("onboarding"),
       agencyBIsolation("onboarding"),
     ],
   },
@@ -1105,7 +1176,8 @@ export const SCENARIO: Stage[] = [
     expect: [
       rowsExist("delivery.status", "both status updates exist", "partner_status_updates", (c) => ({ project_id: c.ids.projectA ?? "" }), 2),
       event("delivery.event", "status_update.post", "agencyAdmin", 2),
-      emailed("delivery.email-agency", "agencyAdmin", /submitted a status update/i, ORG_EMAIL_BUG),
+      emailed("delivery.email-agency", "agencyAdmin", /submitted a status update/i),
+      emailedOnceEach("delivery.email-agency-once", ["agencyAdmin", "agencyMember"], subjectFrom("vendor1", "submitted a status update"), 2),
     ],
     checks: [
       {
@@ -1187,7 +1259,8 @@ export const SCENARIO: Stage[] = [
           return ok ? pass() : fail(`post ${posted.status}, then ${raised.alerts} alert(s) and ${raised.vendor}; resolve ${resolved.status}, then ${cleared.alerts} alert(s); ${events.length} resolve event(s)`)
         },
       },
-      emailed("delivery.email-resolved", "vendor1", /has been reviewed/i, ORG_EMAIL_BUG),
+      emailed("delivery.email-resolved", "vendor1", /has been reviewed/i),
+      emailedOnceEach("delivery.email-resolved-once", ["vendor1"], /has been reviewed/i),
       {
         id: "delivery.agency-can-override",
         says: "The agency can set the delivery status itself (the Override form on Delivery Performance)",
@@ -1217,6 +1290,7 @@ export const SCENARIO: Stage[] = [
         says: "Vendor 2 cannot read vendor 1's status update",
         check: async (c) => expectNothingVisible(c.actors.vendor2, "partner_status_updates", { id: c.ids.statusUpdateV1 ?? "" }),
       },
+      noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),
     ],
   },
