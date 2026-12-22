@@ -259,7 +259,6 @@ const KNOWN_OPEN = [
   { file: "app/api/agency/rfp-responses/route.ts", count: 1 },
   { file: "app/api/partner/network/[agencyId]/route.ts", count: 1 },
   { file: "app/api/projects/[id]/assignments/route.ts", count: 2 },
-  { file: "app/api/projects/[id]/partner/route.ts", count: 1 },
   { file: "app/api/rfp/guest/[token]/route.ts", count: 2 },
 ]
 

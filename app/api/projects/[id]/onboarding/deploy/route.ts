@@ -65,7 +65,7 @@ export async function POST(
 
     const { data: project } = await supabase
       .from('projects')
-      .select('id, title, org_id')
+      .select('id, name, org_id')
       .eq('id', projectId)
       .single()
 
@@ -165,7 +165,7 @@ export async function POST(
     }
 
     const base = siteBaseUrl()
-    const projectTitle = project.title || 'Project'
+    const projectTitle = project.name || 'Project'
     const onboardingUrl = `${base}/partner/onboarding?project=${projectId}`
 
     // 079-AMBIGUOUS, RESOLVED. partnerId is partnerships.vendor_org_id, an ORGANIZATION id

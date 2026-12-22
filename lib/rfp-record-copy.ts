@@ -30,3 +30,7 @@ export const RELEASE_BUDGET_LABEL ="Release budget to this line's vendors"
 export const RELEASE_BUDGET_HINT = RFP_VENDOR_COPY_SCRUBBED
   ? "Hidden by default. When on, vendors on this line see its budget and nothing else of yours."
   : "Hidden by default and saved on your RFP record. Vendors still see budgets in this release; this choice takes effect for vendors in the next release."
+
+/** Lightning: "release budget" is on and the budget box is empty. The send releases nothing. */
+export const RELEASE_BUDGET_NO_FIGURE =
+  "No budget will be shared. You have not entered a figure. To share one, enter it under Budget range."
