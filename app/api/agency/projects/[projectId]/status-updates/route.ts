@@ -40,7 +40,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ projectI
 
     const { data: project } = await supabase
       .from("projects")
-      .select("id, title, org_id")
+      .select("id, name, org_id")
       .eq("id", projectId)
       .in("org_id", callerOrgIds)
       .maybeSingle()
@@ -142,7 +142,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ projec
 
     const { data: project } = await supabase
       .from("projects")
-      .select("id, title, org_id")
+      .select("id, name, org_id")
       .eq("id", projectId)
       .in("org_id", callerOrgIds)
       .maybeSingle()
@@ -230,7 +230,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ projec
           if (recipientEmail) {
             const agencyName =
               agencyProfile?.company_name?.trim() || agencyProfile?.full_name?.trim() || "Your lead agency"
-            const projectName = project.title?.trim() || "Project"
+            const projectName = project.name?.trim() || "Project"
             const viewUrl = `${siteBaseUrl()}/partner/projects`
             const recipientName =
               partnerProfile?.company_name?.trim() ||

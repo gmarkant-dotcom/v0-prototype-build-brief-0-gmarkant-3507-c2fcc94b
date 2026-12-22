@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { recordMilestone } from "@/lib/milestone-events"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import {
   PARTNER_BUDGET_STATUSES,
@@ -235,17 +236,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
     const partnerName =
       profile.company_name?.trim() || profile.full_name?.trim() || profile.email?.trim() || "A vendor"
     try {
-      const { data: project } = await supabase
-        .from("projects")
-        .select("org_id, title")
-        .eq("id", projectId)
-        .maybeSingle()
+      // 126: the vendor-safe read. It answers only for awarded work, so an update posted on work that
+      // is not awarded sends no email.
+      const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+      if (projectErr) {
+        console.error("[partner/status-update] project read failed, no email", { projectId, code: projectErr.code })
+      }
+      const project = vendorProjects[0] ?? null
       if (project?.org_id) {
         // 079: project.org_id is a lead agency ORGANISATION id. The old
         // `profiles WHERE id = <company id>` lookup returns nothing for any organization
         // created after 079, and this send is guarded by `if (recipientEmail)` - so it
         // would have gone quiet with no log line. See lib/email.ts.
-        const agencyRecipients = await resolveOrgNotificationRecipients(project.org_id, supabase)
+        const agencyRecipients = await resolveOrgNotificationRecipients(orgIdFromColumn(project.org_id), supabase)
         if (agencyRecipients.length === 0) {
           console.error("[api] status-update: no notification recipients for the lead agency", {
             projectId,
@@ -255,7 +258,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
         const agencyProfile = agencyRecipients[0] ?? null
         const recipientEmail = agencyProfile?.email?.trim()
         if (recipientEmail) {
-          const projectName = project.title?.trim() || "Project"
+          const projectName = project.name?.trim() || "Project"
           const reviewUrl = `${siteBaseUrl()}/agency/dashboard`
           const statusFlag = body.status.replace(/_/g, " ")
           const agencyRecipient =
