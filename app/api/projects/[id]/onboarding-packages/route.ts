@@ -14,6 +14,7 @@ import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactio
 import { createOrgNotification } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
+import { dbRefusalResponse } from "@/lib/server/db-refusal"
 export const dynamic = "force-dynamic"
 
 type DocPayload = {
@@ -375,7 +376,11 @@ export async function POST(
 
     if (pkgErr || !pkg) {
       console.error("[onboarding-packages] insert package", pkgErr)
-      return NextResponse.json({ error: pkgErr?.message || "Could not create package (run migration 024?)" }, { status: 500 })
+      // Ruling 42: a refusal is 403 or 409, and the database's own text never reaches the client.
+      return (
+        dbRefusalResponse(pkgErr) ??
+        NextResponse.json({ error: "The onboarding package could not be created. Try again." }, { status: 500 })
+      )
     }
 
     if (docs.length > 0) {
@@ -392,7 +397,7 @@ export async function POST(
       if (docErr) {
         console.error("[onboarding-packages] insert docs", docErr)
         await supabase.from("onboarding_packages").delete().eq("id", pkg.id)
-        return NextResponse.json({ error: "Could not save document list" }, { status: 500 })
+        return dbRefusalResponse(docErr) ?? NextResponse.json({ error: "Could not save document list" }, { status: 500 })
       }
     }
 

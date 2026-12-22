@@ -2,7 +2,8 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
-import { displayFilenameFromBlobUrl, isVercelBlobStorageUrl, parseProjectBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { displayFilenameFromBlobUrl, parseProjectBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 
 export const dynamic = "force-dynamic"
 
@@ -24,9 +25,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid url" }, { status: 400 })
     }
 
-    if (!isVercelBlobStorageUrl(blobUrl)) {
-      return NextResponse.json({ error: "Only Vercel Blob URLs are supported" }, { status: 400 })
+    // Only THIS deployment's store, parsed with no traversal; get() fetches the checked URL.
+    const ref = parseOurBlobUrl(blobUrl)
+    if (!ref) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
+    blobUrl = ref.target
 
     const parsedProject = parseProjectBlobPathFromUrl(blobUrl)
     if (!parsedProject) {

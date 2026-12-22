@@ -1,6 +1,7 @@
 import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { DB_REFUSAL_FORBIDDEN, dbRefusalResponse } from "@/lib/server/db-refusal"
 
 export const dynamic = "force-dynamic"
 
@@ -63,12 +64,17 @@ export async function PATCH(
 
     if (error) {
       console.error("[partner/onboarding-packages] PATCH", error)
-      return NextResponse.json({ error: "Update failed" }, { status: 500 })
+      // `existing` was readable above, so no row back from .single() (PGRST116) is row level
+      // security filtering the UPDATE: a refusal, not a server fault.
+      if (error.code === "PGRST116") {
+        return NextResponse.json({ error: DB_REFUSAL_FORBIDDEN }, { status: 403 })
+      }
+      return dbRefusalResponse(error) ?? NextResponse.json({ error: "Update failed" }, { status: 500 })
     }
 
     return NextResponse.json({ package: row })
   } catch (e) {
     console.error("[partner/onboarding-packages] PATCH", e)
-    return NextResponse.json({ error: "Failed" }, { status: 500 })
+    return dbRefusalResponse(e) ?? NextResponse.json({ error: "Failed" }, { status: 500 })
   }
 }

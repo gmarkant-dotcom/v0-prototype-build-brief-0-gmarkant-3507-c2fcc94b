@@ -2,6 +2,7 @@ import { resolveCallerOrgIds, orgIdFromColumn } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { recordMilestone } from "@/lib/milestone-events"
+import { dbRefusalResponse } from "@/lib/server/db-refusal"
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import {
   PARTNER_BUDGET_STATUSES,
@@ -224,7 +225,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
 
     if (insErr) {
       console.error("[partner/status-update] POST insert", insErr)
-      return NextResponse.json({ error: insErr.message || "Insert failed" }, { status: 500, headers: noStoreHeaders })
+      // Ruling 42: a refusal is 403 or 409, and the database's own text never reaches the client.
+      return (
+        dbRefusalResponse(insErr, {}, { headers: noStoreHeaders }) ??
+        NextResponse.json({ error: "Your update could not be saved. Try again." }, { status: 500, headers: noStoreHeaders })
+      )
     }
 
     const partnerName =

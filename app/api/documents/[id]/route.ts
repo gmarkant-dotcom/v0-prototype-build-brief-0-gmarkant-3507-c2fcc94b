@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/api-auth"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getSafeContentTypeForFilename, isSafeToRenderInline } from '@/lib/upload-validation'
+import { proveProjectDocumentFile } from '@/lib/server/storage-ownership'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,8 +75,18 @@ export async function GET(
       return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }
 
+    // Ruling 10: the access check above is on the ROW. The file the row names must also be the
+    // row's own, under projects/{project_id}/assignments/{assignment_id}/ (or /shared/), with
+    // blob_url naming the same path, or a vendor that can write the row could read any file.
+    // 404, not 403, so the response says nothing about what exists.
+    const file = proveProjectDocumentFile(document)
+    if (!file) {
+      console.error('[api] failure', { route, method: 'GET', code: 404, reason: 'blob outside document scope', recordId: id })
+      return NextResponse.json({ error: 'Document not found' }, { status: 404 })
+    }
+
     // Get the file from private Blob storage
-    const result = await get(document.blob_path, {
+    const result = await get(file.pathname, {
       access: 'private',
       ifNoneMatch: request.headers.get('if-none-match') ?? undefined,
     })
