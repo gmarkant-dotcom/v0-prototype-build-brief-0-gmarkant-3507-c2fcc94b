@@ -1,6 +1,12 @@
-# CURRENT STATE, 2026-10-12 (read this instead of every banner below)
+# CURRENT STATE, 2026-12-22 (read this instead of every banner below)
 
-> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). MIGRATIONS 071-121 ARE APPLIED AND VERIFIED (161 public
+> **UPDATED 2026-12-22 (fix/numbers-and-bugs). SUPERSEDES THE BANNERS BELOW. MIGRATIONS 122, 123, 124,
+> 125, 126 AND 127 ARE ALL APPLIED TO PRODUCTION, ON 2026-12-22. Everything from 071 to 127 is applied
+> except 073 and 101, which must never be. NEXT FREE MIGRATION NUMBER: 128.** One row per migration, with
+> its report: the migration log in `LIGAMENT_CONTEXT.md`. Where a section below says 122 is reserved or
+> 123 is not applied, that was true on its own date.
+
+> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). SUPERSEDED BY THE BANNER ABOVE. MIGRATIONS 071-121 ARE APPLIED AND VERIFIED (161 public
 > policies). 122 IS RESERVED for the vendor write pass 2 (not authored on this branch). 123, THE ACTUALS
 > FEEDER PHASE 1, IS AUTHORED, NOT APPLIED; its pre-apply test has not been run.**
 > `123_budget_actuals_feeder.sql` (`COMMIT;` at line 858; body markers 161 and 857), its down file and

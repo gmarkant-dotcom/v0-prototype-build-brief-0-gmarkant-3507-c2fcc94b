@@ -1,6 +1,15 @@
-# CURRENT STATE, 2026-10-12 (read this instead of every banner below)
+# CURRENT STATE, 2026-12-22 (read this instead of every banner below)
 
-> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **UPDATED 2026-12-22 (fix/numbers-and-bugs). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **Migrations 122, 123, 124, 125, 126 and 127 are ALL applied to production, on 2026-12-22. With them,
+> everything from 071 to 127 is applied except 073 and 101, which must never be. Next free number: 128.**
+> - 122: vendor write guards, pass 2. 123: the actuals feeder, phase 1. 124: the vendor write rules 122
+>   left out. 125: vendor expertise. 126: vendors no longer read `projects`. 127: a document shared with
+>   all vendors needs an award.
+> - One row per migration, with its report: the migration log in `LIGAMENT_CONTEXT.md`.
+> - Waiting for a decision, and probably migration 128: `docs/numbers-and-bugs-report.md`.
+
+> **UPDATED 2026-11-06 (feat/actuals-feeder-p1). SUPERSEDED BY THE BANNER ABOVE.**
 > **Migrations 071-121 are applied and verified (161 public policies). 122 is RESERVED for the vendor
 > write pass 2. 123 (the actuals feeder, phase 1) is AUTHORED, NOT APPLIED; its pre-apply test (81
 > assertions) has not been run.**
