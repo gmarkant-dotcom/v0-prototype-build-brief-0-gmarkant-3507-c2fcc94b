@@ -41,6 +41,19 @@ import {
   withBusinessCriteriaDefaults,
 } from "@/lib/business-criteria"
 import { HelpTerm } from "@/components/help-term"
+import {
+  ExpertiseChips,
+  ExpertiseEditDialog,
+  ExpertiseManageDialog,
+  ExpertisePicker,
+  useVendorExpertise,
+} from "@/components/vendor-expertise"
+import { expertiseMatchesSelection, type ExpertiseTag } from "@/lib/vendor-expertise"
+import {
+  EMPTY_EXPERTISE_SELECTION,
+  saveVendorExpertise,
+  type ExpertiseSelection,
+} from "@/lib/vendor-expertise-client"
 import { partnershipPoolColumn, partnershipStateLabel } from "@/lib/partnership-state"
 import { RELATIONSHIP_ACT_COPY } from "@/lib/relationship-copy"
 import { statusForAct, type RelationshipAct } from "@/lib/relationship-transitions"
@@ -362,6 +375,23 @@ function PartnerPoolPageInner() {
 
   const toggleInsuranceFilter = (key: InsuranceKey) => {
     setSelectedInsuranceFilters((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+  }
+
+  /** Migration 125: the agency's private expertise vocabulary and every pool row's tags, two
+   *  queries for the whole page. `available` is false before 125 is applied, and then nothing
+   *  about expertise renders. The filter follows Designations exactly: it narrows Active vendors,
+   *  and a row must carry every selected tag. */
+  const { expertise, reload: reloadExpertise } = useVendorExpertise(!isDemo)
+  const [selectedExpertiseFilters, setSelectedExpertiseFilters] = useState<string[]>([])
+  const [expertiseEditTarget, setExpertiseEditTarget] = useState<{ partnershipId: string; vendorName: string } | null>(null)
+  const [expertiseManageOpen, setExpertiseManageOpen] = useState(false)
+  // A merged-away or renamed-away tag drops out of the selection rather than matching nothing.
+  const activeExpertiseFilters = useMemo(
+    () => selectedExpertiseFilters.filter((id) => expertise.tags.some((t) => t.id === id)),
+    [selectedExpertiseFilters, expertise.tags]
+  )
+  const toggleExpertiseFilter = (id: string) => {
+    setSelectedExpertiseFilters((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]))
   }
 
   // Discover New Partners sheet (embeds Marketplace)
@@ -1091,12 +1121,13 @@ function PartnerPoolPageInner() {
   
   const [addPartnerSaving, setAddPartnerSaving] = useState(false)
   const [addPartnerError, setAddPartnerError] = useState<string | null>(null)
+  const [expertiseSaveMsg, setExpertiseSaveMsg] = useState<string | null>(null)
 
   // Add Partner writes to the same ghost-partnerships write path the spreadsheet importer
   // uses (see lib/server/partner-pool-import.ts) - it shows up in the Discovered column,
   // same as an email-scan or spreadsheet import would. Demo mode keeps the old local-state
   // fixture behavior since there's no real per-visitor agency pool to write to there.
-  const handleAddPartner = async (data: PoolContactFormData) => {
+  const handleAddPartner = async (data: PoolContactFormData, expertiseSelection: ExpertiseSelection = EMPTY_EXPERTISE_SELECTION) => {
     if (isDemo) {
       const newPartner: Partner = {
         id: `partner-${Date.now()}`,
@@ -1143,6 +1174,29 @@ function PartnerPoolPageInner() {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json?.error || 'Failed to add vendor')
+      // Migration 125: the expertise picked in the modal, saved once the pool row exists. The
+      // route does not return the row's id, so it is read back by email through the caller's own
+      // session (the importer stores partner_email trimmed and lower-cased). A failure here does
+      // not undo the vendor: the modal closes and the page says what did not save.
+      const wantsExpertise = expertiseSelection.tagIds.length > 0 || expertiseSelection.newLabels.length > 0
+      if (wantsExpertise && expertise.available && expertise.orgId) {
+        const supabase = createClient()
+        const { data: added } = await supabase
+          .from('partnerships')
+          .select('id')
+          .eq('lead_org_id', expertise.orgId)
+          .eq('partner_email', data.email.trim().toLowerCase())
+          .neq('status', 'removed')
+          .limit(1)
+          .maybeSingle()
+        const saved = added?.id
+          ? await saveVendorExpertise(supabase, expertise.orgId, added.id as string, expertiseSelection, [])
+          : { error: 'The new vendor could not be found to save its expertise.' }
+        if ('error' in saved) {
+          setExpertiseSaveMsg(`Vendor added. Its expertise was not saved: ${saved.error} Use Expertise on the card to try again.`)
+        }
+        void reloadExpertise()
+      }
       await loadPartnerships()
       setShowAddPartnerModal(false)
       setEditingPartner(null)
@@ -1269,6 +1323,8 @@ function PartnerPoolPageInner() {
           )
         )
           return false
+        // Demo rows carry no expertise, so any expertise selection excludes them, as above.
+        if (activeExpertiseFilters.length > 0) return false
         return true
       }
       const p = row.p
@@ -1291,6 +1347,7 @@ function PartnerPoolPageInner() {
         )
       )
         return false
+      if (!expertiseMatchesSelection(expertise.byPartnership[p.id], activeExpertiseFilters)) return false
       return true
     })
   }, [
@@ -1305,6 +1362,8 @@ function PartnerPoolPageInner() {
     selectedDiscipline,
     selectedDesignationFilters,
     selectedInsuranceFilters,
+    activeExpertiseFilters,
+    expertise.byPartnership,
   ])
 
   const filteredPartners = useMemo(() => {
@@ -1438,6 +1497,27 @@ function PartnerPoolPageInner() {
           <div className="text-foreground-muted">Loading...</div>
         </div>
       </AgencyLayout>
+    )
+  }
+
+  /** Migration 125: a pool row's expertise chips and the control that edits them. The same line on
+   *  Active, Invited and Discovered cards; a tag belongs to the pool row whatever its column. */
+  const renderExpertiseLine = (partnershipId: string, vendorName: string) => {
+    if (!expertise.available) return null
+    const tagged = (expertise.byPartnership[partnershipId]?.length ?? 0) > 0
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <ExpertiseChips tagIds={expertise.byPartnership[partnershipId]} tags={expertise.tags} />
+        <button
+          type="button"
+          onClick={() => setExpertiseEditTarget({ partnershipId, vendorName })}
+          className="inline-flex items-center gap-1 font-mono text-2xs text-foreground-muted hover:text-accent"
+          aria-label={`Edit expertise for ${vendorName}`}
+        >
+          {tagged ? <Pencil className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+          {tagged ? "Edit" : "Expertise"}
+        </button>
+      </div>
     )
   }
 
@@ -1706,6 +1786,43 @@ function PartnerPoolPageInner() {
               </div>
             ))}
           </div>
+
+          {/* Expertise (migration 125). Directly after Designations, same chip markup and the same
+              rule: a vendor must carry every selected term, and the row narrows Active vendors.
+              Terms are your team's own words, added from Add vendor or a card's Expertise
+              control. Renders only once the vocabulary has a term; before 125 is applied it
+              never renders. */}
+          {expertise.available && expertise.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-border">
+              <span className="font-mono text-2xs text-foreground-muted mr-2">Expertise:</span>
+              {expertise.tags.map((t: ExpertiseTag) => (
+                <button
+                  key={t.id}
+                  onClick={() => toggleExpertiseFilter(t.id)}
+                  className={cn(
+                    "font-mono text-2xs px-2 py-1 rounded border transition-colors",
+                    activeExpertiseFilters.includes(t.id)
+                      ? "border-accent bg-accent/10 text-accent"
+                      : "border-border text-foreground/90 hover:border-white/30"
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+              {expertise.isAdmin && (
+                <button
+                  onClick={() => setExpertiseManageOpen(true)}
+                  className="font-mono text-2xs text-foreground-muted hover:text-accent underline-offset-2 hover:underline ml-1"
+                >
+                  Rename or merge
+                </button>
+              )}
+              <span className="font-mono text-2xs text-foreground-muted/70 ml-1">
+                Private to your organization
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-border">
             <span className="font-mono text-2xs text-foreground-muted mr-2">Insurance:</span>
             {INSURANCE_KEYS.map((key) => (
@@ -1868,6 +1985,14 @@ function PartnerPoolPageInner() {
         )}
 
         {resendMsg && <p className="text-xs text-accent mb-4">{resendMsg}</p>}
+        {expertiseSaveMsg && (
+          <p className="text-xs text-amber-300 mb-4">
+            {expertiseSaveMsg}{" "}
+            <button type="button" onClick={() => setExpertiseSaveMsg(null)} className="underline">
+              Dismiss
+            </button>
+          </p>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           {/* Column A - Active Partners. Filter chips (Status/Legal/Discipline/Designations/
@@ -1901,7 +2026,8 @@ function PartnerPoolPageInner() {
                             selectedType,
                             selectedStatus,
                             selectedLegal,
-                            selectedDiscipline
+                            selectedDiscipline,
+                            activeExpertiseFilters.join(",")
                           )
                         ? POOL_NETWORK_EMPTY.filtered
                         : POOL_NETWORK_EMPTY.empty}
@@ -2120,6 +2246,7 @@ function PartnerPoolPageInner() {
                               ))}
                             </div>
                           )}
+                          {renderExpertiseLine(p.id, title)}
                         </div>
                       </div>
                       {/* ITEM 2. Was `flex items-center gap-2 shrink-0`. This card lives in a
@@ -2350,6 +2477,7 @@ function PartnerPoolPageInner() {
                           {row.partnerEmail}
                           {row.invitationSentAt && <span> · Invited {formatDateTime(row.invitationSentAt)}</span>}
                         </div>
+                        {renderExpertiseLine(row.id, row.partnerCompany || row.partnerName || row.vendorName || row.partnerEmail)}
                       </div>
                       {/* A claimed contact now stays in this column until they accept, so the
                           profile they DO have needs a way in. The tier the page shows is decided
@@ -2431,6 +2559,10 @@ function PartnerPoolPageInner() {
                           {row.partnerEmail}
                           <span> · Added {formatDateTime(row.partnershipCreatedAt)}</span>
                         </div>
+                        {renderExpertiseLine(
+                          row.id,
+                          row.partnerCompany || row.partnerName || row.companyName || row.contactName || row.vendorName || row.partnerEmail
+                        )}
                       </div>
                       {/* ITEM 2. Same class as the Active card's control row: two full-size
                           buttons held at shrink-0 inside a one-third-width column. Checked at
@@ -3093,11 +3225,28 @@ function PartnerPoolPageInner() {
             onSave={editingPartner?.id ? handleUpdatePartner : handleAddPartner}
             saving={addPartnerSaving}
             error={addPartnerError}
+            expertiseTags={expertise.available && !isDemo ? expertise.tags : null}
             onClose={() => {
               setShowAddPartnerModal(false)
               setEditingPartner(null)
               setAddPartnerError(null)
             }}
+          />
+        )}
+
+        {/* Migration 125: edit one pool row's expertise, and the admin rename and merge. */}
+        <ExpertiseEditDialog
+          target={expertiseEditTarget}
+          expertise={expertise}
+          onClose={() => setExpertiseEditTarget(null)}
+          onSaved={() => void reloadExpertise()}
+        />
+        {expertise.isAdmin && (
+          <ExpertiseManageDialog
+            open={expertiseManageOpen}
+            expertise={expertise}
+            onClose={() => setExpertiseManageOpen(false)}
+            onChanged={() => void reloadExpertise()}
           />
         )}
         
@@ -3194,13 +3343,17 @@ function AddEditPartnerModal({
   onClose,
   saving,
   error,
+  expertiseTags,
 }: {
   partner: Partial<Partner> | null
-  onSave: (data: PoolContactFormData) => void
+  onSave: (data: PoolContactFormData, expertise: ExpertiseSelection) => void
   onClose: () => void
   saving?: boolean
   error?: string | null
+  /** Migration 125 vocabulary; null hides the Expertise section (demo, or 125 not applied). */
+  expertiseTags?: ExpertiseTag[] | null
 }) {
+  const [expertiseSelection, setExpertiseSelection] = useState<ExpertiseSelection>(EMPTY_EXPERTISE_SELECTION)
   // Editing only ever applies to a demo fixture (see handleUpdatePartner) - its single
   // `name` field is split across companyName/contactName here for editing convenience,
   // with companyName taking the value since that's what the pool cards display.
@@ -3322,6 +3475,16 @@ function AddEditPartnerModal({
             />
           </div>
 
+          {expertiseTags && !partner?.id && (
+            <div>
+              <h3 className="font-mono text-2xs uppercase text-foreground-muted mb-1">Expertise</h3>
+              <p className="text-xs text-foreground-muted mb-3">
+                What this vendor is good at, in your team&apos;s words. Only your organization sees these.
+              </p>
+              <ExpertisePicker tags={expertiseTags} value={expertiseSelection} onChange={setExpertiseSelection} disabled={saving} />
+            </div>
+          )}
+
           {error && <p className="text-xs text-red-400">{error}</p>}
 
           <div className="flex gap-3 pt-4 border-t border-border">
@@ -3333,7 +3496,7 @@ function AddEditPartnerModal({
               Cancel
             </Button>
             <Button
-              onClick={() => onSave(formData)}
+              onClick={() => onSave(formData, expertiseSelection)}
               disabled={!canSave || saving}
               className="flex-1 bg-accent text-accent-foreground hover:bg-accent/90"
             >
