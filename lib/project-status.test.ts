@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { mapDbProjectToMaster } from "./project-mapper"
-import { projectStatusButtons, statusAfterAward, statusChange } from "./project-status"
+import { isAcceptedProjectStatus, isStatusRefusal, projectStatusButtons, statusAfterAward, statusChange } from "./project-status"
 
 // --- an award ------------------------------------------------------------------------------------
 for (const s of ["draft", "onboarding", "Draft"]) assert.equal(statusAfterAward(s), "active", s)
@@ -31,5 +31,14 @@ assert.deepStrictEqual(projectStatusButtons("cancelled"), ["cancelled", ...CHOIC
 for (const s of ["draft", "active", "paused", "cancelled", "on_hold", null]) assert.deepStrictEqual(statusChange(s, s), {}, `untouched: ${s}`)
 assert.deepStrictEqual(statusChange("paused", "active"), { status: "active" })
 assert.deepStrictEqual(statusChange(null, "draft"), { status: "draft" })
+
+// --- what the route accepts ------------------------------------------------------------------------
+for (const s of [...CHOICES, "paused", "cancelled"]) assert.equal(isAcceptedProjectStatus(s), true, s)
+for (const s of ["open", "in_progress", "Active", "archived", "", null, undefined, 1, ["active"]]) assert.equal(isAcceptedProjectStatus(s), false, String(s))
+assert.equal(isAcceptedProjectStatus(statusAfterAward("draft")), true)
+assert.equal(isStatusRefusal({ status: "paused" }, { code: "23514" }), true)
+assert.equal(isStatusRefusal({ name: "x" }, { code: "23514" }), false)
+assert.equal(isStatusRefusal({ status: "active" }, { code: "42501" }), false)
+assert.equal(isStatusRefusal({ status: "active" }, null), false)
 
 console.log("project-status: all passed")

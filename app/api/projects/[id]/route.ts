@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { reconcileProjectClientFields } from '@/lib/clients-server'
+import { PROJECT_STATUS_REFUSED, isAcceptedProjectStatus, isStatusRefusal } from '@/lib/project-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,6 +70,9 @@ export async function PATCH(
     for (const key of allowed) {
       if (key in body) updates[key] = body[key] ?? null
     }
+    if ('status' in updates && !isAcceptedProjectStatus(updates.status)) {
+      return NextResponse.json({ error: PROJECT_STATUS_REFUSED }, { status: 400 })
+    }
 
     if ('client_id' in body || 'client_name' in body) {
       const reconciled = await reconcileProjectClientFields(supabase, callerOrgIds, {
@@ -95,6 +99,10 @@ export async function PATCH(
       .select('*')
       .single()
 
+    if (isStatusRefusal(updates, error)) {
+      console.error('[api/projects/[id]] PATCH: the database refused the status', { status: updates.status })
+      return NextResponse.json({ error: PROJECT_STATUS_REFUSED }, { status: 400 })
+    }
     if (error || !project) {
       return NextResponse.json({ error: 'Update failed' }, { status: 500 })
     }

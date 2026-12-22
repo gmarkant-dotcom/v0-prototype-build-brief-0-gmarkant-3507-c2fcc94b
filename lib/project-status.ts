@@ -12,6 +12,23 @@
 export const PROJECT_STATUS_CHOICES = ["draft", "onboarding", "active", "on_hold", "completed"] as const
 
 /**
+ * What PATCH /api/projects/[id] accepts: the choices, plus the two stored statuses the screen does not
+ * offer. If the database's own list is shorter, its refusal (23514) gets the same plain message.
+ */
+const ACCEPTED_STATUSES: readonly string[] = [...PROJECT_STATUS_CHOICES, "paused", "cancelled"]
+
+export function isAcceptedProjectStatus(value: unknown): value is string {
+  return typeof value === "string" && ACCEPTED_STATUSES.includes(value)
+}
+
+export const PROJECT_STATUS_REFUSED = "That project status is not allowed. Choose draft, onboarding, active, on hold or completed."
+
+/** The database refused a write that carried a status because of a CHECK. */
+export function isStatusRefusal(updates: Record<string, unknown>, error: unknown): boolean {
+  return "status" in updates && (error as { code?: unknown } | null)?.code === "23514"
+}
+
+/**
  * The buttons for one project: the choices, plus the project's own stored status when it is not one of
  * them (paused, cancelled), so the screen never shows a different status from the one saved.
  */
