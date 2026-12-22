@@ -26,12 +26,12 @@ Short words used below:
 Every API route builds a Supabase server client over the browser's cookies
 (`lib/supabase/server.ts:9-34`) and asks Supabase who the user is
 (`lib/api-auth.ts:30-38`). The middleware does not refresh sessions for `/api` paths
-(`middleware.ts:182`), so a route sees exactly the cookie the caller sent.
+(`middleware.ts:178`), so a route sees exactly the cookie the caller sent.
 
 Agency routes then apply gate **G1**: the caller's active organization must be a lead agency AND paid
 (`organizations.is_lead_agency`, `organizations.is_paid`), resolved from the session, never from a role
 column (`lib/api-auth.ts:44-104`, `lib/entitlements.ts`). Vendor routes check that the caller acts as a
-partner (`lib/api-auth.ts:137-139`).
+partner (`lib/api-auth.ts:138-140`).
 
 **Consequence for a test tool:** a test user is a real Supabase account with a password. Signing in
 with that password produces the same cookie a browser holds, and every route accepts it. No new or
