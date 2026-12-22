@@ -6,7 +6,7 @@
  * name, so a row alone would lose what the person typed.
  */
 export const CONTACT_NOT_SENT =
-  "Your message was not sent. Everything you typed is still in the form. Please try again, or email support@withligament.com."
+  "Your message was not sent. Everything you typed is still in the form. Please try again, or email hello@withligament.com."
 
 export function contactOutcome(emailAccepted: boolean): { status: number; body: { success: true } | { error: string } } {
   return emailAccepted ? { status: 200, body: { success: true } } : { status: 502, body: { error: CONTACT_NOT_SENT } }
