@@ -1,8 +1,9 @@
 -- =====================================================================
 -- 126 PRE-APPLY TEST. ONE PASTE. APPLIES 126, WRITES, READS, THEN ROLLS BACK.
 --
--- AUTHORED 2026-12-22 on fix/project-vendor-visibility (unattended run). Run against a local embedded
--- Postgres (PGlite) with stub tables, never against the live database. OWNER-RUN, in the Supabase SQL
+-- AUTHORED 2026-12-22 on fix/project-vendor-visibility, CORRECTED the same day to sit on top of 122
+-- (unattended runs). Run against a local copy of the live structure with fictional rows, never against
+-- the live database. 122, 123 AND 125 GO FIRST; without 122 the pre-flight refuses. OWNER-RUN, in the Supabase SQL
 -- Editor.
 --
 -- The migration code inside the $m126$ string is 126_project_vendor_visibility.sql from the line
@@ -13,8 +14,9 @@
 -- HOW TO READ THE RESULT. It ALWAYS ends in a red error box: that is the rollback. Read the first line.
 --   SAFE TO APPLY 126.      every assertion passed.
 --   DO NOT APPLY 126 ...    read the FAIL or INCONCLUSIVE rows.
---   126 ITSELF RAISED ...   the migration refused or failed. Nothing else was judged; the box holds the
---                           database's own error with its detail, hint and context.
+--                           If it says THE MIGRATION ITSELF RAISED, the migration refused or failed:
+--                           nothing else was judged; the box holds the database's own error with its
+--                           code, detail, hint and context.
 --
 -- WHAT IT DOES. It picks one live agency and vendor pair, adds eight throwaway projects of that agency
 -- (one owned by a third organization) with marked budgets, descriptions and client names, and links
@@ -27,10 +29,11 @@
 --   V  an awarded vendor reads no budget_range or description by any path, and still reads the eight
 --      fields its pages need, after the relationship ends too; an invited, accepted or declined vendor
 --      reads nothing of the project.
---   W  a vendor cannot write its own award or move an assignment, and can still accept or decline.
+--   W  a vendor cannot write its own award or move an assignment, and can still accept or decline (122's
+--      guard, before and after); it still posts a status update on awarded work, and on nothing else.
 --   U, N  an unrelated signed-in user and anon read nothing.
 --   A, G  the agency and the service role are unchanged.
---   S  the scan of every readable table, the policies, the grants, the function, the guard, the rows.
+--   S  the scan of every readable table, the policies, the grants, the function, 122's guards, the rows.
 --
 -- LESSONS APPLIED (118-121): subjects come from partnerships.vendor_org_id; every "char" catalog column
 -- is cast to text; no TEMP table and no pg_temp function; the final RAISE carries the whole result.
@@ -38,7 +41,7 @@
 
 DO $test$
 DECLARE
-  c_expected CONSTANT integer := 56;
+  c_expected CONSTANT integer := 65;
   v_body     CONSTANT text := $m126$
 -- >>> 126 BODY START
 -- ---------------------------------------------------------------------
@@ -57,6 +60,25 @@ BEGIN
 
   IF to_regprocedure('public.current_user_org_ids()') IS NULL THEN
     RAISE EXCEPTION '126 refuses to run: public.current_user_org_ids() does not exist (079).' USING ERRCODE = 'LG126';
+  END IF;
+
+  -- 122 is applied. Its assignment guard keeps a vendor from writing the award this file trusts, and its
+  -- status update guard is re-created below, so both must be the ones 122 wrote (or 126, on a re-run).
+  SELECT string_agg(w.g, ', ' ORDER BY w.g) INTO v_list
+    FROM (VALUES ('project_assignments', 'project_assignments_write_guard', '%NEW.status NOT IN (''accepted'', ''declined'')%'),
+                 ('partner_status_updates', 'partner_status_updates_write_guard', '%v_ps_lead IS DISTINCT FROM v_lead_new%')) AS w(t, g, has)
+   WHERE NOT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+                      WHERE t.tgrelid = to_regclass('public.' || w.t) AND t.tgname::text = w.g
+                        AND t.tgenabled::text = 'O' AND t.tgtype = 23
+                        AND p.pronamespace = 'public'::regnamespace AND p.proname::text = w.g AND p.prosrc LIKE w.has);
+  IF v_list IS NOT NULL THEN
+    RAISE EXCEPTION '126 refuses to run: migration 122 is not applied as written (missing, disabled or different: %). Apply 122 first.', v_list
+      USING ERRCODE = 'LG126';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'public.project_assignments'::regclass
+              AND t.tgname = 'project_assignments_vendor_award_guard') THEN
+    RAISE EXCEPTION '126 refuses to run: project_assignments_vendor_award_guard exists (the first version of 126). Two guards would disagree. Run that version''s down file first.'
+      USING ERRCODE = 'LG126';
   END IF;
 
   SELECT string_agg(w.t || '.' || w.c, ', ' ORDER BY w.t, w.c) INTO v_list
@@ -174,72 +196,115 @@ GRANT  EXECUTE ON FUNCTION public.vendor_awarded_projects(uuid[]) TO authenticat
 
 
 -- ---------------------------------------------------------------------
--- 2. A VENDOR CANNOT WRITE ITS OWN AWARD. See the header.
+-- 2. 122's STATUS UPDATE GUARD, reading the project's organization where a vendor still can. See the
+--    header. CREATE OR REPLACE keeps its owner, its trigger and its revoked EXECUTE.
 -- ---------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.project_assignments_vendor_award_guard()
+CREATE OR REPLACE FUNCTION public.partner_status_updates_write_guard()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $fn$
 DECLARE
-  v_offending text;
+  -- The vendor content allow-list, and the links the chain below ties together.
+  v_allow     CONSTANT text[] := ARRAY['status', 'budget_status', 'completion_pct', 'notes', 'updated_at'];
+  v_links     CONSTANT text[] := ARRAY['id', 'project_assignment_id', 'project_id', 'partnership_id'];
+  v_lead_new  uuid;
+  v_lead_old  uuid;
+  v_pa_status text;
+  v_ps_status text;
+  v_ps_lead   uuid;
+  v_off       text;
 BEGIN
-  -- 118's trusted path: the service role, migrations, the SQL Editor. Untouched.
   IF auth.uid() IS NULL AND current_user NOT IN ('anon', 'authenticated') THEN
     RETURN NEW;
   END IF;
 
-  -- A member of the partnership's lead organization, before AND after the write: the agency. Untouched.
-  IF EXISTS (SELECT 1 FROM public.partnerships ps
-              WHERE ps.id = NEW.partnership_id AND ps.lead_org_id IN (SELECT public.current_user_org_ids()))
-     AND (TG_OP = 'INSERT'
-          OR EXISTS (SELECT 1 FROM public.partnerships ps
-                      WHERE ps.id = OLD.partnership_id AND ps.lead_org_id IN (SELECT public.current_user_org_ids()))) THEN
+  SELECT pr.org_id INTO v_lead_new FROM public.projects pr WHERE pr.id = NEW.project_id;
+  IF TG_OP = 'UPDATE' THEN
+    SELECT pr.org_id INTO v_lead_old FROM public.projects pr WHERE pr.id = OLD.project_id;
+  END IF;
+
+  -- The agency (it resolves). Untouched.
+  IF coalesce(v_lead_new IN (SELECT public.current_user_org_ids()), false)
+     AND (TG_OP = 'INSERT' OR coalesce(v_lead_old IN (SELECT public.current_user_org_ids()), false)) THEN
     RETURN NEW;
   END IF;
 
-  -- Everyone else is a vendor session here.
-  IF TG_OP = 'INSERT' THEN
-    RAISE EXCEPTION 'Only the lead agency can assign a project.' USING ERRCODE = '42501';
+  -- Ruling 22 (a): a vendor's status update is never edited. The policy stays, so this is loud.
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'A posted status update cannot be changed.'
+      USING ERRCODE = '42501',
+            DETAIL  = 'Post a new status update instead (migration 122, ruling 22).';
   END IF;
 
-  SELECT o.key INTO v_offending
-    FROM jsonb_each(to_jsonb(OLD) - ARRAY['status', 'updated_at']) o
-    LEFT JOIN jsonb_each(to_jsonb(NEW) - ARRAY['status', 'updated_at']) n ON n.key = o.key
-   WHERE n.value IS DISTINCT FROM o.value
-   ORDER BY o.key
+  SELECT n.key INTO v_off
+    FROM jsonb_each(to_jsonb(NEW) - v_allow - v_links - 'is_resolved'::text - 'created_at'::text) n
+   WHERE n.value <> 'null'::jsonb
+   ORDER BY n.key
    LIMIT 1;
-  IF v_offending IS NOT NULL THEN
-    RAISE EXCEPTION 'A vendor cannot change project_assignments.%.', v_offending
+  IF v_off IS NULL AND NEW.is_resolved IS DISTINCT FROM false THEN
+    v_off := 'is_resolved';
+  END IF;
+  IF v_off IS NULL AND NEW.created_at IS DISTINCT FROM now() THEN
+    v_off := 'created_at';
+  END IF;
+  IF v_off IS NOT NULL THEN
+    RAISE EXCEPTION 'A vendor cannot set partner_status_updates.%.', v_off
       USING ERRCODE = '42501',
-            DETAIL  = 'A vendor may only accept or decline its own invitation (migration 126).';
+            DETAIL  = 'A vendor posts status, budget status, completion and notes; is_resolved is false and created_at is the default (migration 122).';
   END IF;
 
-  IF NEW.status IS DISTINCT FROM OLD.status
-     AND NOT coalesce(OLD.status = 'invited' AND NEW.status IN ('accepted', 'declined'), false) THEN
-    RAISE EXCEPTION 'A vendor cannot move an assignment from % to %.', coalesce(OLD.status::text, 'NULL'), coalesce(NEW.status::text, 'NULL')
+  -- One chain: the assignment is on this project and partnership, the partnership is the caller's,
+  -- and it is led by the project's organization.
+  SELECT pa.status, p.status, p.lead_org_id INTO v_pa_status, v_ps_status, v_ps_lead
+    FROM public.project_assignments pa
+    JOIN public.partnerships p ON p.id = pa.partnership_id
+   WHERE pa.id = NEW.project_assignment_id
+     AND pa.project_id = NEW.project_id
+     AND pa.partnership_id = NEW.partnership_id
+     AND p.vendor_org_id IN (SELECT public.current_user_org_ids());
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'A status update must be on your own assignment on that project.'
       USING ERRCODE = '42501',
-            DETAIL  = 'A vendor may only accept or decline its own invitation. The award is the agency''s (migration 126).';
+            DETAIL  = 'project_assignment_id, project_id and partnership_id must name one assignment of the caller''s partnership, led by the project''s organization (migration 122).';
+  END IF;
+  IF v_pa_status IS DISTINCT FROM 'awarded' THEN
+    RAISE EXCEPTION 'Status updates are posted on awarded work only.'
+      USING ERRCODE = '42501',
+            DETAIL  = format('The assignment is %s; it must be awarded (migration 122, ruling 20).', coalesce(v_pa_status, 'NULL'));
+  END IF;
+  -- Migration 126: a vendor no longer reads public.projects, so the project's organization comes from the
+  -- one function that shows a vendor its awarded projects. The rule is 122's, unchanged: the project
+  -- belongs to the partnership's lead. No row means it does not, and the write is refused.
+  SELECT (v ->> 'org_id')::uuid INTO v_lead_new FROM public.vendor_awarded_projects(ARRAY[NEW.project_id]) v;
+  IF v_lead_new IS NULL OR v_ps_lead IS DISTINCT FROM v_lead_new THEN
+    RAISE EXCEPTION 'A status update must be on your own assignment on that project.'
+      USING ERRCODE = '42501',
+            DETAIL  = 'project_assignment_id, project_id and partnership_id must name one assignment of the caller''s partnership, led by the project''s organization (migration 122).';
+  END IF;
+  IF v_ps_status = 'removed' THEN
+    RAISE EXCEPTION 'This partnership was removed, so it cannot post status updates.'
+      USING ERRCODE = '42501',
+            DETAIL  = 'partnerships.status is removed (migration 122, ruling 21).';
+  END IF;
+  -- Ruling 23 (a): the agency UI marks notes with this prefix as "Agency set".
+  IF left(ltrim(coalesce(NEW.notes, '')), 17) = '[Agency override]' THEN
+    RAISE EXCEPTION 'Notes cannot start with [Agency override].'
+      USING ERRCODE = '42501',
+            DETAIL  = 'That prefix marks an agency-set status (migration 122, ruling 23).';
   END IF;
 
   RETURN NEW;
 END;
 $fn$;
 
-COMMENT ON FUNCTION public.project_assignments_vendor_award_guard() IS
-  'Migration 126. BEFORE INSERT OR UPDATE on project_assignments, vendor sessions only. A vendor may move '
-  'its own invited assignment to accepted or declined and touch updated_at; everything else is 42501. '
-  'vendor_awarded_projects() trusts the award, so a vendor must not be able to write it.';
-
-REVOKE EXECUTE ON FUNCTION public.project_assignments_vendor_award_guard() FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.project_assignments_vendor_award_guard() FROM anon;
-REVOKE EXECUTE ON FUNCTION public.project_assignments_vendor_award_guard() FROM authenticated;
-
-CREATE OR REPLACE TRIGGER project_assignments_vendor_award_guard
-  BEFORE INSERT OR UPDATE ON public.project_assignments
-  FOR EACH ROW
-  EXECUTE FUNCTION public.project_assignments_vendor_award_guard();
+COMMENT ON FUNCTION public.partner_status_updates_write_guard() IS
+  'Migrations 122 and 126 (126: a vendor''s project owner is read through vendor_awarded_projects). BEFORE INSERT OR UPDATE on partner_status_updates, vendor sessions only (not a member of '
+  'the project''s organization before and after). Insert: content columns only, is_resolved false, created_at '
+  'the default; the assignment, project and partnership form one chain led by the project''s organization; '
+  'the assignment is awarded (ruling 20); the partnership is not removed (ruling 21); notes do not start with '
+  '[Agency override] (ruling 23). Update: refused (ruling 22).';
 
 
 -- ---------------------------------------------------------------------
@@ -269,10 +334,13 @@ BEGIN
     RAISE EXCEPTION '126 stopped: projects does not carry exactly the four agency policies. Nothing was committed.' USING ERRCODE = 'LG126';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger t
-                  WHERE t.tgrelid = 'public.project_assignments'::regclass AND t.tgname = 'project_assignments_vendor_award_guard'
-                    AND t.tgenabled::text = 'O' AND t.tgtype = 23) THEN
-    RAISE EXCEPTION '126 stopped: project_assignments_vendor_award_guard is missing, disabled or not BEFORE INSERT OR UPDATE FOR EACH ROW. Nothing was committed.'
+  IF (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+       WHERE t.tgenabled::text = 'O' AND t.tgtype = 23 AND NOT p.prosecdef
+         AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+         AND ((t.tgrelid = 'public.project_assignments'::regclass AND t.tgname = 'project_assignments_write_guard')
+           OR (t.tgrelid = 'public.partner_status_updates'::regclass AND t.tgname = 'partner_status_updates_write_guard'
+               AND p.prosrc LIKE '%vendor_awarded_projects%'))) <> 2 THEN
+    RAISE EXCEPTION '126 stopped: a 122 guard is missing, disabled, executable by users, or does not read as this file wrote it. Nothing was committed.'
       USING ERRCODE = 'LG126';
   END IF;
 
@@ -327,7 +395,7 @@ $m126$;
   c_acl CONSTANT text := $q$SELECT md5(coalesce((SELECT string_agg(c.relname || ':' || coalesce(c.relacl::text, ''), E'\n' ORDER BY c.relname) FROM pg_class c
          WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'v', 'm', 'p', 'f')), ''))
        || md5(coalesce((SELECT string_agg(p.oid::regprocedure::text || ':' || coalesce(p.proacl::text, ''), E'\n' ORDER BY p.oid::regprocedure::text) FROM pg_proc p
-         WHERE p.pronamespace = 'public'::regnamespace AND p.proname NOT IN ('vendor_awarded_projects', 'project_assignments_vendor_award_guard')), ''))$q$;
+         WHERE p.pronamespace = 'public'::regnamespace AND p.proname <> 'vendor_awarded_projects'), ''))$q$;
   c_rows CONSTANT text := $q$SELECT md5(coalesce((SELECT string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id) FROM public.projects x), ''))
        || md5(coalesce((SELECT string_agg(to_jsonb(x)::text, E'\n' ORDER BY x.id) FROM public.project_assignments x), ''))$q$;
 
@@ -405,18 +473,27 @@ BEGIN
     ARRAY['V17', 'function: awarded by an organization that does not own it', 'vendor', 'ox', '', '', replace(q_fn, '{P}', '{X}'), 'E:42883', 'OK:0'],
     ARRAY['V18', 'function: awarded, relationship ended, still visible', 'vendor', '', s_end, '', replace(q_fn, '{P}', '{AW}'), 'E:42883', 'OK:1'],
     ARRAY['V19', 'relationship ended: the budget', 'vendor', '', s_end, '', replace(q_bud, '{P}', '{AW}'), 'OK:LG126-BUDGET', 'OK:NO ROW'],
+    ARRAY['V21', 'function: awarded, then withdrawn by the agency', 'vendor', '', $q$UPDATE public.project_assignments SET status = 'withdrawn' WHERE project_id = '{AW}' AND partnership_id = '{PS}'$q$, '', replace(q_fn, '{P}', '{AW}'), 'E:42883', 'OK:0'],
     ARRAY['V20', 'vendor still reads its own assignment', 'vendor', '', '', '', $q$SELECT status::text FROM public.project_assignments WHERE project_id = '{INV}'$q$, 'OK:invited', 'OK:invited'],
     -- W. What a vendor writes.
-    ARRAY['W1',  'invited vendor awards itself, then reads the client', 'vendor', '', '', replace(replace(q_set, '{P}', '{INV}'), '{SET}', $q$status = 'awarded', awarded_at = now()$q$), $q$SELECT client_name FROM public.projects WHERE id = '{INV}'$q$, 'OK:LG126-CLIENT OR E:42501', 'E:42501'],
-    ARRAY['W2',  'declined vendor sets its status to awarded', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{DEC}'), '{SET}', $q$status = 'awarded'$q$), 'OK:1 OR E:42501', 'E:42501'],
-    ARRAY['W3',  'accepted vendor sets its status to completed', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{ACC}'), '{SET}', $q$status = 'completed'$q$), 'OK:1 OR E:42501', 'E:42501'],
-    ARRAY['W4',  'vendor sets awarded_at', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{CON}'), '{SET}', $q$awarded_at = now()$q$), 'OK:1 OR E:42501', 'E:42501'],
-    ARRAY['W5',  'vendor moves its award to another project', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{AW}'), '{SET}', $q$project_id = '{NON}'$q$), 'OK:1 OR E:42501', 'E:42501'],
-    ARRAY['W6',  'vendor reopens a declined invitation', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{DEC}'), '{SET}', $q$status = 'invited'$q$), 'OK:1 OR E:42501', 'E:42501'],
+    ARRAY['W1',  'invited vendor awards itself, then reads the client', 'vendor', '', '', replace(replace(q_set, '{P}', '{INV}'), '{SET}', $q$status = 'awarded', awarded_at = now()$q$), $q$SELECT client_name FROM public.projects WHERE id = '{INV}'$q$, 'E:42501', 'E:42501'],
+    ARRAY['W2',  'declined vendor sets its status to awarded', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{DEC}'), '{SET}', $q$status = 'awarded'$q$), 'E:42501', 'E:42501'],
+    ARRAY['W3',  'accepted vendor sets its status to completed', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{ACC}'), '{SET}', $q$status = 'completed'$q$), 'E:42501', 'E:42501'],
+    ARRAY['W4',  'vendor sets awarded_at', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{CON}'), '{SET}', $q$awarded_at = now()$q$), 'E:42501', 'E:42501'],
+    ARRAY['W5',  'vendor moves its award to another project', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{AW}'), '{SET}', $q$project_id = '{NON}'$q$), 'E:42501', 'E:42501'],
+    ARRAY['W6',  'vendor reopens a declined invitation', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{DEC}'), '{SET}', $q$status = 'invited'$q$), 'E:42501', 'E:42501'],
     ARRAY['W7',  'vendor inserts an assignment', 'vendor', '', '', '', $q$WITH i AS (INSERT INTO public.project_assignments (project_id, partnership_id, status) VALUES ('{NON}', '{PS}', 'awarded') RETURNING 1) SELECT count(*)::text FROM i$q$, 'E:42501', 'E:42501'],
     ARRAY['W8',  'vendor accepts an invitation (the app''s write)', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{INV}'), '{SET}', $q$status = 'accepted', updated_at = now()$q$), 'OK:1', 'OK:1'],
     ARRAY['W9',  'vendor declines an invitation (the app''s write)', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{INV}'), '{SET}', $q$status = 'declined', updated_at = now()$q$), 'OK:1', 'OK:1'],
     ARRAY['W10', 'vendor updates the project', 'vendor', '', '', '', $q$WITH u AS (UPDATE public.projects SET name = 'x' WHERE id = '{AW}' RETURNING 1) SELECT count(*)::text FROM u$q$, 'OK:0', 'OK:0'],
+    ARRAY['W11', 'vendor withdraws its awarded assignment', 'vendor', '', '', '', replace(replace(q_set, '{P}', '{AW}'), '{SET}', $q$status = 'withdrawn'$q$), 'E:42501', 'E:42501'],
+    ARRAY['W12', 'vendor moves a withdrawn assignment back to awarded', 'vendor', '', $q$UPDATE public.project_assignments SET status = 'withdrawn' WHERE project_id = '{AW}' AND partnership_id = '{PS}'$q$, '', replace(replace(q_set, '{P}', '{AW}'), '{SET}', $q$status = 'awarded'$q$), 'E:42501', 'E:42501'],
+    ARRAY['W13', 'vendor posts a status update on awarded work', 'vendor', '', '', '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{AW}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{AW}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'OK:1', 'OK:1'],
+    ARRAY['W14', 'vendor posts after the relationship ended', 'vendor', '', s_end, '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{AW}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{AW}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'OK:1', 'OK:1'],
+    ARRAY['W15', 'vendor posts on a removed partnership', 'vendor', '', $q$UPDATE public.partnerships SET status = 'removed' WHERE id = '{PS}'$q$, '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{AW}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{AW}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'E:42501', 'E:42501'],
+    ARRAY['W16', 'vendor posts on an accepted, not awarded, assignment', 'vendor', '', '', '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{ACC}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{ACC}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'E:42501', 'E:42501'],
+    ARRAY['W17', 'vendor posts naming another project', 'vendor', '', '', '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{NON}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{AW}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'E:42501', 'E:42501'],
+    ARRAY['W18', 'vendor posts on an award the project owner did not make', 'vendor', 'ox', '', '', $q$WITH i AS (INSERT INTO public.partner_status_updates (project_assignment_id, project_id, partnership_id, status, budget_status, completion_pct, notes) SELECT a.id, '{X}', a.partnership_id, 'on_track', 'on_budget', 40, 'LG126 note' FROM public.project_assignments a WHERE a.project_id = '{X}' AND a.partnership_id = '{PS}' RETURNING 1) SELECT count(*)::text FROM i$q$, 'E:42501', 'E:42501'],
     -- U. A signed-in user of neither organization. N. anon.
     ARRAY['U1',  'unrelated user reads any of the eight rows', 'other', 'un', '', '', q_ours, 'OK:0', 'OK:0'],
     ARRAY['U2',  'unrelated user calls the function', 'other', 'un', '', '', replace(q_fn, '{P}', '{AW}'), 'E:42883', 'OK:0'],
@@ -520,8 +597,17 @@ BEGIN
       EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_msg = MESSAGE_TEXT, v_detail = PG_EXCEPTION_DETAIL,
                                 v_hint = PG_EXCEPTION_HINT, v_ctx = PG_EXCEPTION_CONTEXT;
-        RAISE EXCEPTION E'126 ITSELF RAISED. DO NOT APPLY.  Nothing else was judged, and everything was rolled back.\nSQLSTATE : %\nMESSAGE  : %\nDETAIL   : %\nHINT     : %\nCONTEXT  : %',
-          v_state, v_msg, coalesce(nullif(v_detail, ''), '-'), coalesce(nullif(v_hint, ''), '-'), v_ctx;
+        RAISE EXCEPTION '%', E'\n=====================================================\n'
+          || E'DO NOT APPLY 126.  THE MIGRATION ITSELF RAISED, so phase 2 did not run and nothing else is reported.\n'
+          || E'=====================================================\n'
+          || 'SQLSTATE : ' || v_state || E'\n'
+          || 'MESSAGE  : ' || v_msg || E'\n'
+          || 'DETAIL   : ' || coalesce(nullif(v_detail, ''), '(none)') || E'\n'
+          || 'HINT     : ' || coalesce(nullif(v_hint, ''), '(none)') || E'\n'
+          || 'CONTEXT  : ' || coalesce(nullif(replace(v_ctx, v_body, '(the inlined 126 body)'), ''), '(none)') || E'\n'
+          || E'LG126 is the pre-flight or post-check refusing on purpose: read the message. Any other code is a fault in the file.\n'
+          || E'If it is a syntax error with no line above: run the migration file itself with COMMIT changed to ROLLBACK, which shows the line.\n'
+          || E'The transaction is rolled back with this error.\n';
       END;
       EXECUTE c_rows INTO v_rows_after;
     END IF;
@@ -563,7 +649,7 @@ BEGIN
   s_id := ARRAY['S1  scan as the vendor: found in projects before, nowhere after', 'S2  scan as the unrelated user: nowhere, before and after',
                 'S3  scan as anon: nowhere, before and after', 'S4  no elevated function open to users names budget_range',
                 'S5  public policy count down by exactly one; second run changes none', 'S6  no other policy changed', 'S7  projects carries exactly the four agency policies',
-                'S8  function: definer, stable, pinned, authenticated only', 'S9  guard: invoker, pinned, nobody EXECUTE; trigger enabled, BEFORE INS/UPD',
+                'S8  function: definer, stable, pinned, authenticated only', 'S9  one assignment guard, 122''s; both 122 guards invoker, pinned, no EXECUTE',
                 'S10 no other grant changed', 'S11 no project or assignment row changed by 126'];
   s_ok := ARRAY[
     -- Before: projects must be among the hits (a view with the caller's rights may repeat them). After: none anywhere.
@@ -576,11 +662,12 @@ BEGIN
     (SELECT string_agg(policyname::text, ',' ORDER BY policyname COLLATE "C") FROM pg_policies WHERE schemaname = 'public' AND tablename = 'projects')
       = 'projects_agency_delete,projects_agency_insert,projects_agency_select,projects_agency_update',
     coalesce(v_ok, false),
-    coalesce((SELECT count(*) = 1 AND bool_and(NOT p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=public, pg_temp'
+    coalesce((SELECT count(*) = 2 AND bool_and(NOT p.prosecdef AND array_to_string(p.proconfig, ',') = 'search_path=public, pg_temp'
                 AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE') AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
-                AND t.tgenabled::text = 'O' AND t.tgtype = 23)
+                AND t.tgenabled::text = 'O' AND t.tgtype = 23 AND p.proname = t.tgname
+                AND (p.prosrc LIKE '%vendor_awarded_projects%') = (t.tgname = 'partner_status_updates_write_guard'))
                 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
-               WHERE t.tgrelid = 'public.project_assignments'::regclass AND t.tgname = 'project_assignments_vendor_award_guard'), false),
+               WHERE t.tgrelid IN ('public.project_assignments'::regclass, 'public.partner_status_updates'::regclass) AND NOT t.tgisinternal), false),
     v_acl_before = v_acl_after,
     v_rows_before = v_rows_after];
   s_note := ARRAY[format('(before %s ; after %s)', v_scan[1], v_scan[4]), format('(before %s ; after %s)', v_scan[2], v_scan[5]),

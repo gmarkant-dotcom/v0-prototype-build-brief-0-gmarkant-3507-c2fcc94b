@@ -5,8 +5,8 @@
 -- Postgres and no credentials in the authoring session. The pre-apply test (123_preapply_test.sql)
 -- is also the parse check. OWNER-RUN, in the Supabase SQL Editor.
 -- Plan: docs/budget-actuals-feeder-plan.md and its owner rulings of 2026-10-14.
--- Report: docs/actuals-feeder-p1-report.md. 122 is reserved for the vendor write pass 2; this file
--- does not depend on it and does not pin the public policy count, so 122 and 123 apply in either order.
+-- Report: docs/actuals-feeder-p1-report.md. ORDER: 122 goes first. This file does not depend on 122, but
+-- 122 pins the public policy count at 161 and refuses once 123 has added its three.
 --
 -- SCOPE RULE (2026-11-06): PHASE 1 IS AGENCY-ONLY. An agency member uploads an invoice or receipt (or
 -- enters one by hand); it is extracted, matched to a project category or line, and lands as ledger
@@ -60,7 +60,7 @@
 --      42501 unless the project belongs to the caller's paid lead agency. EXECUTE revoked from PUBLIC
 --      and anon, granted to authenticated.
 --   No existing policy or grant changes. 104's guards, R3 functions and seven policies are untouched.
---   Public policies: N before, N + 3 after (161 -> 164 if 122 has not added any).
+--   Public policies: N before, N + 3 after (158 -> 161, because 122 goes first).
 --
 -- THE PRE-FLIGHT (LG123, fail-closed, inside the transaction; nothing is written when it refuses):
 --   * the trusted path (no end-user session);
@@ -101,8 +101,8 @@
 -- PRE-FLIGHT CAPTURE. READ-ONLY.
 -- =====================================================================
 --
--- P1. 121 IS PRESENT AND 123 IS NOT. EXPECTED: true, null, null, the public policy count (161 unless
---     122 is applied), and the column counts 9 and 15.
+-- P1. 121 IS PRESENT AND 123 IS NOT. EXPECTED: true, null, null, the public policy count (158,
+--     because 122 is applied), and the column counts 9 and 15.
 --   SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'partner_rfp_responses_vendor_write_guard'),
 --          to_regclass('public.budget_document_ingests'),
 --          to_regprocedure('public.budget_feeder_register_document(uuid, uuid, text, text, text, text, integer)'),

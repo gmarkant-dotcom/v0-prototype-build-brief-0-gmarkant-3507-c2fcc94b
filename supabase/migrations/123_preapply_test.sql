@@ -9,7 +9,7 @@
 -- BEGIN; and COMMIT;. Both files carry those two marker lines, so the copies can be compared
 -- mechanically. If you edit the migration, re-copy the marked block here and re-check.
 --
--- 071-121 ARE LIVE (122 may or may not be; this test does not care). This test applies only 123,
+-- 071-121 ARE LIVE AND 122 GOES FIRST (its pre-flight refuses once 123 is in). This test applies only 123,
 -- inside its own transaction, between phase 1 and phase 2.
 --
 -- LESSONS APPLIED (118-121): (1) subjects are selected through partnerships.vendor_org_id (never the
@@ -67,7 +67,9 @@
 -- READ THE FIRST LINE:
 --     "SAFE TO APPLY 123."       -> and only this (it names any INCONCLUSIVE-by-design rows).
 --     "DO NOT APPLY 123 YET."    -> INCONCLUSIVE or NO SUBJECT outside the by-design list.
---     "DO NOT APPLY 123."        -> an assertion FAILED, or the test is broken.
+--     "DO NOT APPLY 123."        -> an assertion FAILED, the test is broken, or THE MIGRATION ITSELF
+--                                   RAISED: then only that error is shown (code, message, detail,
+--                                   hint, context) and no assertion is listed.
 --
 -- EXPECTED COUNT: 72 scenarios + 8 self-checks + M = 81 assertions.
 --
@@ -185,7 +187,12 @@ DECLARE
   v_headline     text;
   v_verdict_text text;
   v_report       text;
-  v_apply_err    text[] := ARRAY[]::text[];
+  v_body         text;
+  v_err_state    text;
+  v_err_msg      text;
+  v_err_detail   text;
+  v_err_hint     text;
+  v_err_context  text;
   v_cls          text;
   v_exp          text;
   v_st           text;
@@ -647,7 +654,7 @@ BEGIN
       PERFORM set_config('request.jwt.claim.sub', '', true);
       EXECUTE v_rows_sql INTO v_rows_before;
       BEGIN
-        EXECUTE $m123$
+        v_body := $m123$
 -- >>> 123 BODY START
 -- ---------------------------------------------------------------------
 -- 0. FAIL-CLOSED PRE-FLIGHT, INSIDE THE TRANSACTION. Nothing is written before it.
@@ -1346,8 +1353,23 @@ END
 $post$;
 -- <<< 123 BODY END
         $m123$;
+        EXECUTE v_body;
       EXCEPTION WHEN OTHERS THEN
-        v_apply_err := v_apply_err || ('123 raised ' || SQLSTATE || ': ' || left(SQLERRM, 300));
+        -- The migration did not run, so phase 2 would only repeat the old behavior. Stop here and
+        -- report this one error, whole. The context quotes the migration's text; it is abbreviated.
+        GET STACKED DIAGNOSTICS v_err_state = RETURNED_SQLSTATE, v_err_msg = MESSAGE_TEXT, v_err_detail = PG_EXCEPTION_DETAIL,
+                                v_err_hint = PG_EXCEPTION_HINT, v_err_context = PG_EXCEPTION_CONTEXT;
+        RAISE EXCEPTION '%', E'\n=====================================================\n'
+          || E'DO NOT APPLY 123.  THE MIGRATION ITSELF RAISED, so phase 2 did not run and nothing else is reported.\n'
+          || E'=====================================================\n'
+          || 'SQLSTATE : ' || v_err_state || E'\n'
+          || 'MESSAGE  : ' || v_err_msg || E'\n'
+          || 'DETAIL   : ' || coalesce(nullif(v_err_detail, ''), '(none)') || E'\n'
+          || 'HINT     : ' || coalesce(nullif(v_err_hint, ''), '(none)') || E'\n'
+          || 'CONTEXT  : ' || coalesce(nullif(replace(v_err_context, v_body, '(the inlined 123 body)'), ''), '(none)') || E'\n'
+          || E'LG123 is the pre-flight or post-check refusing on purpose: read the message. Any other code is a fault in the file.\n'
+          || E'If it is a syntax error with no line above: run the migration file itself with COMMIT changed to ROLLBACK, which shows the line.\n'
+          || E'The transaction is rolled back with this error.\n';
       END;
       EXECUTE v_rows_sql INTO v_rows_after;
     END IF;
@@ -1518,13 +1540,9 @@ $post$;
   ---------------------------------------------------------------------
   -- VERDICT + REPORT. Self-checks outrank everything.
   ---------------------------------------------------------------------
-  IF array_length(v_apply_err, 1) IS NOT NULL THEN
-    v_fail := v_fail + 1;
-    v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('FAIL', 14) || array_to_string(v_apply_err, ' | ');
-  ELSE
-    v_pass := v_pass + 1;
-    v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('PASS', 14) || '(the inlined migration executed to the end)';
-  END IF;
+  -- M. Reached only when the inlined migration ran to the end: any error stops the test at the apply.
+  v_pass := v_pass + 1;
+  v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('PASS', 14) || '(the inlined migration executed to the end)';
   v_ran := v_ran + 1; v_logged := v_logged + 1;
 
   IF v_logged <> v_ran OR v_pass + v_fail + v_inconc <> v_logged OR v_ran <> c_expected + 1 OR v_iso_bad > 0 THEN
