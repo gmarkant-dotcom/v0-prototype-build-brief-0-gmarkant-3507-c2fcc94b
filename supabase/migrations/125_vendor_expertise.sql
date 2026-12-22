@@ -60,7 +60,7 @@
 --   * none of the four 125 objects exists yet (a second run is refused, not repeated);
 --   * partnerships.lead_org_id exists and partnerships carries an agency SELECT policy on it (the
 --     assignment INSERT check reads partnerships under the caller's policies).
---   The public policy count is NOT pinned: 122 to 124 are authored in parallel and may move it. It
+--   The public policy count is NOT pinned (161 before and 168 after, once 122 and 123 are in). It
 --   is captured here and the post-check requires exactly 7 more.
 --
 -- DOWN: 125_vendor_expertise_down.sql. Refuses while any tag exists unless
@@ -70,7 +70,7 @@
 -- STOP-GATE. EVERY ONE OF THESE MUST BE TRUE BEFORE YOU PASTE THIS FILE.
 -- =====================================================================
 --   [ ] The owner has confirmed R1, R2 and R3 above (docs/vendor-expertise-report.md section 8).
---   [ ] The migration number is free: 122, 123 and 124 are applied or still numbered below 125, and
+--   [ ] The migration number is free: 122 is applied (it pins the policy count, so it cannot follow 125), and
 --       docs/ambient-capture-design.md section 7 (which sketches a "125") has been renumbered.
 --   [ ] P1 below answers as EXPECTED.
 --   [ ] The pre-apply test's first line reads "SAFE TO APPLY 125." or "SAFE TO APPLY 125 (3
@@ -96,7 +96,7 @@
 -- =====================================================================
 --
 -- P1. 125 IS NOT PRESENT; THE HELPERS ARE. EXPECTED: null, null, null, null, non-null, non-null,
---     and the public policy count N (161 if nothing between 121 and 125 has moved it).
+--     and the public policy count N (161 after 122 and 123).
 --   SELECT to_regclass('public.vendor_expertise_tags'), to_regclass('public.vendor_expertise_assignments'),
 --          to_regprocedure('public.vendor_expertise_normalize(text)'),
 --          to_regprocedure('public.vendor_expertise_merge(uuid, uuid)'),
