@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
   const self = results.filter((r) => r.outcome === "self").length
   const errors = results.filter((r) => r.outcome === "error")
 
-  // Per-email flag map (already_on_ligament / domain_match_flagged / self) - the review UI
+  // Per-email flag map (already_on_ligament / domain_match_flagged / removed / self) - the review UI
   // (dryRun) uses this to badge rows before import; the done screen (!dryRun) doesn't need
   // it today but it's harmless to include either way.
   const flags = Object.fromEntries(

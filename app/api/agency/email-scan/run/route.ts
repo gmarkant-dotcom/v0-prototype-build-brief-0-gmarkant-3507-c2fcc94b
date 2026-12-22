@@ -25,6 +25,7 @@ import { getEmailDomain } from "@/lib/email-domains"
 import { incrementAiAnalysis } from "@/lib/usage-tracking"
 import { agencyEntitlementId } from "@/lib/entitlements"
 import { evaluateImportGuard } from "@/lib/server/partner-import-guard"
+import { canRestoreRemovedContact } from "@/lib/partnership-state"
 
 type EmailProvider = "google" | "microsoft"
 
@@ -72,10 +73,12 @@ async function enrichWithLigamentData(
   // safely parameterized by the client, unlike a hand-built PostgREST filter string.
   const { data: partnershipsByEmail } = await service
     .from("partnerships")
-    .select("vendor_org_id, partner_email")
+    .select("vendor_org_id, partner_email, status, accepted_at")
     .eq("lead_org_id", agencyOrgId)
     .in("partner_email", contactEmails)
   for (const row of partnershipsByEmail || []) {
+    // A removed contact the import would bring back is offered, not badged "Already in pool".
+    if (canRestoreRemovedContact(row)) continue
     if (row.vendor_org_id) partnerIdSet.add(row.vendor_org_id as string)
     if (row.partner_email) partnerEmailSet.add(String(row.partner_email).toLowerCase())
   }

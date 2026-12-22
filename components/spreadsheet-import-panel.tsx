@@ -222,6 +222,9 @@ export function SpreadsheetImportPanel({
           if (flag === "self") {
             it.bucket = "invalid"
             it.reason = "This is your own account"
+          } else if (flag === "removed") {
+            it.bucket = "existing"
+            it.reason = "Removed vendor"
           } else if (flag === "already_on_ligament" || flag === "domain_match_flagged") {
             it.flag = flag
           }
@@ -486,7 +489,7 @@ export function SpreadsheetImportPanel({
               {importResult.added} vendor{importResult.added !== 1 ? "s" : ""} added to your pool
             </p>
             <p className="text-xs text-foreground-muted">
-              {importResult.duplicates} already in your pool skipped
+              {importResult.duplicates} already in your pool or removed earlier, skipped
               {importResult.invalid > 0 ? `, ${importResult.invalid} invalid skipped` : ""}
               {importResult.errors.length > 0 ? `, ${importResult.errors.length} failed` : ""}
             </p>

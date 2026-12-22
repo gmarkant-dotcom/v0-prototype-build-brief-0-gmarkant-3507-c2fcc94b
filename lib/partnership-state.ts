@@ -121,3 +121,23 @@ export function partnershipStateLabel(row: PartnershipStateInput): string {
       return "Discovered"
   }
 }
+
+/**
+ * May adding this contact again put a removed row back to `pending`?
+ *
+ * Only a contact with no linked account who never accepted: for them "added" means exactly what it
+ * meant the first time, and nothing opens until they accept an invitation. A removed row with an
+ * account or an acceptance is a former vendor. What restoring one should do is an open ruling
+ * (docs/vendor-removal-report.md, ruling 3), so it is refused in plain words and never reported as
+ * added.
+ */
+export function canRestoreRemovedContact(row: {
+  status?: string | null
+  vendor_org_id?: string | null
+  accepted_at?: string | null
+}): boolean {
+  return row.status === "removed" && !row.vendor_org_id && !row.accepted_at
+}
+
+export const REMOVED_VENDOR_NOT_RESTORED =
+  "This vendor was removed from your pool earlier and cannot be added back here. You can find them under Removed contacts."

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { evaluateImportGuard, resolveAgencyOwnDomains } from "@/lib/server/partner-import-guard"
 import { resolveOrgIdsForUsers, type OrgId } from "@/lib/entitlements"
 import { readPrivateNotes, resolveNotes, writePrivateNotes, type PrivateNotesWrite } from "@/lib/server/partnership-private-notes"
+import { REMOVED_VENDOR_NOT_RESTORED, canRestoreRemovedContact } from "@/lib/partnership-state"
 
 /**
  * Shared write path for adding a ghost/unclaimed contact to an agency's partner pool -
@@ -46,7 +47,8 @@ export type PartnerImportRowResult = {
   email: string
   outcome: "added" | "duplicate" | "invalid" | "error" | "self"
   reason?: string
-  flag?: PartnerImportFlag
+  /** "removed": a former vendor the agency removed, which adding again does not bring back. */
+  flag?: PartnerImportFlag | "removed"
 }
 
 type PartnershipNotesShape = {
@@ -68,6 +70,7 @@ type ExistingPoolRow = {
   vendor_org_id: string | null
   partner_email: string | null
   status: string | null
+  accepted_at: string | null
   contact_name: string | null
   company_name: string | null
   phone: string | null
@@ -209,7 +212,7 @@ export async function importPartnerRows(
 
   const { data: existingPoolRows, error: poolErr } = await service
     .from("partnerships")
-    .select("id, vendor_org_id, partner_email, status, contact_name, company_name, phone, website, partnership_notes")
+    .select("id, vendor_org_id, partner_email, status, accepted_at, contact_name, company_name, phone, website, partnership_notes")
     .eq("lead_org_id", agencyOrgId)
   if (poolErr) {
     for (const r of validRows) results.push({ email: r.email, outcome: "error", reason: "Failed to check existing pool" })
@@ -233,7 +236,8 @@ export async function importPartnerRows(
       partnership_notes: resolveNotes(base.partnership_notes, privateRead, base.id) as PartnershipNotesShape | null,
     }
     const e = String(row.partner_email || "").toLowerCase()
-    if (e) existingByEmail.set(e, row)
+    // A removed row never hides a current one with the same address.
+    if (e && (row.status !== "removed" || !existingByEmail.has(e))) existingByEmail.set(e, row)
     if (row.vendor_org_id) existingByPartnerId.set(row.vendor_org_id, row)
   }
 
@@ -292,8 +296,15 @@ export async function importPartnerRows(
         continue
       }
 
-      // Existing Discovered/pending ghost row - enrich and link, but status/profile_status
-      // (and vendor_org_id) never change here. Activation only happens via invite -> accept.
+      const restoring = canRestoreRemovedContact(existing)
+      if (existing.status === "removed" && !restoring) {
+        results.push({ email: row.email, outcome: "duplicate", reason: REMOVED_VENDOR_NOT_RESTORED, flag: "removed" })
+        continue
+      }
+
+      // Existing Discovered/pending ghost row - enrich and link. The one status change made here is
+      // a removed contact going back to pending; vendor_org_id and profile_status never change.
+      // Activation only happens via invite -> accept.
       if (dryRun) {
         results.push({ email: row.email, outcome: "added", flag })
         continue
@@ -302,6 +313,7 @@ export async function importPartnerRows(
       const patch: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
       }
+      if (restoring) patch.status = "pending"
       if (!existing.contact_name && row.contactName) patch.contact_name = row.contactName
       if (!existing.company_name && row.companyName) patch.company_name = row.companyName
       if (!existing.phone && row.phone) patch.phone = row.phone

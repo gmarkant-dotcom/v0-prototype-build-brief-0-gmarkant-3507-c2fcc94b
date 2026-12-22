@@ -6,6 +6,7 @@ import { createClient as createServiceClient, type SupabaseClient } from "@supab
 import { agencyEntitlementId, orgIdFromColumn, resolveOrgIdForUser } from "@/lib/entitlements"
 import { evaluateImportGuard, resolveAgencyOwnDomains } from "@/lib/server/partner-import-guard"
 import { exactEmailIlike } from "@/lib/server/account-existence"
+import { canRestoreRemovedContact } from "@/lib/partnership-state"
 
 export const dynamic = "force-dynamic"
 
@@ -79,20 +80,20 @@ async function importContact(
   const byId = matchedOrgId
     ? await service
         .from("partnerships")
-        .select("id, vendor_org_id, status, partnership_notes")
+        .select("id, vendor_org_id, status, accepted_at, partnership_notes")
         .eq("lead_org_id", agencyOrgId)
         .eq("vendor_org_id", matchedOrgId)
         .limit(1)
         .maybeSingle()
     : { data: null }
   let existing = byId.data as
-    | { id: string; vendor_org_id: string | null; status: string | null; partnership_notes: Record<string, unknown> | null }
+    | { id: string; vendor_org_id: string | null; status: string | null; accepted_at: string | null; partnership_notes: Record<string, unknown> | null }
     | null
 
   if (!existing) {
     const byEmail = await service
       .from("partnerships")
-      .select("id, vendor_org_id, status, partnership_notes")
+      .select("id, vendor_org_id, status, accepted_at, partnership_notes")
       .eq("lead_org_id", agencyOrgId)
       .ilike("partner_email", email)
       .limit(1)
@@ -121,8 +122,18 @@ async function importContact(
 
   if (existing) {
     if (existing.status === "active") return "skipped"
+    if (existing.status === "removed") {
+      // Same rule as lib/server/partner-pool-import.ts: a contact comes back, a former vendor does not.
+      if (!canRestoreRemovedContact(existing)) return "skipped"
+      const { error } = await service
+        .from("partnerships")
+        .update({ status: "pending", updated_at: new Date().toISOString() })
+        .eq("id", existing.id)
+        .eq("lead_org_id", agencyOrgId)
+      if (error) throw error
+    }
     // Existing Discovered/pending ghost row - link the matched profile id (if any) and
-    // flag, but never touch status/profile_status/vendor_org_id here.
+    // flag, but never touch profile_status/vendor_org_id here.
     if (matchedProfileId || poolFlag) {
       const { error } = await writePrivateNotes(service, [
         { partnershipId: existing.id, leadOrgId, notes: mergedNotes() },

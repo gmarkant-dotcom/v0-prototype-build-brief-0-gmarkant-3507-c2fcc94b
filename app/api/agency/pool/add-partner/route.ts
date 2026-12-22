@@ -52,7 +52,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: result.reason || "This is your own account" }, { status: 400 })
   }
   if (result.outcome === "duplicate") {
-    return NextResponse.json({ error: "This email is already in your pool" }, { status: 409 })
+    const error = result.flag === "removed" && result.reason ? result.reason : "This email is already in your pool"
+    return NextResponse.json({ error }, { status: 409 })
   }
 
   return NextResponse.json({ added: true, flag: result.flag ?? null })
