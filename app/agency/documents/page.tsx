@@ -184,7 +184,7 @@ export default function DocumentsPage() {
       <AgencyLayout>
         <div className="p-8 max-w-6xl">
           <StageHeader
-            stageNumber="◈"
+            icon="◈"
             title="Master Documents"
             subtitle="Agency legal documents and key templates power RFPs and vendor onboarding."
           />
@@ -269,7 +269,7 @@ export default function DocumentsPage() {
     <AgencyLayout>
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="◈"
+          icon="◈"
           title="Master Documents"
           subtitle="Store client briefs, RFP/SOW templates, and legal documents. These will be used when generating RFPs and onboarding vendors."
         />

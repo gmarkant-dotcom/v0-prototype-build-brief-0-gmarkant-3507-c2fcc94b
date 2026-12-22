@@ -322,7 +322,7 @@ export function Stage03Onboarding() {
   return (
     <div className="p-8 max-w-6xl">
       <StageHeader
-        stageNumber="03"
+        step="onboarding"
         title="Onboarding + Ways of Working"
         subtitle="Select documents to send to awarded vendors. The system will check their existing profile to avoid duplicate requests."
         aiPowered={false}

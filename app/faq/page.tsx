@@ -63,12 +63,12 @@ const leadFAQs: FAQ[] = [
     a: "Score bids against configurable criteria, seven by default (creative approach, production capability, budget, timeline, business criteria compliance, vendor track record, and risk). AI pre-scores each criterion 1-10 with a written rationale you can accept or override with your own score and notes. The weighted scores roll up into a single 0-100 composite for ranking bids against each other.",
   },
   {
-    q: "What is Delivery Performance?",
-    a: "After a project wraps, rate the vendor's actual delivery against the same criteria you scored their bid on, plus on-time, on-budget, and satisfaction ratings. Ligament compares the delivery score to the original bid score and generates an AI summary of where the vendor over-delivered or under-delivered. This builds a reliability record that surfaces on the vendor's profile and informs AI scoring on their future bids.",
-  },
-  {
     q: "What is Onboarding?",
     a: "After awarding a bid, send a structured onboarding package with kickoff details, brand guidelines, and key project documents. Vendors acknowledge receipt through their portal, and you can track acknowledgment status across every active partnership from the Onboarding page.",
+  },
+  {
+    q: "What is Delivery Performance?",
+    a: "After a project wraps, rate the vendor's actual delivery against the same criteria you scored their bid on, plus on-time, on-budget, and satisfaction ratings. Ligament compares the delivery score to the original bid score and generates an AI summary of where the vendor over-delivered or under-delivered. This builds a reliability record that surfaces on the vendor's profile and informs AI scoring on their future bids.",
   },
   {
     q: "What are business criteria and procurement requirements?",

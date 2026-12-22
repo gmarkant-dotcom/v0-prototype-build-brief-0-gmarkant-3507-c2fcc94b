@@ -117,7 +117,6 @@ export function Stage06Payments() {
     return (
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="06"
           title="MSA + Payments"
           subtitle="Two-tier contract and payment architecture. LIGAMENT auto-populates MSAs from project parameters and tracks milestone payments."
           aiPowered
@@ -154,7 +153,6 @@ export function Stage06Payments() {
   return (
     <div className="p-8 max-w-6xl">
       <StageHeader
-        stageNumber="06"
         title="MSA + Payments"
         subtitle="Two-tier contract and payment architecture. LIGAMENT auto-populates MSAs from project parameters and tracks milestone payments."
         aiPowered

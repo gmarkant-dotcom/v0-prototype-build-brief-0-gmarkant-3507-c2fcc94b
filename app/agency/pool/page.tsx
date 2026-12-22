@@ -1584,7 +1584,7 @@ function PartnerPoolPageInner() {
       <div className="p-8 max-w-7xl">
         <div className="flex items-start justify-between mb-6">
           <StageHeader
-            stageNumber="◈"
+            icon="◈"
             title="Vendor Pool"
             subtitle="Your curated roster of trusted vendors. View credentials, track legal status, add notes, and manage relationships."
           />

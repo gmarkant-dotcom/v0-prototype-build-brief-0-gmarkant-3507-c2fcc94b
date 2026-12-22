@@ -594,7 +594,7 @@ export function Stage03OnboardingWorkflow() {
     return (
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="03"
+          step="onboarding"
           title="Onboarding + Ways of Working"
           subtitle="Build onboarding packages from your document library and send to assigned vendors."
           aiPowered={false}
@@ -612,7 +612,7 @@ export function Stage03OnboardingWorkflow() {
       return (
         <div className="p-8 max-w-6xl">
           <StageHeader
-            stageNumber="03"
+            step="onboarding"
             title="Onboarding + Ways of Working"
             subtitle="Build onboarding packages from your document library and send to assigned vendors."
             aiPowered={false}
@@ -627,7 +627,7 @@ export function Stage03OnboardingWorkflow() {
     return (
       <div className="p-8 max-w-6xl">
         <StageHeader
-          stageNumber="03"
+          step="onboarding"
           title="Onboarding + Ways of Working"
           subtitle="Build onboarding packages from your document library and send to assigned vendors."
           aiPowered={false}
@@ -644,7 +644,7 @@ export function Stage03OnboardingWorkflow() {
   return (
     <div className="p-8 max-w-6xl">
       <StageHeader
-        stageNumber="03"
+        step="onboarding"
         title="Onboarding + Ways of Working"
         subtitle="Select agency library documents, add project files or links, set kickoff preferences, and send to a vendor."
         aiPowered={false}

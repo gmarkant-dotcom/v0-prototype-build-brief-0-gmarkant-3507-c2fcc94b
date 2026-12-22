@@ -290,7 +290,7 @@ function AgencyRFPContent() {
   }, [])
 
 
-  // Step 00 interpretation integration
+  // Creative Treatment Analysis integration ("step00" below is an internal key, not a step number)
   const searchParams = useSearchParams()
   const router = useRouter()
   const [briefSource, setBriefSource] = useState<"step00" | "new">("new")
@@ -309,7 +309,7 @@ function AgencyRFPContent() {
   const [selectedInterpretationId, setSelectedInterpretationId] = useState<string | null>(null)
   const selectedInterpretation = interpretations.find(i => i.id === selectedInterpretationId) ?? null
 
-  // Load Step 00 interpretations
+  // Load saved Creative Treatment Analysis interpretations
   useEffect(() => {
     if (isDemo) return
     let cancelled = false
@@ -344,14 +344,14 @@ function AgencyRFPContent() {
     return () => { cancelled = true }
   }, [isDemo, searchParams])
 
-  // Apply Step 00 interpretation when selected
+  // Apply a Creative Treatment Analysis when selected
   useEffect(() => {
     if (briefSource !== "step00" || !selectedInterpretation) return
     // Populate briefSourceText from interpretation
     if (selectedInterpretation.brief_text) {
       setBriefSourceText(selectedInterpretation.brief_text)
       setBriefUploaded(true)
-      setBriefFileName(selectedInterpretation.brief_title || "Analysis from Step 00")
+      setBriefFileName(selectedInterpretation.brief_title || "Creative Treatment Analysis")
     }
     // Build a partial masterRfp from interpretation data
     const budgetStr = selectedInterpretation.budget_result?.total_low != null && selectedInterpretation.budget_result?.total_high != null
@@ -1674,7 +1674,7 @@ function AgencyRFPContent() {
           </div>
         )}
         <StageHeader
-          stageNumber="01"
+          step="rfp-broadcast"
           title="RFP Broadcast"
           subtitle="Upload your client brief, generate a master RFP, allocate scope between internal and external vendors, and broadcast targeted RFPs."
           aiPowered
@@ -1719,13 +1719,13 @@ function AgencyRFPContent() {
         {/* STEP 1: Upload Brief */}
         {currentStep === 1 && (
           <div className="space-y-6">
-            {/* Brief Source Selector - only shown when Step 00 interpretations exist */}
+            {/* Brief Source Selector - only shown when a saved Creative Treatment Analysis exists */}
             {!interpretationsLoading && interpretations.length > 0 && (
               <GlassCard>
                 <GlassCardHeader
                   label="Brief Source"
                   title="Where is your brief coming from?"
-                  description="Use an analysis from Step 00 (Creative Treatment Analysis), or upload a new brief."
+                  description="Use a saved Creative Treatment Analysis, or upload a new brief."
                 />
                 <div className="mt-4 space-y-3">
                   {(["new", "step00"] as const).map((src) => (
@@ -1780,7 +1780,7 @@ function AgencyRFPContent() {
                 </div>
                 {briefSource === "step00" && selectedInterpretation?.brief_summary && (
                   <div className="mt-4 p-3 rounded-lg bg-accent/5 border border-accent/20">
-                    <div className="font-mono text-2xs text-accent uppercase tracking-wider mb-1">Auto-populated from Step 00</div>
+                    <div className="font-mono text-2xs text-accent uppercase tracking-wider mb-1">Auto-populated from Creative Treatment Analysis</div>
                     <p className="text-sm text-foreground-muted">{selectedInterpretation.brief_summary}</p>
                     <div className="flex gap-4 mt-2">
                       {selectedInterpretation.budget_result?.total_low != null && (
@@ -2641,12 +2641,12 @@ function AgencyRFPContent() {
               />
             </GlassCard>
             
-            {/* Step 00 Directors Shortlist - reference only, no selection */}
+            {/* Creative Treatment Analysis directors shortlist - reference only, no selection */}
             {briefSource === "step00" && selectedInterpretation?.directors_result?.recommendations && selectedInterpretation.directors_result.recommendations.length > 0 && (
               <GlassCard>
                 <div className="flex items-center gap-3 mb-4">
                   <div className="h-px flex-1 bg-border" />
-                  <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">From Step 00 Shortlist</span>
+                  <span className="font-mono text-2xs text-foreground-muted uppercase tracking-wider">From Creative Treatment Analysis shortlist</span>
                   <div className="h-px flex-1 bg-border" />
                 </div>
                 <p className="text-xs text-foreground-muted mb-3">Directors and production companies recommended for this brief. Use as a reference when inviting new contacts below.</p>

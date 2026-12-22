@@ -13,9 +13,9 @@ Each step says what to do and what you must see. Record a step as failed if what
 
 ## Part A. Before 103 is applied (spine not enabled)
 
-1. Sign in as the agency. In the sidebar, **00 Budgeting** shows "Coming soon", is not a link and is
-   not focusable with Tab. Directly beneath it, **◆ Creative Treatment Analysis** IS a link (to
-   `/agency/brief`) and is reachable with Tab (moved 2026-10-14; see Part D, NV1 to NV4).
+1. Sign in as the agency. In the sidebar, **02 Budgeting** shows "Coming soon", is not a link and is
+   not focusable with Tab. Directly above it, **01 Creative Analysis** IS a link (to
+   `/agency/brief`) and is reachable with Tab (see Part D, NV1 to NV4).
 2. Visit `/agency/budgeting` directly. The page loads with the title Budgeting and a card
    "Budgeting is not enabled yet". No error page, no spinner that never ends.
 3. Visit `/agency/budgeting/templates`. Same "not enabled" card.
@@ -26,7 +26,7 @@ Each step says what to do and what you must see. Record a step as failed if what
 
 ## Part B. After 103, before 104
 
-6. Agency: reload any agency page. **00 Budgeting** is now a link. Click it: `/agency/budgeting`
+6. Agency: reload any agency page. **02 Budgeting** is now a link. Click it: `/agency/budgeting`
    lists your projects. The test project shows "Example Client · No budget yet" and a **Start budget**
    button.
 7. Open the test project's budget. Ledger tab: "The ledger is not enabled yet". Documents tab:
@@ -295,14 +295,15 @@ MG5. Budget CSV: rows "Margin (share of total) %, fee / (fee + cost)" and "Marku
 
 ### Nav
 
-NV1. Agency sidebar, desktop: **00 Budgeting** has **◆ Creative Treatment Analysis** indented directly
-     beneath it. Hover **01 RFP Broadcast**: its dropdown lists only Lightning RFP Magic Link.
-NV2. Click **Creative Treatment Analysis**: `/agency/brief` opens exactly as before; the sub-link shows
-     the active (lime) state.
-NV3. Mobile width (under 768px): the same sub-link sits under 00 Budgeting; the RFP Broadcast inline list
+NV1. Agency sidebar, desktop: Workflow lists 01 Creative Analysis, 02 Budgeting, 03 RFP Broadcast,
+     04 Bid Management, 05 Onboarding, 06 Delivery Performance, all at the same level. Hover
+     **03 RFP Broadcast**: its dropdown lists only Lightning RFP Magic Link.
+NV2. Click **Creative Analysis**: `/agency/brief` opens with the title Creative Treatment Analysis and
+     "01 / 06"; the item shows the same active (lime) state as the others.
+NV3. Mobile width (under 768px): the same six items in the same order; the RFP Broadcast inline list
      shows only Lightning RFP Magic Link.
-NV4. With the spine probe failing (Part A conditions), 00 Budgeting is "Coming soon" text and the
-     Creative Treatment Analysis sub-link still works.
+NV4. With the spine probe failing (Part A conditions), 02 Budgeting is "Coming soon" text and
+     01 Creative Analysis still works.
 
 ## Part E. Line kind (117), percentages, F1-F3 (feat/budget-line-kind)
 

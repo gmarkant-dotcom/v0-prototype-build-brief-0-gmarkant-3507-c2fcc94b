@@ -549,7 +549,7 @@ function BriefInterpretationContent() {
           />
         )}
         <StageHeader
-          stageNumber="00"
+          step="creative-analysis"
           title="Creative Treatment Analysis"
           subtitle="Upload or paste a client brief. Ligament extracts timeline, budget, comparable campaigns, and director recommendations to accelerate your RFP setup."
           aiPowered
@@ -559,7 +559,7 @@ function BriefInterpretationContent() {
         {pageState === "input" && (
           <GlassCard>
             <GlassCardHeader
-              label="Step 00"
+              label="Client brief"
               title="Creative brief (source)"
               description="Upload the client's brief, import from Google Docs, or paste text. We extract the content so the AI works from your real requirements."
             />
