@@ -5,6 +5,7 @@ import { ExternalLink, FileUp, RotateCw, ScanText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActionMessage, QuietEmpty, labelClass } from "./budget-states"
 import { FEEDER_POLL_MS, useDocuments, useFeeder } from "@/lib/budget/hooks"
+import { openFetchedLink } from "@/lib/budget/open-tab"
 import { useRefreshProject } from "@/lib/budget/use-refresh"
 import { BudgetApiError, budgetFetch, budgetPost, budgetUpload, errorMessage, projectBase } from "@/lib/budget/client-api"
 import { INGEST_ERROR_TEXT, MAX_ATTEMPTS, MAX_UPLOAD_BYTES, type IngestErrorCode } from "@/lib/budget/feeder/constants"
@@ -149,8 +150,8 @@ export function FeederPanel({ projectId }: { projectId: string }) {
   async function view(documentId: string) {
     setMessage(null)
     try {
-      const res = await budgetFetch<{ url: string }>(`${base}/feeder/${documentId}/link`)
-      window.open(res.url, "_blank", "noopener,noreferrer")
+      // Nothing may be awaited before this call: the tab has to open inside the click.
+      await openFetchedLink(async () => (await budgetFetch<{ url: string }>(`${base}/feeder/${documentId}/link`)).url)
     } catch (e) {
       setMessage({ tone: "error", text: errorMessage(e) })
     }
