@@ -3,7 +3,7 @@
  *   npx -y tsx lib/server/vendor-projects.test.ts
  */
 import assert from "node:assert/strict"
-import { VENDOR_PROJECT_COLUMNS, isAwardedAssignment, readVendorProjects } from "./vendor-projects"
+import { VENDOR_PROJECT_COLUMNS, isAwardedAssignment, mayOpenSharedDocument, readVendorProjects } from "./vendor-projects"
 
 let passed = 0
 function check(label: string, actual: unknown, expected: unknown) {
@@ -86,6 +86,22 @@ async function main() {
   const refused = fakeClient({ data: null, error: { code: "42501", message: "refused" } }, { projects: { data: [leaky("p1", "lead-a")], error: null } })
   const r3 = await readVendorProjects(refused.client, ORGS)
   check("a refusal is reported and never falls back", [r3.data, r3.error?.code, refused.calls.length], [[], "42501", 1])
+
+  // --- a document shared with all vendors ------------------------------------------------------------
+  const shared = { project_id: "p1", visibility: "all_partners" }
+  const awarded = () => fakeClient({ data: [leaky("p1", "lead-a")], error: null })
+  const asked = awarded()
+  check("shared document: awarded on its project", await mayOpenSharedDocument(asked.client, ORGS, shared), { allowed: true, error: null })
+  check("shared document: asks about its own project only", asked.calls, ['rpc vendor_awarded_projects {"p_project_ids":["p1"]}'])
+  check("shared document: awarded on another project only", (await mayOpenSharedDocument(awarded().client, ORGS, { ...shared, project_id: "p2" })).allowed, false)
+  check("shared document: not awarded", (await mayOpenSharedDocument(fakeClient({ data: [], error: null }).client, ORGS, shared)).allowed, false)
+  check("shared document: no organization", (await mayOpenSharedDocument(awarded().client, [], shared)).allowed, false)
+  for (const visibility of ["assignment", "agency_only", null, undefined]) {
+    const other = awarded()
+    check(`${visibility} is not decided here`, [(await mayOpenSharedDocument(other.client, ORGS, { ...shared, visibility })).allowed, other.calls], [false, []])
+  }
+  const failed = await mayOpenSharedDocument(refused.client, ORGS, shared)
+  check("shared document: a failed lookup never allows", [failed.allowed, failed.error?.code], [false, "42501"])
 
   console.log(`vendor-projects: ${passed} assertions passed`)
 }

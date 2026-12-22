@@ -69,6 +69,24 @@ function toVendorProject(row: Record<string, unknown>): VendorProject {
   }
 }
 
+/**
+ * May the caller open a document shared with all vendors? Only when the caller's organization was
+ * awarded work on THAT document's own project: the rule migration 127 put in the database, asked again
+ * by the route. Any other visibility answers false and is decided elsewhere. An error is not a refusal,
+ * so it is returned for the caller to report.
+ */
+export async function mayOpenSharedDocument(
+  client: SupabaseClient,
+  callerOrgIds: readonly OrgId[],
+  document: { project_id?: unknown; visibility?: unknown }
+): Promise<{ allowed: boolean; error: VendorProjectsResult["error"] }> {
+  const projectId = document.project_id
+  if (document.visibility !== "all_partners" || typeof projectId !== "string" || !projectId) return { allowed: false, error: null }
+  const { data, error } = await readVendorProjects(client, callerOrgIds, [projectId])
+  if (error) return { allowed: false, error }
+  return { allowed: data.some((p) => p.id === projectId), error: null }
+}
+
 function isMissingFunction(error: { code?: string } | null): boolean {
   return Boolean(error && (error.code === "PGRST202" || error.code === "42883"))
 }

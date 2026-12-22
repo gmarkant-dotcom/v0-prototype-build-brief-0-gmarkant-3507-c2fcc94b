@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getSafeContentTypeForFilename, isSafeToRenderInline } from '@/lib/upload-validation'
 import { proveProjectDocumentFile } from '@/lib/server/storage-ownership'
+import { mayOpenSharedDocument } from '@/lib/server/vendor-projects'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,7 +75,11 @@ export async function GET(
     const isAssignedPartner = partnerHasAssignmentOnDocument(document as { project_assignments?: AssignmentRef | AssignmentRef[] | null }, callerOrgIds)
 
     if (!isAgency && !isAssignedPartner) {
-      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+      // A document shared with all vendors names no assignment, so the check above never admits it.
+      // It opens for a vendor awarded on the document's own project, and for nobody else.
+      const shared = await mayOpenSharedDocument(supabase, callerOrgIds, document)
+      if (shared.error) throw new Error(`award lookup failed: ${shared.error.code ?? 'unknown'}`)
+      if (!shared.allowed) return NextResponse.json({ error: 'Access denied' }, { status: 403 })
     }
 
     // Ruling 10: the access check above is on the ROW. The file the row names must also be the
