@@ -368,11 +368,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
 
     // Project/agency/scope-item context is needed for the "RFP Details" tab regardless of
     // whether a bid has already been submitted, so fetch it up front for both branches.
-    // No id, projects.client_name or budget_range: see "WHAT A GUEST RECEIVES" above.
+    // No id, projects.client_name or budget_range: see "WHAT A GUEST RECEIVES" above. No
+    // projects.description either: it is the agency's internal text until the owner rules otherwise
+    // (2026-12-22). The guest reads the scope item's description, which was written for the vendor.
     const [{ data: project, error: projectErr }, { data: agency, error: agencyErr }] = await Promise.all([
       supabase
         .from("projects")
-        .select("name, description, start_date, end_date")
+        .select("name, start_date, end_date")
         .eq("id", tokenRow.project_id)
         .maybeSingle(),
       supabase
@@ -408,7 +410,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
           name: project.name ?? null,
           // Step C: the released client name only (null unless the agency shows it, D3).
           client_name: tokenRow.client_name_released ?? null,
-          description: project.description ?? null,
           start_date: project.start_date ?? null,
           end_date: project.end_date ?? null,
         }
