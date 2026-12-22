@@ -6,6 +6,7 @@ import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
+import { vendorMessageAssignment } from '@/lib/vendor-message-assignment'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,10 +47,10 @@ export async function GET(
     }
     console.log('[api] start', { route, method: 'GET', userId: user.id, role: profile?.role ?? null, acting })
 
-    // The vendor's own assignment on this project, captured by the gate below and used by
+    // The vendor's own assignments on this project, captured by the gate below and used by
     // the message query. Null while acting as an agency, which is correct: an agency reads the
     // whole project's messages by design.
-    let vendorAssignmentId: string | null = null
+    let vendorAssignmentIds: string[] | null = null
 
     if (acting === 'agency') {
       // G1: active_role only CHOOSES this branch; the gate decides whether it is served.
@@ -76,18 +77,20 @@ export async function GET(
         }
       }
     } else if (acting === 'partner') {
-      const { data: assignment } = await supabase
+      // A list, not .single(): a person in two vendor companies on one project has two, and
+      // .single() turned that into a refusal.
+      const { data: ownAssignments, error: assignmentErr } = await supabase
         .from('project_assignments')
         .select('id, partnerships!inner(vendor_org_id)')
         .eq('project_id', projectId)
         .in('partnerships.vendor_org_id', callerOrgIds)
-        .single()
-      if (!assignment) {
+      if (assignmentErr) throw assignmentErr
+      if (!ownAssignments || ownAssignments.length === 0) {
         return NextResponse.json({ error: 'Not assigned to this project' }, { status: 403 })
       }
-      // THE ASSIGNMENT THIS GATE PROVED IS NOW USED, NOT DISCARDED. See the message query
+      // THE ASSIGNMENTS THIS GATE PROVED ARE NOW USED, NOT DISCARDED. See the message query
       // below for why that matters.
-      vendorAssignmentId = (assignment.id as string | null) ?? null
+      vendorAssignmentIds = ownAssignments.map((a) => String(a.id))
       if (assignmentId) {
         const { data: scopedJoin } = await supabase
           .from('project_assignments')
@@ -118,7 +121,7 @@ export async function GET(
 
     if (assignmentId) {
       query = query.eq('assignment_id', assignmentId)
-    } else if (acting === 'partner' && vendorAssignmentId) {
+    } else if (acting === 'partner' && vendorAssignmentIds) {
       // READ-SCOPE CLASS, AGENCY-ARM-INTO-VENDOR-BRANCH. `project_messages` carries both an
       // agency SELECT ("Agencies can view messages for their projects", keyed on
       // projects.org_id) and a vendor SELECT ("Partners can view messages for their
@@ -136,7 +139,7 @@ export async function GET(
       // read all of it by switching to the agency portal, which is where it belongs.
       //
       // RLS RELIANCE IS KEPT. The policy still decides what may be seen; this decides where.
-      query = query.eq('assignment_id', vendorAssignmentId)
+      query = query.in('assignment_id', vendorAssignmentIds)
     }
 
     const { data: messages, error } = await query
@@ -189,6 +192,7 @@ export async function POST(
     const acting = actingRole(profile)
     console.log('[api] start', { route, method: 'POST', userId: user.id, role: profile?.role ?? null, acting })
 
+    let messageAssignmentId: string | null = assignmentId || null
     let counterpartUserId: string | null = null
     let projectMeta: { name: string | null; org_id: string | null } | null = null
 
@@ -230,28 +234,19 @@ export async function POST(
         counterpartUserId = (anyAssign?.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
       }
     } else if (acting === 'partner') {
-      const { data: assignment } = await supabase
+      // The caller's own assignments on this project. The join is not renamed: the filter names it.
+      const { data: ownAssignments, error: assignmentErr } = await supabase
         .from('project_assignments')
-        .select('id, partnership:partnerships!inner(vendor_org_id)')
+        .select('id, partnerships!inner(vendor_org_id)')
         .eq('project_id', projectId)
         .in('partnerships.vendor_org_id', callerOrgIds)
-        .single()
+      if (assignmentErr) throw assignmentErr
 
-      if (!assignment) {
-        return NextResponse.json({ error: 'Not assigned to this project' }, { status: 403 })
+      const resolved = vendorMessageAssignment((ownAssignments || []).map((a) => String(a.id)), assignmentId)
+      if (!resolved.ok) {
+        return NextResponse.json({ error: resolved.error }, { status: resolved.status })
       }
-      if (assignmentId) {
-        const { data: scopedJoin } = await supabase
-          .from('project_assignments')
-          .select('id, partnerships!inner(vendor_org_id)')
-          .eq('id', assignmentId)
-          .eq('project_id', projectId)
-          .in('partnerships.vendor_org_id', callerOrgIds)
-          .maybeSingle()
-        if (!scopedJoin) {
-          return NextResponse.json({ error: 'Assignment not found' }, { status: 404 })
-        }
-      }
+      messageAssignmentId = resolved.assignmentId
       // 126: the vendor-safe read, awarded work only. On work not yet awarded the message is saved and
       // no email is sent.
       const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
@@ -266,7 +261,7 @@ export async function POST(
       .from('project_messages')
       .insert({
         project_id: projectId,
-        assignment_id: assignmentId || null,
+        assignment_id: messageAssignmentId,
         sender_id: user.id,
         content,
         message_type: messageType || 'message',
