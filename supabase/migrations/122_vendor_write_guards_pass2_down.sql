@@ -2,7 +2,7 @@
 -- 122 DOWN. Removes the eight write guards, re-creates the three policies 122 dropped and restores
 -- the four it rewrote, exactly as the baseline, 079 and 087 wrote them.
 --
--- AUTHORED 2026-11-06 on feat/122-vendor-write-guards. NOT RUN. OWNER-RUN, in the Supabase SQL Editor.
+-- AUTHORED 2026-11-06. RUN ONLY LOCALLY (2026-12-22, report section 10). OWNER-RUN, in the Supabase SQL Editor.
 --
 -- READ THIS FIRST. Running it REOPENS every finding 122 closes: a vendor can again move its
 -- assignment, agreement, package or status update into another agency's project, self-award, forge a

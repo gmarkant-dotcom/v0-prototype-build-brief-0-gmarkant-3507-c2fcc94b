@@ -2,9 +2,9 @@
 -- 122. VENDOR WRITE GUARDS, PASS 2: ranks 1 to 10 of docs/vendor-write-pass-2-design.md section 13,
 -- plus org_members (ruling 37) and the self-partnership refusal (ruling 6).
 --
--- AUTHORED 2026-11-06 on feat/122-vendor-write-guards (unattended run). NOT APPLIED. NOT RUN: there
--- is no Postgres and no credentials in the authoring session. The pre-apply test
--- (122_preapply_test.sql) is also the parse check. OWNER-RUN, in the Supabase SQL Editor.
+-- AUTHORED 2026-11-06, REPAIRED 2026-12-22 on feat/122-vendor-write-guards (unattended runs). NOT
+-- APPLIED. The repaired file ran on a LOCAL embedded Postgres only, which is not production (report
+-- section 10). OWNER-RUN, in the Supabase SQL Editor.
 -- Specification: docs/vendor-write-pass-2-design.md (merged at c2ce27f). Report:
 -- docs/122-vendor-write-guards-report.md.
 --
@@ -178,8 +178,8 @@
 -- V4. POLICY COUNT. EXPECTED: 158.
 --   SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 --
--- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 185, BODY END 1397):
--- BEGIN is at line 184 and COMMIT is at line 1398. Requires PostgreSQL 14+ (CREATE OR REPLACE TRIGGER).
+-- BEGIN, COMMIT and body-marker line numbers of the transaction below (BODY START 185, BODY END 1400):
+-- BEGIN is at line 184 and COMMIT is at line 1401. Requires PostgreSQL 14+ (CREATE OR REPLACE TRIGGER).
 
 BEGIN;
 -- >>> 122 BODY START
@@ -260,9 +260,10 @@ BEGIN
   v_present := EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'public.project_assignments'::regclass
                         AND t.tgname = 'project_assignments_write_guard');
 
-  -- The public policy count step 0 recorded: 161 after 121, 158 after 122.
+  -- The public policy count step 0 recorded: 161 after 121, 158 after 122. A CASE inside an IF
+  -- condition must be in parentheses: PL/pgSQL ends the condition at the first THEN outside them (42601).
   SELECT count(*) INTO v_n FROM pg_policies WHERE schemaname = 'public';
-  IF v_n <> CASE WHEN v_present THEN 158 ELSE 161 END THEN
+  IF v_n <> (CASE WHEN v_present THEN 158 ELSE 161 END) THEN
     RAISE EXCEPTION '122 refuses to run: there are % public policies, not the % recorded (%). Find what changed first.',
       v_n, CASE WHEN v_present THEN 158 ELSE 161 END, CASE WHEN v_present THEN 'after 122' ELSE 'after 121' END
       USING ERRCODE = 'LG122';
@@ -279,7 +280,7 @@ BEGIN
   IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND (tablename || '|' || policyname || '|' || cmd) = ANY (c_kept))
        <> array_length(c_kept, 1)
      OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND (tablename || '|' || policyname || '|' || cmd) = ANY (c_dropped))
-       <> CASE WHEN v_present THEN 0 ELSE 3 END
+       <> (CASE WHEN v_present THEN 0 ELSE 3 END)
      OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = ANY (c_tables)
                  AND (roles <> ARRAY['authenticated']::name[] OR permissive <> 'PERMISSIVE')) THEN
     RAISE EXCEPTION '122 refuses to run: the guarded tables do not carry the % policies the design lists (one is missing, renamed, not PERMISSIVE TO authenticated, or a drop target is in the wrong state). Read P2.',
@@ -314,12 +315,14 @@ BEGIN
     RAISE EXCEPTION '122 refuses to run: org_members has a trigger the design did not read: %.', v_list USING ERRCODE = 'LG122';
   END IF;
 
-  -- The exact columns of the six deny-by-default tables (scripts/010, 012, 021-022, 024, 027, 028,
-  -- 008, renamed by 079). A column outside them has no place in an allow-list.
+  -- The exact columns of the six deny-by-default tables. project_assignments is the LIVE list the
+  -- owner measured on 2026-12-22 (scripts/010 does not describe it: production has no completed_at and
+  -- no bid_* column). The other five are the scripts' (012, 021-022, 024, 028, 008, renamed by 079). A
+  -- column outside them has no place in an allow-list.
   FOR r IN
     SELECT * FROM (VALUES
-      ('project_assignments', ARRAY['awarded_at', 'bid_amount', 'bid_notes', 'bid_submitted_at', 'completed_at',
-                                    'created_at', 'id', 'partnership_id', 'project_id', 'status', 'updated_at']),
+      ('project_assignments', ARRAY['awarded_at', 'created_at', 'id', 'invited_at', 'notes', 'partnership_id',
+                                    'project_id', 'responded_at', 'status', 'updated_at']),
       ('assignment_agreements', ARRAY['agreement_type', 'assignment_id', 'created_at', 'external_document_url', 'id',
                                       'signed_at', 'signed_by', 'status', 'template_label', 'updated_at']),
       ('onboarding_packages', ARRAY['created_at', 'custom_message', 'id', 'kickoff_availability', 'kickoff_type',
@@ -504,7 +507,7 @@ SET search_path = public, pg_temp
 AS $fn$
 DECLARE
   -- The vendor allow-list (ruling 4 (B)). Everything else is refused for a vendor, including
-  -- awarded_at, completed_at and the bid_* columns (ruling 7), and any column added later.
+  -- awarded_at, invited_at, notes and responded_at (ruling 7), and any column added later.
   v_allow    CONSTANT text[] := ARRAY['status', 'updated_at'];
   v_lead     uuid;
   v_proj_org uuid;
@@ -1348,7 +1351,7 @@ DECLARE
   v_n       bigint;
 BEGIN
   SELECT count(*) INTO v_after FROM pg_policies WHERE schemaname = 'public';
-  IF v_after <> 158 OR v_before IS DISTINCT FROM CASE WHEN v_present THEN '158' ELSE '161' END THEN
+  IF v_after <> 158 OR v_before IS DISTINCT FROM (CASE WHEN v_present THEN '158' ELSE '161' END) THEN
     RAISE EXCEPTION '122 stopped: the public policy count is % (before %), not 158. Nothing was committed.', v_after, v_before
       USING ERRCODE = 'LG122';
   END IF;

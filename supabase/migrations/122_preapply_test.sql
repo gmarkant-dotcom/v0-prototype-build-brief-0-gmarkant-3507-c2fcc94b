@@ -1,9 +1,10 @@
 -- =====================================================================
 -- 122 PRE-APPLY TEST. ONE PASTE. APPLIES 122, WRITES, READS, THEN ROLLS BACK.
 --
--- AUTHORED 2026-11-06 on feat/122-vendor-write-guards (unattended run). NOT RUN: THERE IS NO LOCAL
--- POSTGRES AND NO CREDENTIALS HERE. Expect to fix a typo on the first run; a typo ends in a plain
--- error, not in "SAFE TO APPLY". OWNER-RUN, in the Supabase SQL Editor.
+-- AUTHORED 2026-11-06 on feat/122-vendor-write-guards. RUN LIVE 2026-12-22: 34 PASS, 76 FAIL, 1
+-- INCONCLUSIVE, rolled back; the migration did not compile (42601). REPAIRED the same day and run to
+-- "SAFE TO APPLY" on a LOCAL embedded Postgres, which is not production (report section 10). NOT YET
+-- RE-RUN LIVE. OWNER-RUN, in the Supabase SQL Editor.
 -- The inlined migration code below (inside the $m122$ string) is 122_vendor_write_guards_pass2.sql
 -- from the line "-- >>> 122 BODY START" to the line "-- <<< 122 BODY END" inclusive: the whole body
 -- between BEGIN; and COMMIT;. Both files carry those two marker lines, so the copies can be compared
@@ -27,7 +28,7 @@
 --       assigns itself to another agency's project (rank 1, H2, rulings 5 and 6). The vendor's
 --       accept or decline, the agency's award and invite, and the service role still work.
 --   PD  project_documents, project_messages: a stored file outside the project, a mismatched url,
---       another vendor's assignment, a repoint by update, a rewritten message, a cross-project reply,
+--       no assignment (another vendor's is already refused by 083), a repoint by update, a rewritten message, a cross-project reply,
 --       a backdated row; a row of another project no longer visible (ranks 2 and 6). The upload,
 --       the message, the reply, the delete and the agency's read still work.
 --   AG  assignment_agreements: a forged signer or date (rewritten after), a revoked signature, a
@@ -61,7 +62,7 @@
 -- HOW TO RUN IT
 -- =====================================================================
 --   1. Run supabase/sql-checks/122-drift.sql first. If any B row is above 0, the inlined pre-flight
---      refuses and this test reads "DO NOT APPLY 122." with M failed: that is the intended answer.
+--      refuses and this test stops with that one LG122 message: that is the intended answer.
 --   2. Paste THIS ENTIRE FILE into one Supabase SQL Editor tab.
 --   3. Run it ONCE, as one statement batch.
 --   4. READ THE ERROR MESSAGE. That is where the result is.
@@ -72,11 +73,13 @@
 -- READ THE FIRST LINE:
 --     "SAFE TO APPLY 122."       -> and only this.
 --     "DO NOT APPLY 122 YET."    -> INCONCLUSIVE or NO SUBJECT.
---     "DO NOT APPLY 122."        -> an assertion FAILED, or the test is broken.
+--     "DO NOT APPLY 122."        -> an assertion FAILED, the test is broken, or THE MIGRATION ITSELF
+--                                   RAISED: then only that error is shown (code, message, detail,
+--                                   hint, context) and no assertion is listed.
 -- Rows read PASS, FAIL, INCONCLUSIVE, NOT DISCRIMINATING (same expectation in both phases, reported
 -- as PASS with that note) or NO SUBJECT (reported as INCONCLUSIVE, never PASS).
 --
--- EXPECTED COUNT: 102 scenarios + 8 self-checks + M = 111 assertions.
+-- EXPECTED COUNT: 103 scenarios + 8 self-checks + M = 112 assertions (111 before PD20 was added).
 --
 -- INCONCLUSIVE BY DESIGN: NONE. Every scenario needs only: a partnership whose vendor organization has
 -- a member outside the lead organization, a project of that lead, an agency member, a third
@@ -85,9 +88,9 @@
 -- and the headline reads "DO NOT APPLY 122 YET."; that is not a 122 fault, read the SUBJECT line.
 --
 -- NOT DISCRIMINATING BY DESIGN (same expectation before and after 122, reported as PASS with that
--- note): PA1, PA2, PA13, PA14, PA15, PA20, PA21; PD1, PD2, PD11, PD12, PD14, PD17, PD19; AG1, AG3,
--- AG4, AG10, AG13; OB1, OB11; SU1, SU12, SU13; RV1, RV2, RV12, RV13; OM2, OM3; AR1, AR6. These are the
--- legitimate writes 122 must leave alone.
+-- note): PA1, PA2, PA13, PA14, PA15, PA20, PA21; PD1, PD2, PD7, PD11, PD12, PD14, PD17, PD19; AG1,
+-- AG3, AG4, AG10, AG13; OB1, OB11; SU1, SU12, SU13; RV1, RV2, RV12, RV13; OM2, OM3; AR1, AR6. These are
+-- the legitimate writes 122 must leave alone, and three refusals that already hold (PA21, PD7, RV12).
 --
 -- =====================================================================
 -- THE SUBJECTS
@@ -116,7 +119,8 @@
 -- RESULT CODES: OK:<value> (the scenario's one text value: a status, a row count, or a composite
 -- read back from RETURNING), MISSING (42P01 / 42703 / 42883), E:<sqlstate> (refused with that code).
 --
--- UNVERIFIED UNTIL THE FIRST RUN (recalled, not executed):
+-- UNVERIFIED WHEN WRITTEN. The live run of 2026-12-22 settled all of these: no setup faulted, and
+-- PD7 was the only wrong BEFORE expectation apart from the missing columns (PA10, PA11, PA15):
 --   * The SQL Editor role may SET ROLE service_role and anon (118's to 121's tests did).
 --   * The setups copy p1 and ps1 with jsonb_populate_record and insert project_documents,
 --     project_messages, partner_status_updates, onboarding_packages, assignment_agreements and
@@ -136,7 +140,7 @@ BEGIN;
 
 DO $test$
 DECLARE
-  c_expected     CONSTANT integer := 110;
+  c_expected     CONSTANT integer := 111;
   c_phases       CONSTANT integer := 2;
   c_by_design    CONSTANT text[]  := ARRAY[]::text[];
   c_guards       CONSTANT text[]  := ARRAY['assignment_agreements_write_guard', 'onboarding_packages_write_guard',
@@ -217,7 +221,12 @@ DECLARE
   v_headline     text;
   v_verdict_text text;
   v_report       text;
-  v_apply_err    text[] := ARRAY[]::text[];
+  v_body         text;
+  v_err_state    text;
+  v_err_msg      text;
+  v_err_detail   text;
+  v_err_hint     text;
+  v_err_context  text;
   v_cls          text;
   v_exp          text;
   v_st           text;
@@ -450,10 +459,10 @@ BEGIN
           q_pa || $v$status = 'declined'$v$ || q_pat, 'OK:declined', 'E:42501'],
     ARRAY['PA9', 'PA9  vendor sets awarded_at', 'vendor', '', b_inv,
           q_pa || $v$awarded_at = now()$v$ || q_pat, 'OK:invited', 'E:42501'],
-    ARRAY['PA10', 'PA10 vendor sets completed_at', 'vendor', '', b_inv,
-          q_pa || $v$completed_at = now()$v$ || q_pat, 'OK:invited', 'E:42501'],
-    ARRAY['PA11', 'PA11 vendor overwrites the agency bid_notes', 'vendor', '', b_inv,
-          q_pa || $v$bid_notes = 'LG122 forged'$v$ || q_pat, 'OK:invited', 'E:42501'],
+    ARRAY['PA10', 'PA10 vendor sets responded_at', 'vendor', '', b_inv,
+          q_pa || $v$responded_at = '2000-01-01T00:00:00Z'$v$ || q_pat, 'OK:invited', 'E:42501'],
+    ARRAY['PA11', 'PA11 vendor overwrites the agency notes', 'vendor', '', b_inv,
+          q_pa || $v$notes = 'LG122 forged'$v$ || q_pat, 'OK:invited', 'E:42501'],
     ARRAY['PA12', 'PA12 vendor rewrites created_at', 'vendor', '', b_inv,
           q_pa || $v$created_at = '2000-01-01T00:00:00Z'$v$ || q_pat, 'OK:invited', 'E:42501'],
     ARRAY['PA13', 'PA13 agency awards an accepted assignment (W3, W4a)', 'm1', '', b_acc,
@@ -462,7 +471,7 @@ BEGIN
           $v$WITH u AS (INSERT INTO public.project_assignments (project_id, partnership_id, status, awarded_at, updated_at) VALUES (%8$L, %5$L, 'awarded', now(), now())$v$ || q_st,
           'OK:awarded', 'OK:awarded'],
     ARRAY['PA15', 'PA15 agency invites with a note (W1)', 'm1', '', b_pp,
-          $v$WITH u AS (INSERT INTO public.project_assignments (project_id, partnership_id, status, bid_notes) VALUES (%9$L, %5$L, 'invited', 'LG122 note')$v$ || q_st,
+          $v$WITH u AS (INSERT INTO public.project_assignments (project_id, partnership_id, status, notes) VALUES (%9$L, %5$L, 'invited', 'LG122 note')$v$ || q_st,
           'OK:invited', 'OK:invited'],
     ARRAY['PA16', 'PA16 agency assigns its partnership on another agency project', 'm1', 'oo', b_pp,
           $v$WITH u AS (INSERT INTO public.project_assignments (project_id, partnership_id, status) VALUES (%10$L, %5$L, 'invited')$v$ || q_st,
@@ -499,9 +508,13 @@ BEGIN
     ARRAY['PD6', 'PD6  vendor files a document whose url is another file', 'vendor', 'oo', b_inv,
           q_dh || $v$) VALUES (%8$L, %11$L, %6$L, 'LG122 upload', 'application/pdf', 1, 'other', 'assignment', $v$ || p_ok || $v$, 'https://lg122.private.blob.vercel-storage.com/projects/' || %10$L || '/x.pdf')$v$ || q_ct,
           'OK:1', 'E:42501'],
-    ARRAY['PD7', 'PD7  vendor files on another vendor assignment (ruling 13)', 'vendor', 'oo', b_inv,
+    -- Refused in BOTH phases. Before 122 it is 083's INSERT policy: its "assignment is on this project"
+    -- arm (083:252-259) reads project_assignments under the CALLER's row level security, where another
+    -- vendor's assignment is invisible, so the EXISTS is false. After 122 the guard refuses first.
+    -- PD1 is the control (the same insert on its own assignment). PD20 is what ruling 13 changes.
+    ARRAY['PD7', 'PD7  vendor files on another vendor assignment (083, ruling 13)', 'vendor', 'oo', b_inv,
           q_dh || $v$) VALUES (%8$L, %16$L, %6$L, 'LG122 upload', 'application/pdf', 1, 'other', 'all_partners', 'projects/' || %8$L || '/assignments/' || %16$L || '/3.pdf', 'https://lg122.private.blob.vercel-storage.com/projects/' || %8$L || '/assignments/' || %16$L || '/3.pdf')$v$ || q_ct,
-          'OK:1', 'E:42501'],
+          'E:42501', 'E:42501'],
     ARRAY['PD8', 'PD8  agency points its document at another org assignment', 'm1', 'oo', b_inv || s_doc_m,
           $v$WITH u AS (UPDATE public.project_documents SET assignment_id = %14$L WHERE id = %18$L$v$ || q_ct,
           'OK:1', 'OK:0 OR E:42501'],
@@ -535,6 +548,9 @@ BEGIN
     ARRAY['PD19', 'PD19 service role files a document outside the project', 'svc', '', b_inv,
           q_dh || $v$) VALUES (%8$L, NULL, %7$L, 'LG122 svc', 'application/pdf', 1, 'other', 'all_partners', 'rfp-guest-uploads/x.pdf', 'https://lg122.private.blob.vercel-storage.com/rfp-guest-uploads/x.pdf')$v$ || q_ct,
           'OK:1', 'OK:1'],
+    ARRAY['PD20', 'PD20 vendor files a document with no assignment (ruling 13)', 'vendor', '', b_inv,
+          q_dh || $v$) VALUES (%8$L, NULL, %6$L, 'LG122 upload', 'application/pdf', 1, 'other', 'all_partners', 'projects/' || %8$L || '/shared/5_lg122.pdf', 'https://lg122.private.blob.vercel-storage.com/projects/' || %8$L || '/shared/5_lg122.pdf')$v$ || q_ct,
+          'OK:1', 'E:42501'],
 
     -- AG. assignment_agreements (rank 5; rulings 14-17). Value: status:signer-is-vendor:signed-now.
     ARRAY['AG1', 'AG1  vendor signs a sent agreement (route payload)', 'vendor', '', b_inv || replace(s_ag, '@AG@', 'sent'),
@@ -712,8 +728,8 @@ BEGIN
   ];
 
   v_n := array_length(sc, 1);
-  IF v_n <> 102 OR array_length(sc, 2) <> 8 THEN
-    RAISE EXCEPTION 'THE TEST ITSELF IS BROKEN: % scenarios of % fields, expected 102 of 8', v_n, array_length(sc, 2);
+  IF v_n <> 103 OR array_length(sc, 2) <> 8 THEN
+    RAISE EXCEPTION 'THE TEST ITSELF IS BROKEN: % scenarios of % fields, expected 103 of 8', v_n, array_length(sc, 2);
   END IF;
 
   r_cls := array_fill('NOT RUN'::text, ARRAY[v_n * c_phases]);
@@ -848,7 +864,7 @@ BEGIN
       PERFORM set_config('request.jwt.claim.sub', '', true);
       EXECUTE v_rows_sql INTO v_rows_before;
       BEGIN
-        EXECUTE $m122$
+        v_body := $m122$
 -- >>> 122 BODY START
 -- ---------------------------------------------------------------------
 -- 0. FAIL-CLOSED PRE-FLIGHT, INSIDE THE TRANSACTION. Nothing is written before it.
@@ -927,9 +943,10 @@ BEGIN
   v_present := EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = 'public.project_assignments'::regclass
                         AND t.tgname = 'project_assignments_write_guard');
 
-  -- The public policy count step 0 recorded: 161 after 121, 158 after 122.
+  -- The public policy count step 0 recorded: 161 after 121, 158 after 122. A CASE inside an IF
+  -- condition must be in parentheses: PL/pgSQL ends the condition at the first THEN outside them (42601).
   SELECT count(*) INTO v_n FROM pg_policies WHERE schemaname = 'public';
-  IF v_n <> CASE WHEN v_present THEN 158 ELSE 161 END THEN
+  IF v_n <> (CASE WHEN v_present THEN 158 ELSE 161 END) THEN
     RAISE EXCEPTION '122 refuses to run: there are % public policies, not the % recorded (%). Find what changed first.',
       v_n, CASE WHEN v_present THEN 158 ELSE 161 END, CASE WHEN v_present THEN 'after 122' ELSE 'after 121' END
       USING ERRCODE = 'LG122';
@@ -946,7 +963,7 @@ BEGIN
   IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND (tablename || '|' || policyname || '|' || cmd) = ANY (c_kept))
        <> array_length(c_kept, 1)
      OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND (tablename || '|' || policyname || '|' || cmd) = ANY (c_dropped))
-       <> CASE WHEN v_present THEN 0 ELSE 3 END
+       <> (CASE WHEN v_present THEN 0 ELSE 3 END)
      OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = ANY (c_tables)
                  AND (roles <> ARRAY['authenticated']::name[] OR permissive <> 'PERMISSIVE')) THEN
     RAISE EXCEPTION '122 refuses to run: the guarded tables do not carry the % policies the design lists (one is missing, renamed, not PERMISSIVE TO authenticated, or a drop target is in the wrong state). Read P2.',
@@ -981,12 +998,14 @@ BEGIN
     RAISE EXCEPTION '122 refuses to run: org_members has a trigger the design did not read: %.', v_list USING ERRCODE = 'LG122';
   END IF;
 
-  -- The exact columns of the six deny-by-default tables (scripts/010, 012, 021-022, 024, 027, 028,
-  -- 008, renamed by 079). A column outside them has no place in an allow-list.
+  -- The exact columns of the six deny-by-default tables. project_assignments is the LIVE list the
+  -- owner measured on 2026-12-22 (scripts/010 does not describe it: production has no completed_at and
+  -- no bid_* column). The other five are the scripts' (012, 021-022, 024, 028, 008, renamed by 079). A
+  -- column outside them has no place in an allow-list.
   FOR r IN
     SELECT * FROM (VALUES
-      ('project_assignments', ARRAY['awarded_at', 'bid_amount', 'bid_notes', 'bid_submitted_at', 'completed_at',
-                                    'created_at', 'id', 'partnership_id', 'project_id', 'status', 'updated_at']),
+      ('project_assignments', ARRAY['awarded_at', 'created_at', 'id', 'invited_at', 'notes', 'partnership_id',
+                                    'project_id', 'responded_at', 'status', 'updated_at']),
       ('assignment_agreements', ARRAY['agreement_type', 'assignment_id', 'created_at', 'external_document_url', 'id',
                                       'signed_at', 'signed_by', 'status', 'template_label', 'updated_at']),
       ('onboarding_packages', ARRAY['created_at', 'custom_message', 'id', 'kickoff_availability', 'kickoff_type',
@@ -1171,7 +1190,7 @@ SET search_path = public, pg_temp
 AS $fn$
 DECLARE
   -- The vendor allow-list (ruling 4 (B)). Everything else is refused for a vendor, including
-  -- awarded_at, completed_at and the bid_* columns (ruling 7), and any column added later.
+  -- awarded_at, invited_at, notes and responded_at (ruling 7), and any column added later.
   v_allow    CONSTANT text[] := ARRAY['status', 'updated_at'];
   v_lead     uuid;
   v_proj_org uuid;
@@ -2015,7 +2034,7 @@ DECLARE
   v_n       bigint;
 BEGIN
   SELECT count(*) INTO v_after FROM pg_policies WHERE schemaname = 'public';
-  IF v_after <> 158 OR v_before IS DISTINCT FROM CASE WHEN v_present THEN '158' ELSE '161' END THEN
+  IF v_after <> 158 OR v_before IS DISTINCT FROM (CASE WHEN v_present THEN '158' ELSE '161' END) THEN
     RAISE EXCEPTION '122 stopped: the public policy count is % (before %), not 158. Nothing was committed.', v_after, v_before
       USING ERRCODE = 'LG122';
   END IF;
@@ -2063,8 +2082,23 @@ END
 $post$;
 -- <<< 122 BODY END
         $m122$;
+        EXECUTE v_body;
       EXCEPTION WHEN OTHERS THEN
-        v_apply_err := v_apply_err || ('122 raised ' || SQLSTATE || ': ' || left(SQLERRM, 400));
+        -- The migration did not run, so phase 2 would only repeat the old behavior. Stop here and
+        -- report this one error, whole. The context quotes the migration's text; it is abbreviated.
+        GET STACKED DIAGNOSTICS v_err_state = RETURNED_SQLSTATE, v_err_msg = MESSAGE_TEXT, v_err_detail = PG_EXCEPTION_DETAIL,
+                                v_err_hint = PG_EXCEPTION_HINT, v_err_context = PG_EXCEPTION_CONTEXT;
+        RAISE EXCEPTION '%', E'\n=====================================================\n'
+          || E'DO NOT APPLY 122.  THE MIGRATION ITSELF RAISED, so phase 2 did not run and nothing else is reported.\n'
+          || E'=====================================================\n'
+          || 'SQLSTATE : ' || v_err_state || E'\n'
+          || 'MESSAGE  : ' || v_err_msg || E'\n'
+          || 'DETAIL   : ' || coalesce(nullif(v_err_detail, ''), '(none)') || E'\n'
+          || 'HINT     : ' || coalesce(nullif(v_err_hint, ''), '(none)') || E'\n'
+          || 'CONTEXT  : ' || coalesce(nullif(replace(v_err_context, v_body, '(the inlined 122 body)'), ''), '(none)') || E'\n'
+          || E'LG122 is the pre-flight or post-check refusing on purpose: read the message. Any other code is a fault in the file.\n'
+          || E'If it is a syntax error with no line above: run the migration file itself with COMMIT changed to ROLLBACK, which shows the line.\n'
+          || E'The transaction is rolled back with this error.\n';
       END;
       EXECUTE v_rows_sql INTO v_rows_after;
     END IF;
@@ -2220,13 +2254,9 @@ $post$;
   ---------------------------------------------------------------------
   -- VERDICT + REPORT. Self-checks outrank everything.
   ---------------------------------------------------------------------
-  IF array_length(v_apply_err, 1) IS NOT NULL THEN
-    v_fail := v_fail + 1;
-    v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('FAIL', 14) || array_to_string(v_apply_err, ' | ');
-  ELSE
-    v_pass := v_pass + 1;
-    v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('PASS', 14) || '(the inlined migration executed to the end)';
-  END IF;
+  -- M. Reached only when the inlined migration ran to the end: any error stops the test at the apply.
+  v_pass := v_pass + 1;
+  v_lines := v_lines || E'\n  ' || rpad('M   the migration code ran without error', 66) || rpad('PASS', 14) || '(the inlined migration executed to the end)';
   v_ran := v_ran + 1; v_logged := v_logged + 1;
 
   IF v_logged <> v_ran OR v_pass + v_fail + v_inconc <> v_logged OR v_ran <> c_expected + 1 OR v_iso_bad > 0 THEN
@@ -2249,7 +2279,7 @@ $post$;
        E'\n=====================================================\n'
     || v_headline || E'\n'
     || E'=====================================================\n'
-    || format(E'assertions run  : %s   (expected %s: 102 scenarios + 8 self-checks + M)\n', v_ran, c_expected + 1)
+    || format(E'assertions run  : %s   (expected %s: 103 scenarios + 8 self-checks + M)\n', v_ran, c_expected + 1)
     || format(E'PASS            : %s\n', v_pass)
     || format(E'FAIL            : %s   (expected 0)\n', v_fail)
     || format(E'INCONCLUSIVE    : %s   (expected 0; none by design; NO SUBJECT counts here)\n', v_inconc)

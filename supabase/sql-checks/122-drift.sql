@@ -1,8 +1,8 @@
 -- =====================================================================
 -- 122 DRIFT CHECK. ONE READ-ONLY QUERY, ONE RESULT SET. RUN BEFORE THE 122 PRE-APPLY TEST.
 --
--- AUTHORED 2026-11-06 on feat/122-vendor-write-guards (unattended run). NOT RUN: no database access
--- in the authoring session. It writes nothing (no TEMP table, no function, no DDL), so a failed run
+-- AUTHORED 2026-11-06 on feat/122-vendor-write-guards (unattended run). RUN LIVE 2026-12-22 by
+-- the owner: B1 to B13 are all 0. It writes nothing (no TEMP table, no function, no DDL), so a failed run
 -- costs nothing and the error names the line. Paste the whole file into the Supabase SQL Editor
 -- (role postgres) and Run. Export the grid. docs/122-vendor-write-guards-report.md explains each row.
 --
