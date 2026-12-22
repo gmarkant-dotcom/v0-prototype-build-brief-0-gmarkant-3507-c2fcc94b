@@ -116,7 +116,8 @@ checks the session, the gate and the row (section 3). S4: no do-not-edit file wa
 | Piece | File:line |
 |---|---|
 | Constants (0.7 threshold, 4 MB, 30 pages, 200 receipts, 5 attempts, 10-minute stale, 300 s links, fixed error codes) | `lib/budget/feeder/constants.ts:10-85` |
-| Upload allow-list by content AND extension, name cleaning, page count | `lib/budget/feeder/file-type.ts:25-83` |
+| Upload allow-list by content AND extension, name cleaning | `lib/budget/feeder/file-type.ts:25-67` |
+| Page count on the server, before the model (corrected 2026-12-22) | `lib/server/budget/pdf-pages.ts` |
 | Extraction: model schema, strict per-receipt schema, page failure without salvage, money and refund sign rules, review reasons, prompt | `lib/budget/feeder/extraction.ts:30-236` |
 | Review, ingest, final-state, dedupe, refund and Actual rules | `lib/budget/feeder/rules.ts:14-138` |
 | Ruling 8 path and the signed view link | `lib/budget/feeder/storage.ts:17-71` |
@@ -281,8 +282,10 @@ below, or `supabase/data-fixes`.
 - A3. `claude-sonnet-4-6` through `@ai-sdk/anthropic` reads PDF and image file parts natively and returns
   the structured object. Not exercised in this run (no key); the test script's step 5 is the first proof.
 - A4. A receipt's amount is the total paid, tax and tip included.
-- A5. The PDF page count is a heuristic (page objects); it bounds cost and reports "n of m pages", it
-  is not a security decision.
+- A5. Corrected 2026-12-22 (`release/dec22`): the first page count searched the raw bytes, so a PDF with
+  compressed page objects counted as 1 page. Pages are now read with the PDF parser on the server, and a
+  file whose pages cannot be counted, an encrypted one included, fails with `pages_not_counted` before
+  the model is called. It bounds cost and reports "n of m pages"; it is not a security decision.
 - A6. A blob stored by an upload that then loses a race, or whose registration fails, stays unreferenced
   (ruling 4: nothing is purged). Logged by count only.
 

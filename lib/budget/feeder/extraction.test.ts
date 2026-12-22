@@ -2,12 +2,12 @@
  * Plain assertion test for lib/budget/feeder/extraction.ts and file-type.ts. No framework:
  *   npx -y tsx lib/budget/feeder/extraction.test.ts
  *
- * Covers: the upload allow-list by content and extension, page counting, the model answer parsed
+ * Covers: the upload allow-list by content and extension, the model answer parsed
  * against the fixed schema (including hostile document text the model may have echoed), money and
  * refund sign rules, page failure without salvage, and the review decision.
  */
 import assert from "node:assert/strict"
-import { checkUpload, cleanFileName, countPages, sniffContentType } from "./file-type"
+import { checkUpload, cleanFileName, sniffContentType } from "./file-type"
 import { extractionPrompt, initialReviewState, isCalendarDate, parseExtraction, type CategoryRef, type LineRef } from "./extraction"
 import { MAX_RECEIPTS_PER_DOCUMENT, MAX_UPLOAD_BYTES } from "./constants"
 
@@ -49,10 +49,7 @@ check("over the cap refused", (up("a.pdf", PDF, MAX_UPLOAD_BYTES + 1) as { code:
 check("path stripped from name", cleanFileName("../../etc/passwd.pdf"), "passwd.pdf")
 check("control chars and brackets stripped", cleanFileName("a<b>\u0007c\".pdf"), "abc.pdf")
 
-// ---- page counting ----
-check("pdf pages counted, /Pages not counted", countPages(PDF, "application/pdf"), 2)
-check("image is one page", countPages(PNG, "image/png"), 1)
-check("pdf with no page objects counts 1", countPages(bytes("%PDF-1.4"), "application/pdf"), 1)
+// Page counting is server only: lib/server/budget/pdf-pages.test.ts.
 
 // ---- dates ----
 check("real date", isCalendarDate("2026-02-28"), true)

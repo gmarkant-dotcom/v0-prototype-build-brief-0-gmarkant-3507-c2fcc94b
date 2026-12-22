@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { agencyEntitlementId, canUseAgencyAi, type EntitlementProfile } from "@/lib/entitlements"
 import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
 import { FEEDER_CONTENT_TYPES, INGEST_ERROR_TEXT, STALE_EXTRACTION_MINUTES, type FeederContentType, type IngestErrorCode } from "@/lib/budget/feeder/constants"
-import { countPages, sniffContentType, tooManyPages } from "@/lib/budget/feeder/file-type"
+import { sniffContentType } from "@/lib/budget/feeder/file-type"
 import { initialReviewState, parseExtraction } from "@/lib/budget/feeder/extraction"
 import { findSuspectedDuplicates, finalIngest } from "@/lib/budget/feeder/rules"
 import { isFeederBlobPathFor } from "@/lib/budget/feeder/storage"
@@ -20,6 +20,7 @@ import {
 } from "@/lib/server/budget/feeder"
 import { extractReceipts } from "@/lib/server/budget/feeder-extract"
 import { listLedgerEntries } from "@/lib/server/budget/ledger"
+import { checkPages } from "@/lib/server/budget/pdf-pages"
 import { toCents } from "@/lib/server/budget/result"
 import { budgetRouteProject, failureResponse, noStore, serverError } from "@/lib/server/budget/http"
 
@@ -40,7 +41,8 @@ type Ctx = { params: Promise<{ projectId: string; documentId: string }> }
  *  4. Claim: queued or failed -> extracting, attempts + 1 (123's guard: never twice into the ledger).
  *  5. The file is read from the private store only after the row was read under the caller's session
  *     AND its stored path is exactly ruling 8's shape for this organization, project and document.
- *     Its content is sniffed again.
+ *     Its content is sniffed again and its pages are counted; a file over the page limit, or one whose
+ *     pages cannot be counted, fails here with a fixed code and no model call.
  *  6. One model call, no tools. The answer is parsed against the fixed schema; failing pages are
  *     dropped whole; refunds, other currencies, new-category suggestions, missing dates or payees and
  *     suspected duplicates go to review whatever the confidence; below 0.7 always does (123 too).
@@ -122,8 +124,9 @@ export async function POST(_req: Request, { params }: Ctx) {
     if (!contentType || contentType !== file.data.contentType || !FEEDER_CONTENT_TYPES.includes(contentType as FeederContentType)) {
       return finishFailed("file_missing")
     }
-    const pagesTotal = countPages(bytes, contentType)
-    if (tooManyPages(pagesTotal)) return finishFailed("too_many_pages")
+    const pages = await checkPages(bytes, contentType)
+    if (!pages.ok) return finishFailed(pages.code)
+    const { pagesTotal } = pages
 
     let raw: unknown
     try {

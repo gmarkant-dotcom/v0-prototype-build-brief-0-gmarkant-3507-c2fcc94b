@@ -66,19 +66,5 @@ export function checkUpload(input: { fileName: string; size: number; bytes: Uint
   return { ok: true, contentType: byContent, extension: EXTENSION_FOR[byContent], fileName }
 }
 
-/**
- * Pages in a PDF, counted from its page objects. A HEURISTIC used only to refuse a file that is
- * clearly too long and to report "n of m pages"; never a security decision. Images are one page.
- * Returns at least 1 for a PDF.
- */
-export function countPages(bytes: Uint8Array, contentType: FeederContentType): number {
-  if (contentType !== "application/pdf") return 1
-  // latin1 keeps one character per byte, so binary streams cannot break the match.
-  let text = ""
-  const step = 65536
-  for (let i = 0; i < bytes.length; i += step) text += String.fromCharCode(...bytes.subarray(i, i + step))
-  const matches = text.match(/\/Type\s*\/Page(?![A-Za-z])/g)
-  return Math.max(1, matches ? matches.length : 1)
-}
-
+/** Pages are counted on the server only: lib/server/budget/pdf-pages.ts. The browser imports this file. */
 export const tooManyPages = (pages: number) => pages > MAX_PDF_PAGES
