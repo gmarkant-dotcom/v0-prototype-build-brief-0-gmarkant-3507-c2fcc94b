@@ -92,23 +92,38 @@ export function buildBrandedEmailText(opts: {
   return lines.join("\n")
 }
 
-export async function sendTransactionalEmail(opts: {
-  to: string
-  subject: string
-  html: string
-  text?: string
-  from?: string
-  cc?: string | string[]
-  bcc?: string | string[]
-}): Promise<boolean> {
+/** The one Resend method used here, so a test can pass a fake client. */
+export type EmailClient = { emails: Pick<Resend["emails"], "send"> }
+
+/**
+ * Sends one email. Resolves true only when Resend ACCEPTED it, and never throws.
+ *
+ * Resend does not throw when it refuses a message: it resolves with `{ data: null, error }`. The
+ * error must be read or a refusal looks like a success. Accepted is not delivered: a later bounce
+ * is not visible here.
+ *
+ * LOGS CARRY THE ERROR CODE ONLY. Never the recipient, the subject, the body, or the provider's
+ * error message, which can quote an address back.
+ */
+export async function sendTransactionalEmail(
+  opts: {
+    to: string
+    subject: string
+    html: string
+    text?: string
+    from?: string
+    cc?: string | string[]
+    bcc?: string | string[]
+  },
+  createClient: (key: string) => EmailClient = (key) => new Resend(key)
+): Promise<boolean> {
   const key = process.env.RESEND_API_KEY
   if (!key) {
-    console.warn("RESEND_API_KEY not set; skipping email to", opts.to)
+    console.error("[email] not sent", { code: "missing_api_key_env" })
     return false
   }
   try {
-    const resend = new Resend(key)
-    await resend.emails.send({
+    const { error } = await createClient(key).emails.send({
       from: opts.from || defaultFrom,
       to: opts.to.trim(),
       subject: opts.subject,
@@ -117,9 +132,18 @@ export async function sendTransactionalEmail(opts: {
       ...(opts.cc ? { cc: opts.cc } : {}),
       ...(opts.bcc ? { bcc: opts.bcc } : {}),
     })
+    if (error) {
+      // statusCode is on the wire but not in the library's type.
+      const status = (error as { statusCode?: unknown }).statusCode
+      console.error("[email] not sent: refused by Resend", {
+        code: error.name,
+        status: typeof status === "number" ? status : null,
+      })
+      return false
+    }
     return true
   } catch (e) {
-    console.error("sendTransactionalEmail failed:", e)
+    console.error("[email] not sent: send threw", { code: e instanceof Error ? e.name : "unknown" })
     return false
   }
 }

@@ -173,7 +173,6 @@ export async function sendRelationshipEmails(
       console.error("[relationship-notifications] Resend send failed", {
         route,
         act,
-        to: to.email,
         message: emailErr instanceof Error ? emailErr.message : String(emailErr),
       })
     }

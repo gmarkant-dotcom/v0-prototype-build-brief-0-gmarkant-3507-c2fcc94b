@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { notifyPartnershipInvitation, notifyPartnershipAccepted } from '@/lib/notifications'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import { POOL_INVITE_NOT_EMAILED } from '@/lib/email-outcome-copy'
 import { hasLigamentAccount } from '@/lib/server/account-existence'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
 import { resolveCallerOrgIds, resolveCallerWriteOrgId, resolveOrgIdForUser, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
@@ -654,8 +655,9 @@ export async function POST(request: NextRequest) {
         if (message && String(message).trim()) {
           reinviteBody += `\n\nPersonal message:\n${String(message).trim()}`
         }
+        let reinviteSent = false
         try {
-          const reinviteSent = await sendTransactionalEmail({
+          reinviteSent = await sendTransactionalEmail({
             to: normalizedPartnerEmail,
             subject: `${agencyName} has re-invited you to their vendor network on Ligament`,
             html: buildBrandedEmailHtml({
@@ -703,7 +705,8 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({
           partnership: reactivated,
-          message: 'Partnership invitation re-sent successfully'
+          email_sent: reinviteSent,
+          message: reinviteSent ? 'Partnership invitation re-sent successfully' : POOL_INVITE_NOT_EMAILED
         })
       }
       
@@ -778,6 +781,7 @@ export async function POST(request: NextRequest) {
     }
     
     // Send email invitation to partner (whether they have account or not)
+    let inviteSent = false
     try {
       const siteUrl = siteBaseUrl()
       const acceptUrl = inviteeHasAccount
@@ -787,7 +791,7 @@ export async function POST(request: NextRequest) {
       if (message && String(message).trim()) {
         inviteBody += `\n\nPersonal message:\n${String(message).trim()}`
       }
-      const inviteSent = await sendTransactionalEmail({
+      inviteSent = await sendTransactionalEmail({
         to: normalizedPartnerEmail,
         subject: `${agencyName} has invited you to join their vendor network on Ligament`,
         html: buildBrandedEmailHtml({
@@ -833,7 +837,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ 
       partnership,
       partnerExists: !!partner,
-      message: partner 
+      email_sent: inviteSent,
+      message: !inviteSent ? POOL_INVITE_NOT_EMAILED : partner 
         ? 'Invitation sent to partner' 
         : 'Invitation created. Partner will see it when they sign up with this email.'
     })

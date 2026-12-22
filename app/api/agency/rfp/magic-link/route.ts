@@ -576,17 +576,15 @@ export async function POST(request: NextRequest) {
         console.error("[api] vendor invitation email not sent", {
           route,
           method: "POST",
-          token: tokenRow.token,
-          vendorEmail,
-          reason: "sendTransactionalEmail returned false. Check RESEND_API_KEY and the Resend API response.",
+          projectId,
+          reason: "sendTransactionalEmail returned false. The [email] line above carries the provider's code.",
         })
       }
     } catch (emailErr) {
       console.error("[api] vendor invitation email failed", {
         route,
         method: "POST",
-        token: tokenRow.token,
-        vendorEmail,
+        projectId,
         message: emailErr instanceof Error ? emailErr.message : String(emailErr),
       })
     }
@@ -852,13 +850,13 @@ async function resendInvitation(ctx: {
     })
     emailSent = await sendTransactionalEmail({ to: vendorEmail, ...invitation })
     if (!emailSent) {
-      console.error("[api] vendor invitation email not sent (resend)", { route, method: "POST", vendorEmail })
+      console.error("[api] vendor invitation email not sent (resend)", { route, method: "POST", projectId: project.id })
     }
   } catch (emailErr) {
     console.error("[api] vendor invitation email failed (resend)", {
       route,
       method: "POST",
-      vendorEmail,
+      projectId: project.id,
       message: emailErr instanceof Error ? emailErr.message : String(emailErr),
     })
   }

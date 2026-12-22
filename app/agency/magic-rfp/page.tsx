@@ -22,9 +22,10 @@ import { useSelectedProject } from "@/contexts/selected-project-context"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
+import { lightningNotEmailed } from "@/lib/email-outcome-copy"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn } from "@/lib/utils"
-import { Zap, Plus, Trash2, Check, X, FolderOpen, Copy, Send, ChevronDown, ChevronUp, Upload, Sparkles } from "lucide-react"
+import { AlertTriangle, Zap, Plus, Trash2, Check, X, FolderOpen, Copy, Send, ChevronDown, ChevronUp, Upload, Sparkles } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   type BusinessCriteriaRequired,
@@ -112,6 +113,8 @@ type SendResult = {
   /** G1: true when the recipient already had a Ligament account and this invitation was
    *  also attached into their portal inbox, not just sent as a bearer link in email. */
   attached?: boolean
+  /** False when the invitation was saved but Resend did not accept the email. */
+  emailSent?: boolean
 }
 
 function formatDateOnly(raw: string | null | undefined): string | null {
@@ -656,7 +659,7 @@ function MagicRfpContent() {
           results.push({ email: r.email, name: r.name, success: false, error: data?.error || "Failed to send invitation" })
           setRecipients((prev) => prev.map((x) => (x.id === r.id ? { ...x, sendStatus: "error" } : x)))
         } else {
-          results.push({ email: r.email, name: r.name, success: true, token: data.token, attached: data.attached === true })
+          results.push({ email: r.email, name: r.name, success: true, token: data.token, attached: data.attached === true, emailSent: data.email_sent === true })
           setRecipients((prev) => prev.map((x) => (x.id === r.id ? { ...x, sendStatus: "sent" } : x)))
         }
       } catch {
@@ -1317,31 +1320,44 @@ function MagicRfpContent() {
                     key={`${r.email}-${i}`}
                     className={cn(
                       "flex items-start gap-3 p-3 rounded-lg border",
-                      r.success ? "border-teal-500/25 bg-teal-500/[0.04]" : "border-red-500/25 bg-red-500/[0.04]"
+                      !r.success
+                        ? "border-red-500/25 bg-red-500/[0.04]"
+                        : r.emailSent
+                          ? "border-teal-500/25 bg-teal-500/[0.04]"
+                          : "border-amber-500/30 bg-amber-500/10"
                     )}
                   >
                     <span
                       className={cn(
                         "w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5",
-                        r.success ? "bg-teal-500/20" : "bg-red-500/20"
+                        !r.success ? "bg-red-500/20" : r.emailSent ? "bg-teal-500/20" : "bg-amber-500/20"
                       )}
                     >
-                      {r.success ? (
+                      {!r.success ? (
+                        <X className="w-3.5 h-3.5 text-red-400" />
+                      ) : r.emailSent ? (
                         <Check className="w-3.5 h-3.5 text-teal-300" />
                       ) : (
-                        <X className="w-3.5 h-3.5 text-red-400" />
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />
                       )}
                     </span>
                     <div className="min-w-0">
                       <div className="font-display font-bold text-sm text-foreground truncate">
                         {r.name ? `${r.name} · ${r.email}` : r.email}
                       </div>
-                      <div className={cn("font-mono text-2xs", r.success ? "text-teal-300" : "text-red-400")}>
-                        {r.success
-                          ? r.attached
-                            ? "Invitation sent - already in their portal inbox"
-                            : "Invitation sent - expires in 72 hours"
-                          : r.error || "Failed to send invitation"}
+                      <div
+                        className={cn(
+                          "font-mono text-2xs",
+                          !r.success ? "text-red-400" : r.emailSent ? "text-teal-300" : "text-amber-200"
+                        )}
+                      >
+                        {!r.success
+                          ? r.error || "Failed to send invitation"
+                          : !r.emailSent
+                            ? lightningNotEmailed(r.attached === true)
+                            : r.attached
+                              ? "Invitation sent - already in their portal inbox"
+                              : "Invitation sent - expires in 72 hours"}
                       </div>
                     </div>
                   </div>

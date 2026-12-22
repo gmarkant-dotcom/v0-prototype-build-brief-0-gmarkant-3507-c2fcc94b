@@ -119,6 +119,7 @@ export function Stage03OnboardingWorkflow() {
   const [uploadingAttach, setUploadingAttach] = useState<string | null>(null)
   const attachFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [onboardingSentModalOpen, setOnboardingSentModalOpen] = useState(false)
+  const [onboardingEmailSent, setOnboardingEmailSent] = useState(true)
   const [meetingUrlProfile, setMeetingUrlProfile] = useState<string | null>(null)
   const [agreements, setAgreements] = useState<MsaAgreement[]>([])
   const [docUrlDraft, setDocUrlDraft] = useState<Record<string, string>>({})
@@ -571,6 +572,7 @@ export function Stage03OnboardingWorkflow() {
         setError(msg)
         return
       }
+      setOnboardingEmailSent(data?.email_sent !== false)
       setOnboardingSentModalOpen(true)
       setSelectedLibIds([])
       setProjectItems([])
@@ -1147,10 +1149,13 @@ export function Stage03OnboardingWorkflow() {
               </div>
             </div>
             <h2 id="onboarding-sent-title" className="font-display text-center text-lg font-bold text-foreground">
-              Onboarding package sent
+              {onboardingEmailSent ? "Onboarding package sent" : "Onboarding package saved, email not sent"}
             </h2>
             <p className="mt-3 text-center text-sm text-foreground/90">
-              Your vendor was emailed and can open <span className="font-mono text-foreground">/partner/onboarding</span> to
+              {onboardingEmailSent
+                ? "Your vendor was emailed and can open"
+                : "The email did not go out. Contact your vendor directly and ask them to open"}{" "}
+              <span className="font-mono text-foreground">/partner/onboarding</span> to
               continue.
             </p>
             <Button

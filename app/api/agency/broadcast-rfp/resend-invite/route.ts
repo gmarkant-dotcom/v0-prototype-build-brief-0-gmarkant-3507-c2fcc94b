@@ -1,9 +1,9 @@
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
-import { Resend } from "resend"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
-import { buildBrandedEmailHtml, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { RFP_INVITE_RESEND_NOT_EMAILED } from "@/lib/email-outcome-copy"
 
 export async function POST(request: Request) {
   try {
@@ -144,12 +144,7 @@ export async function POST(request: Request) {
             ctaUrl: `${baseUrl}/partner/rfps`,
           }
 
-    const resendApiKey = process.env.RESEND_API_KEY
-    if (!resendApiKey) return NextResponse.json({ error: "RESEND_API_KEY is not configured" }, { status: 500 })
-    const resend = new Resend(resendApiKey)
-
-    await resend.emails.send({
-      from: "Ligament <notifications@withligament.com>",
+    const sent = await sendTransactionalEmail({
       to: recipientEmail,
       subject: emailPayload.subject,
       html: buildBrandedEmailHtml({
@@ -160,6 +155,24 @@ export async function POST(request: Request) {
         ctaUrl: emailPayload.ctaUrl,
       }),
     })
+
+    if (!sent) {
+      // This route refuses a live invite, so the renewal above would block a retry for 30 days.
+      // Put the lapsed expiry back. Matched on the token written above, so a newer renewal is kept.
+      const { error: restoreError } = await supabase
+        .from("partner_rfp_inbox")
+        .update({ invite_token_expires_at: inbox.invite_token_expires_at, updated_at: new Date().toISOString() })
+        .eq("id", inbox.id)
+        .eq("invite_token", token)
+        .in("lead_org_id", callerOrgIds)
+      if (restoreError) {
+        console.error("[broadcast-rfp/resend-invite] could not restore the lapsed expiry after a failed email", {
+          inboxItemId: inbox.id,
+          code: restoreError.code,
+        })
+      }
+      return NextResponse.json({ error: RFP_INVITE_RESEND_NOT_EMAILED }, { status: 500 })
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

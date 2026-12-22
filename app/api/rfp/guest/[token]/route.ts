@@ -947,7 +947,7 @@ export async function POST(req: Request) {
           })
           const sent = await sendTransactionalEmail({ to: agencyProfile.email, ...poolNotification })
           if (!sent) {
-            console.error("[api] agency pool notification email not sent", { route, token })
+            console.error("[api] agency pool notification email not sent", { route })
           }
         }
       } catch (emailErr) {

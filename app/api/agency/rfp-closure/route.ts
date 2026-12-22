@@ -467,7 +467,7 @@ async function emitClosureNotifications({
 
     for (const to of addresses) {
       try {
-        await sendTransactionalEmail({
+        const sent = await sendTransactionalEmail({
           to: to.email,
           subject: copy.subject,
           html: buildBrandedEmailHtml({
@@ -493,10 +493,10 @@ async function emitClosureNotifications({
             ctaUrl: `${baseUrl}/partner/rfps/${encodeURIComponent(row.id)}`,
           }),
         })
-        emailed += 1
+        if (sent) emailed += 1
       } catch (emailErr) {
         console.error("[api] rfp-closure: Resend send failed", {
-          route, inboxItemId: row.id, to: to.email, status,
+          route, inboxItemId: row.id, status,
           message: emailErr instanceof Error ? emailErr.message : String(emailErr),
         })
       }
