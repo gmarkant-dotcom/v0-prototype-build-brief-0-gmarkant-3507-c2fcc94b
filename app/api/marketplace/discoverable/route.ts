@@ -1,7 +1,7 @@
-import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
+import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
-import { isActivePartnership } from "@/lib/partnership-state"
+import { counterpartOrgIds, partnerProfileIds } from "@/lib/discovery-partners"
 import { fetchVouchCounts } from "@/lib/vouch-counts"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 
@@ -67,15 +67,17 @@ export async function GET(req: NextRequest) {
               )
           ).data ?? []
 
-    // "My Network" (any partnership status) vs email-unmask eligibility (active only).
-    const partnerIdsWithPartnership = new Set<string>()
-    const activePartnerIds = new Set<string>()
-    for (const p of partnershipRows) {
-      const otherId = (callerOwnsOrg(callerOrgIds, p.lead_org_id) ? p.vendor_org_id : p.lead_org_id) as string | null
-      if (!otherId) continue
-      partnerIdsWithPartnership.add(otherId)
-      if (isActivePartnership(p)) activePartnerIds.add(otherId)
+    // "My Network" (any partnership status) vs email-unmask eligibility (active only). The rows name
+    // organizations and discovery returns people, so each organization becomes its primary contact.
+    // Session client: 079's counterparty policy admits exactly these organizations.
+    const otherOrgIds = counterpartOrgIds(partnershipRows, callerOrgIds)
+    const { data: contacts, error: contactsErr } = otherOrgIds.length
+      ? await supabase.from("organizations").select("id, primary_contact_user_id").in("id", otherOrgIds)
+      : { data: [], error: null }
+    if (contactsErr) {
+      console.error("[marketplace/discoverable] partner contact read failed", { code: contactsErr.code, message: contactsErr.message })
     }
+    const { any: partnerIdsWithPartnership, active: activePartnerIds } = partnerProfileIds(partnershipRows, callerOrgIds, contacts ?? [])
 
     // Unmask email for self + anyone with an active partnership (bidirectional). The email is
     // read with the session client, so it arrives only where the partnership-members policy

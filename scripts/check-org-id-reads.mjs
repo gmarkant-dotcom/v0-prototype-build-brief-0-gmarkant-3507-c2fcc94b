@@ -231,6 +231,17 @@ const ALLOWED = [
       "in this same file, keyed on partnership.vendor_org_id and partnership.lead_org_id, are " +
       "NOT allow-listed and are real findings.",
   },
+  {
+    file: "app/api/marketplace/discoverable/route.ts",
+    lines: [88],
+    why:
+      "unmaskIds are profiles ids: each is a row id returned by discoverable_profiles(), which " +
+      "reads profiles, kept only when it is the caller's own id or in activePartnerIds. That set " +
+      "used to hold ORGANIZATION ids, which was a real defect; it now holds " +
+      "organizations.primary_contact_user_id values, a foreign key to profiles(id) (see " +
+      "lib/discovery-partners.ts). The NEARBY heuristic fires on the partnerships read above. " +
+      "Line-scoped, so any other profiles read added to this route is a real finding.",
+  },
 ]
 
 /**
