@@ -9,6 +9,7 @@ import {
   loadVendorExpertise,
   mergeExpertiseTags,
   renameExpertiseTag,
+  saveVendorExpertise,
   VENDOR_EXPERTISE_UNAVAILABLE,
 } from "./vendor-expertise-client"
 
@@ -105,7 +106,44 @@ async function main() {
   )
   check("signed out reads nothing", await loadVendorExpertise(fakeClient(() => ({}), null).client), VENDOR_EXPERTISE_UNAVAILABLE)
 
-  // --- Delete, rename, merge (ruling 3) --------------------------------------------------------------
+  // --- Before 125 is applied: hidden, and nothing in the console --------------------------------------
+  for (const code of ["PGRST205", "42P01"]) {
+    const { client } = fakeClient((c) => {
+      if (c.table === "org_members") return c.filters.includes("org_id=org-1") ? { data: { role: "owner" } } : { data: [{ org_id: "org-1" }] }
+      return { error: { code, message: "no such table" } }
+    })
+    const { result, errors } = await errorsDuring(() => loadVendorExpertise(client))
+    check(`table missing (${code}): unavailable, no error printed`, [result, errors], [VENDOR_EXPERTISE_UNAVAILABLE, 0])
+  }
+  const denied = await errorsDuring(() =>
+    loadVendorExpertise(
+      fakeClient((c) => (c.table === "org_members" ? { data: [{ org_id: "org-1" }] } : { error: { code: "42501", message: "denied" } })).client
+    )
+  )
+  check("any other failure is hidden from the page but logged", [denied.result.available, denied.errors], [false, 1])
+
+  // --- More rows than one request returns ------------------------------------------------------------
+  const many = Array.from({ length: 2300 }, (_, i) => ({ partnership_id: `p${i}`, tag_id: "t1" }))
+  const big = fakeClient((c) => {
+    if (c.table === "org_members") return c.filters.includes("org_id=org-1") ? { data: { role: "member" } } : { data: [{ org_id: "org-1" }] }
+    if (c.table === "vendor_expertise_tags") return { data: [tagRow("t1", "Lighting")], count: 1 }
+    const [from, to] = c.range ?? [0, many.length]
+    return { data: many.slice(from, to + 1), count: many.length }
+  })
+  check("2300 tagged vendors all load", Object.keys((await loadVendorExpertise(big.client)).byPartnership).length, 2300)
+  check("in three requests", big.calls.filter((c) => c.table === "vendor_expertise_assignments").map((c) => c.range), [[0, 999], [1000, 1999], [2000, 2999]])
+
+  // --- Tagging a vendor (ruling 2) --------------------------------------------------------------------
+  const save = fakeClient((c) => (c.table === "vendor_expertise_tags" ? { data: tagRow("t3", "Sound") } : {}))
+  check("save: one new term, one kept, one removed", await saveVendorExpertise(save.client, "org-1", "p1", { tagIds: ["t1"], newLabels: ["Sound"] }, ["t1", "t2"]), { tagIds: ["t1", "t3"] })
+  check("save writes only the difference", save.calls.map((c) => [c.table, c.op, c.payload ?? c.filters]), [
+    ["vendor_expertise_tags", "insert", { lead_org_id: "org-1", label: "Sound" }],
+    ["vendor_expertise_assignments", "upsert", [{ partnership_id: "p1", tag_id: "t3", lead_org_id: "org-1" }]],
+    ["vendor_expertise_assignments", "delete", ["partnership_id=p1", "tag_id in t2"]],
+  ])
+  check("a tag already on the vendor is skipped, not refused", save.calls[1].options, { onConflict: "partnership_id,tag_id", ignoreDuplicates: true })
+
+  // --- Delete, rename, merge (ruling 3)--------------------------------------------------------------
   const del = fakeClient(() => ({ data: [{ id: "t1" }] }))
   check("delete an unused tag", await deleteExpertiseTag(del.client, "t1"), { ok: true })
   check("delete touches that one tag and nothing else", del.calls.map((c) => [c.table, c.op, c.filters]), [["vendor_expertise_tags", "delete", ["id=t1"]]])

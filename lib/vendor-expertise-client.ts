@@ -44,7 +44,28 @@ function toTag(row: TagRow): ExpertiseTag {
   return { id: row.id, label: row.label, normalizedLabel: row.normalized_label || normalizeExpertiseLabel(row.label) }
 }
 
-/** Two queries for the whole pool (the vocabulary and every assignment), never one per vendor. */
+const PAGE_SIZE = 1000
+
+/**
+ * Every row of a query, read in pages: the database API returns at most 1000 rows per request and says
+ * nothing when it cuts a list short, and a cut list would leave vendors out of the filter. Any failed
+ * page fails the whole read. Same rule as lib/server/read-status-updates.ts.
+ */
+async function readAllRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { code: string; message: string } | null; count: number | null }>
+): Promise<{ data: T[]; error: { code: string; message: string } | null }> {
+  const rows: T[] = []
+  for (;;) {
+    const { data, error, count } = await page(rows.length, rows.length + PAGE_SIZE - 1)
+    if (error) return { data: [], error }
+    const got = (data || []) as T[]
+    rows.push(...got)
+    // Stop on the count, not on a short page: the server's own cap may be below PAGE_SIZE.
+    if (got.length === 0 || (count !== null && rows.length >= count)) return { data: rows, error: null }
+  }
+}
+
+/** Two reads for the whole pool (the vocabulary and every assignment), never one per vendor. */
 export async function loadVendorExpertise(supabase: BrowserClient): Promise<VendorExpertiseState> {
   const {
     data: { user },
@@ -55,8 +76,23 @@ export async function loadVendorExpertise(supabase: BrowserClient): Promise<Vend
   if (!orgId) return VENDOR_EXPERTISE_UNAVAILABLE
 
   const [tagsRes, assignRes, role] = await Promise.all([
-    supabase.from("vendor_expertise_tags").select("id, label, normalized_label").eq("lead_org_id", orgId),
-    supabase.from("vendor_expertise_assignments").select("partnership_id, tag_id").eq("lead_org_id", orgId),
+    readAllRows<TagRow>((from, to) =>
+      supabase
+        .from("vendor_expertise_tags")
+        .select("id, label, normalized_label", { count: "exact" })
+        .eq("lead_org_id", orgId)
+        .order("id")
+        .range(from, to)
+    ),
+    readAllRows<{ partnership_id: string; tag_id: string }>((from, to) =>
+      supabase
+        .from("vendor_expertise_assignments")
+        .select("partnership_id, tag_id", { count: "exact" })
+        .eq("lead_org_id", orgId)
+        .order("partnership_id")
+        .order("tag_id")
+        .range(from, to)
+    ),
     loadOrgRole(user.id, orgId, supabase),
   ])
   if (tagsRes.error || assignRes.error) {
@@ -71,7 +107,7 @@ export async function loadVendorExpertise(supabase: BrowserClient): Promise<Vend
   const tags = (() => {
     const seen = new Set<string>()
     const out: ExpertiseTag[] = []
-    for (const row of (tagsRes.data || []) as TagRow[]) {
+    for (const row of tagsRes.data) {
       if (seen.has(row.id)) continue
       seen.add(row.id)
       out.push(toTag(row))
@@ -80,7 +116,7 @@ export async function loadVendorExpertise(supabase: BrowserClient): Promise<Vend
   })()
   const known = new Set(tags.map((t) => t.id))
   const byPartnership: Record<string, string[]> = {}
-  for (const row of (assignRes.data || []) as { partnership_id: string; tag_id: string }[]) {
+  for (const row of assignRes.data) {
     if (!known.has(row.tag_id)) continue
     const list = (byPartnership[row.partnership_id] ||= [])
     if (!list.includes(row.tag_id)) list.push(row.tag_id)
@@ -154,10 +190,13 @@ export async function saveVendorExpertise(
   const toRemove = currentTagIds.filter((id) => !wanted.has(id))
 
   if (toAdd.length > 0) {
-    const { error } = await supabase
-      .from("vendor_expertise_assignments")
-      .insert(toAdd.map((tagId) => ({ partnership_id: partnershipId, tag_id: tagId, lead_org_id: orgId })))
-    if (error && error.code !== "23505") {
+    // A tag the vendor already carries is skipped, not an error: Add vendor on an email already in the
+    // pool updates that row, and a plain insert would refuse the whole batch for the one duplicate.
+    const { error } = await supabase.from("vendor_expertise_assignments").upsert(
+      toAdd.map((tagId) => ({ partnership_id: partnershipId, tag_id: tagId, lead_org_id: orgId })),
+      { onConflict: "partnership_id,tag_id", ignoreDuplicates: true }
+    )
+    if (error) {
       console.error("[vendor-expertise] assign failed", { code: error.code, message: error.message })
       return { error: "The expertise could not be saved for this vendor. Try again." }
     }

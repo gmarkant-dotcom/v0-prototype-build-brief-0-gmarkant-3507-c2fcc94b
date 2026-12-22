@@ -14,7 +14,7 @@ cannot be deleted from the UI once they are on a vendor, only merged.
 | A1 | Sign in as gmarkant@gmail.com and open https://withligament.com/agency/pool | The filter card reads Type, Status, Legal Status, Discipline, Designations, Insurance, with **no Expertise row**. |
 | A2 | Look at any card in Active vendors, Invited and Discovered | No "Expertise" control and no tag chips on any card. |
 | A3 | Click **Add vendor** | The modal has Basic Information, Contact Information and Notes, and **no Expertise section**. Cancel. |
-| A4 | Open the browser console and reload https://withligament.com/agency/pool | No error mentioning `vendor_expertise`. |
+| A4 | Open the browser console and reload https://withligament.com/agency/pool | Nothing shows on the page. The browser itself lists two failed requests (404) for `vendor_expertise_tags` and `vendor_expertise_assignments`; that is how the page learns the tables are not there, and it stops once 125 is applied. No `[vendor-expertise]` message. |
 
 ## B. After 125 is applied
 
