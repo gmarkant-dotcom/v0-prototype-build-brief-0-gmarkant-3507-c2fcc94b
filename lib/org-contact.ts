@@ -206,6 +206,17 @@ export function orgDisplayName(contact: OrgContact, fallbackLabel = 'Unnamed ven
   return contact.orgName ?? contact.contactEmail ?? fallbackLabel
 }
 
+/**
+ * The partnerships columns that name the vendor, for a list keyed by partnership. The name comes
+ * from the ORGANIZATION: vendor_org_id looked up in profiles finds nobody at a newer company.
+ */
+export const VENDOR_NAME_SELECT = `id, partner_email, vendor_org:organizations!vendor_org_id(${ORG_CONTACT_SELECT})` as const
+
+/** The vendor's company name for a row read with VENDOR_NAME_SELECT. "Vendor" only when unknown. */
+export function vendorNameOf(row: { vendor_org?: unknown; partner_email?: string | null }): string {
+  return orgDisplayName(resolveOrgContact(row.vendor_org as OrgEmbed, row.partner_email), 'Vendor')
+}
+
 /** How to address the recipient in an email greeting. Never blank. */
 export function orgGreetingName(contact: OrgContact, fallbackLabel = 'there'): string {
   return contact.contactFullName ?? contact.orgName ?? contact.contactEmail ?? fallbackLabel

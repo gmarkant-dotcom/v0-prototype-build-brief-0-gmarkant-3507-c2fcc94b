@@ -4,6 +4,7 @@ import { streamText } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
+import { VENDOR_NAME_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 export const dynamic = "force-dynamic"
 export const maxDuration = 120
 
@@ -24,21 +25,6 @@ function parseBudgetRange(raw: string | null | undefined): number | null {
 function parseDate(raw: string | null | undefined): string {
   if (!raw) return ""
   return raw.slice(0, 10)
-}
-
-function partnerDisplayFromProfile(profile: {
-  company_name?: string | null
-  display_name?: string | null
-  full_name?: string | null
-  email?: string | null
-}) {
-  return (
-    (profile.company_name || "").trim() ||
-    (profile.display_name || "").trim() ||
-    (profile.full_name || "").trim() ||
-    (profile.email || "").trim() ||
-    "Vendor"
-  )
 }
 
 export async function POST(req: Request) {
@@ -170,28 +156,12 @@ export async function POST(req: Request) {
       if (partnershipIds.length > 0) {
         const { data: pRows } = await supabase
           .from("partnerships")
-          .select("id, vendor_org_id")
+          .select(VENDOR_NAME_SELECT)
           .in("lead_org_id", callerOrgIds)
           .in("id", partnershipIds)
-        const partnerIds = [...new Set((pRows || []).map((p) => p.vendor_org_id as string | null).filter(Boolean))]
-        const profileById = new Map<
-          string,
-          { company_name?: string | null; display_name?: string | null; full_name?: string | null; email?: string | null }
-        >()
-        if (partnerIds.length > 0) {
-          const { data: partnerProfiles } = await supabase
-            .from("profiles")
-            .select("id, company_name, display_name, full_name, email")
-            .in("id", partnerIds)
-          for (const pp of partnerProfiles || []) {
-            profileById.set(String(pp.id), pp)
-          }
-        }
         for (const row of pRows || []) {
-          const pid = String(row.id)
-          const partnerId = (row.vendor_org_id as string | null) || null
-          const profile = partnerId ? profileById.get(partnerId) : null
-          partnershipToPartner.set(pid, profile ? partnerDisplayFromProfile(profile) : null)
+          // The company name, or null so that the name on the bid is used instead.
+          partnershipToPartner.set(String(row.id), resolveOrgContact(row.vendor_org as OrgEmbed).orgName)
         }
       }
 

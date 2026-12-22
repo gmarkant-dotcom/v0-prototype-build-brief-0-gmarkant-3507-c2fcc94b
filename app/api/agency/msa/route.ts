@@ -2,26 +2,11 @@ import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { VENDOR_NAME_SELECT, vendorNameOf } from "@/lib/org-contact"
 
 export const dynamic = "force-dynamic"
 
 const noStore = { "Cache-Control": "private, no-store, no-cache, must-revalidate" } as const
-
-function partnerDisplayName(p: {
-  company_name?: string | null
-  display_name?: string | null
-  full_name?: string | null
-  email?: string | null
-}): string {
-  return (
-    (p.company_name || "").trim() ||
-    (p.display_name || "").trim() ||
-    (p.full_name || "").trim() ||
-    (p.email || "").trim() ||
-    "Vendor"
-  )
-}
-
 
 export async function GET() {
   try {
@@ -56,11 +41,11 @@ export async function GET() {
 
     const list = rows || []
     const partnershipIds = [...new Set(list.map((r) => r.partnership_id as string))]
-    const shipById = new Map<string, { vendor_org_id: string | null }>()
+    const vendorNameByPartnership = new Map<string, string>()
     if (partnershipIds.length > 0) {
       const { data: ships, error: shipErr } = await supabase
         .from("partnerships")
-        .select("id, vendor_org_id")
+        .select(VENDOR_NAME_SELECT)
         .in("lead_org_id", callerOrgIds)
         .in("id", partnershipIds)
       if (shipErr) {
@@ -73,53 +58,15 @@ export async function GET() {
         return NextResponse.json({ error: "Failed to load partnerships" }, { status: 500, headers: noStore })
       }
       for (const s of ships || []) {
-        shipById.set(s.id as string, { vendor_org_id: (s.vendor_org_id as string | null) ?? null })
-      }
-    }
-
-    const partnerIds = [
-      ...new Set(
-        [...shipById.values()]
-          .map((x) => x.vendor_org_id)
-          .filter((id): id is string => typeof id === "string" && id.length > 0)
-      ),
-    ]
-    const profById = new Map<
-      string,
-      { company_name: string | null; display_name: string | null; full_name: string | null; email: string | null }
-    >()
-    if (partnerIds.length > 0) {
-      const { data: profs, error: pErr } = await supabase
-        .from("profiles")
-        .select("id, company_name, display_name, full_name, email")
-        .in("id", partnerIds)
-      if (pErr) {
-        console.error("[api/agency/msa] profiles batch for MSA partners failed", {
-          message: pErr.message,
-          code: pErr.code,
-          details: pErr.details,
-          hint: pErr.hint,
-        })
-        return NextResponse.json({ error: "Failed to load vendor profiles" }, { status: 500, headers: noStore })
-      }
-      for (const p of profs || []) {
-        profById.set(p.id as string, {
-          company_name: p.company_name,
-          display_name: p.display_name,
-          full_name: p.full_name,
-          email: p.email,
-        })
+        vendorNameByPartnership.set(s.id as string, vendorNameOf(s))
       }
     }
 
     const agreements = list.map((r) => {
-      const ship = shipById.get(r.partnership_id as string)
-      const prof =
-        ship?.vendor_org_id != null && ship.vendor_org_id !== "" ? profById.get(ship.vendor_org_id) : undefined
       return {
         id: r.id as string,
         partnership_id: r.partnership_id as string,
-        partner_name: prof ? partnerDisplayName(prof) : "Vendor",
+        partner_name: vendorNameByPartnership.get(r.partnership_id as string) ?? "Vendor",
         status: r.status as string,
         document_url: (r.document_url as string | null) ?? null,
         signed_at: (r.signed_at as string | null) ?? null,

@@ -260,10 +260,6 @@ const ALLOWED = [
  * count reaches zero, delete the entry.
  */
 const KNOWN_OPEN = [
-  { file: "app/api/agency/msa/ai-schedule/route.ts", count: 1 },
-  { file: "app/api/agency/msa/milestones/route.ts", count: 1 },
-  { file: "app/api/agency/msa/route.ts", count: 1 },
-  { file: "app/api/agency/payment-synthesis/route.ts", count: 1 },
   { file: "app/api/agency/pool/[partnerId]/route.ts", count: 2 },
   { file: "app/api/agency/rfp-responses/route.ts", count: 1 },
   { file: "app/api/partner/network/[agencyId]/route.ts", count: 1 },

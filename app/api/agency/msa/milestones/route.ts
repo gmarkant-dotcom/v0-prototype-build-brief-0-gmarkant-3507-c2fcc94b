@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
 import { recordMilestone } from "@/lib/milestone-events"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
+import { VENDOR_NAME_SELECT, vendorNameOf } from "@/lib/org-contact"
 
 export const dynamic = "force-dynamic"
 
@@ -249,46 +250,12 @@ export async function GET() {
     if (milestonePartnershipIds.length > 0) {
       const { data: partnershipRows } = await supabase
         .from("partnerships")
-        .select("id, vendor_org_id")
+        .select(VENDOR_NAME_SELECT)
         .in("lead_org_id", callerOrgIds)
         .in("id", milestonePartnershipIds)
 
-      const partnerIds = [
-        ...new Set(
-          (partnershipRows || [])
-            .map((r) => (r.vendor_org_id != null ? String(r.vendor_org_id) : null))
-            .filter((v: unknown): v is string => Boolean(v))
-        ),
-      ]
-      const profileById = new Map<
-        string,
-        {
-          company_name?: string | null
-          display_name?: string | null
-          full_name?: string | null
-          email?: string | null
-        }
-      >()
-      if (partnerIds.length > 0) {
-        const { data: partnerProfiles } = await supabase
-          .from("profiles")
-          .select("id, company_name, display_name, full_name, email")
-          .in("id", partnerIds)
-        for (const prof of partnerProfiles || []) {
-          profileById.set(String(prof.id), prof)
-        }
-      }
-
       for (const row of partnershipRows || []) {
-        const partnerId = row.vendor_org_id != null ? String(row.vendor_org_id) : null
-        const profile = partnerId ? profileById.get(partnerId) : null
-        const label =
-          (profile?.company_name || "").trim() ||
-          (profile?.display_name || "").trim() ||
-          (profile?.full_name || "").trim() ||
-          (profile?.email || "").trim() ||
-          "Vendor"
-        partnerNameByPartnership.set(String(row.id), label)
+        partnerNameByPartnership.set(String(row.id), vendorNameOf(row))
       }
     }
 

@@ -6,6 +6,14 @@ import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
+import { unwrapOne } from "@/lib/org-contact"
+
+type VendorContactRow = {
+  display_name: string | null
+  full_name: string | null
+  bio: string | null
+  website: string | null
+}
 export const dynamic = "force-dynamic"
 export const maxDuration = 120
 
@@ -164,11 +172,18 @@ export async function POST(req: Request) {
       .select("title, amount, currency, due_date, status, notes")
       .eq("response_id", response_id)
 
-    const { data: partnerProfile } = await supabase
-      .from("profiles")
-      .select("company_name, display_name, full_name, bio, website")
-      .eq("id", resp.vendor_org_id as string)
-      .maybeSingle()
+    // The company by its organization, and the profile of its designated contact. vendor_org_id is
+    // not a person's id. A guest bid has no organization, so there is nothing to read.
+    const { data: vendorOrg } = resp.vendor_org_id
+      ? await supabase
+          .from("organizations")
+          .select("name, primary_contact:profiles!primary_contact_user_id(display_name, full_name, bio, website)")
+          .eq("id", resp.vendor_org_id as string)
+          .maybeSingle()
+      : { data: null }
+    const vendorContact = unwrapOne(
+      vendorOrg?.primary_contact as unknown as VendorContactRow | VendorContactRow[] | null | undefined
+    )
 
     const projectName = ((project.name || "") as string).trim() || "Project"
     const clientName = ((project.client_name as string | null) || "").trim() || "Client"
@@ -181,12 +196,12 @@ export async function POST(req: Request) {
     const inboxBudget = (agencyEstimateFor(inbox, lineEstimates) || "").trim()
     const inboxTimeline = (inbox.timeline || "").trim()
 
-    const partnerCtx = partnerProfile
+    const partnerCtx = vendorOrg
       ? [
-          `Vendor company: ${partnerProfile.company_name || "—"}`,
-          `Vendor display name: ${partnerProfile.display_name || partnerProfile.full_name || "—"}`,
-          partnerProfile.bio ? `Vendor bio: ${partnerProfile.bio}` : "",
-          partnerProfile.website ? `Website: ${partnerProfile.website}` : "",
+          `Vendor company: ${vendorOrg.name || "—"}`,
+          `Vendor display name: ${vendorContact?.display_name || vendorContact?.full_name || "—"}`,
+          vendorContact?.bio ? `Vendor bio: ${vendorContact.bio}` : "",
+          vendorContact?.website ? `Website: ${vendorContact.website}` : "",
         ]
           .filter(Boolean)
           .join("\n")
