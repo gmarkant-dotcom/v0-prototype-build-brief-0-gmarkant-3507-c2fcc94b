@@ -14,7 +14,14 @@
     "org-id-reads:guard": "node scripts/check-org-id-reads.mjs --guard",
     "embed-targets": "node scripts/check-embed-targets.mjs",
     "policy-audit": "node scripts/audit-policy-snapshot.mjs",
-    "policy-audit:guard": "node scripts/audit-policy-snapshot.mjs --guard"
+    "policy-audit:guard": "node scripts/audit-policy-snapshot.mjs --guard",
+    "scenario:serve": "npx -y tsx scripts/scenario/cli.ts serve",
+    "scenario:create": "npx -y tsx scripts/scenario/cli.ts create",
+    "scenario:trace": "npx -y tsx scripts/scenario/cli.ts trace",
+    "scenario:smoke": "npx -y tsx scripts/scenario/cli.ts smoke",
+    "scenario:clean": "npx -y tsx scripts/scenario/cli.ts clean",
+    "scenario:browser": "playwright test -c scripts/scenario/browser/playwright.config.ts",
+    "scenario:test": "npx -y tsx scripts/scenario/safety.test.ts && npx -y tsx scripts/scenario/email-policy.test.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.81",
@@ -85,6 +92,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.56.1",
     "@tailwindcss/postcss": "^4.2.0",
     "@types/google.maps": "^3.64.0",
     "@types/node": "^22",
