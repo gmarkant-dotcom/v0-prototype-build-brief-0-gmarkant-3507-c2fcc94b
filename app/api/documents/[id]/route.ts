@@ -54,7 +54,7 @@ export async function GET(
       .from('project_documents')
       .select(`
         *,
-        projects!inner(org_id),
+        projects(org_id),
         project_assignments(
           partnership_id,
           partnerships(vendor_org_id)
@@ -68,7 +68,9 @@ export async function GET(
     }
 
     // Additional access check beyond RLS (project_assignments may be one row or an array from PostgREST)
-    const isAgency = callerOwnsOrg(callerOrgIds, document.projects.org_id)
+    // 126: the projects embed is null for a vendor, which cannot read the project row. It must stay a
+    // left embed: with !inner the document itself disappears for the vendor it was shared with.
+    const isAgency = callerOwnsOrg(callerOrgIds, document.projects?.org_id)
     const isAssignedPartner = partnerHasAssignmentOnDocument(document as { project_assignments?: AssignmentRef | AssignmentRef[] | null }, callerOrgIds)
 
     if (!isAgency && !isAssignedPartner) {

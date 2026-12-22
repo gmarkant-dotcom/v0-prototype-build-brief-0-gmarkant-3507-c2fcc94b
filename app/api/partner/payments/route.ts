@@ -2,6 +2,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
+import { readVendorProjects, type VendorProject } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -10,8 +11,6 @@ const noStore = {
   Pragma: "no-cache",
   Expires: "0",
 } as const
-
-type ProjectEmbed = { title?: string | null; name?: string | null; client_name?: string | null }
 
 type InboxEmbed = { scope_item_name?: string | null }
 
@@ -26,10 +25,8 @@ function normalizeOne<T>(raw: T | T[] | null | undefined): T | null {
   return raw as T
 }
 
-function projectDisplayName(proj: ProjectEmbed | null): string {
-  if (!proj) return "Project"
-  const t = (proj.title || proj.name || "").trim()
-  return t || "Project"
+function projectDisplayName(proj: VendorProject | null): string {
+  return (proj?.name || "").trim() || "Project"
 }
 
 function scopeFromResponse(res: ResponseEmbed | null): string | null {
@@ -44,7 +41,8 @@ function scopeFromResponse(res: ResponseEmbed | null): string | null {
  * - Rows with partnership_id in the partner's active partnerships, OR
  * - Rows on project_id where the partner has an awarded assignment (covers NULL partnership_id on milestones).
  *
- * Embeds: projects (title, client_name), partner_rfp_responses → partner_rfp_inbox (scope_item_name).
+ * Embeds: partner_rfp_responses → partner_rfp_inbox (scope_item_name). The project name and client name
+ * come from readVendorProjects (126), never from a projects embed.
  */
 export async function GET() {
   try {
@@ -177,7 +175,6 @@ export async function GET() {
       partnership_id,
       project_id,
       response_id,
-      project:projects ( name, client_name ),
       response:partner_rfp_responses (
         id,
         partner_rfp_inbox ( scope_item_name )
@@ -234,8 +231,19 @@ export async function GET() {
       return da.localeCompare(db)
     })
 
+    const { data: vendorProjects, error: projErr } = await readVendorProjects(
+      supabase,
+      callerOrgIds,
+      milestoneRows.map((m) => String(m.project_id || ""))
+    )
+    if (projErr) {
+      // The amounts are still right, so show them with the generic project label.
+      console.error("[api/partner/payments] project names failed", { message: projErr.message, code: projErr.code })
+    }
+    const projectById = new Map(vendorProjects.map((p) => [p.id, p]))
+
     const toApiRow = (m: Record<string, unknown>) => {
-      const proj = normalizeOne<ProjectEmbed>(m.project as ProjectEmbed | ProjectEmbed[] | null)
+      const proj = projectById.get(String(m.project_id || "")) ?? null
       const res = normalizeOne<ResponseEmbed>(m.response as ResponseEmbed | ResponseEmbed[] | null)
       const amountRaw = m.amount
       const amount =

@@ -23,7 +23,6 @@ type PartnerProject = {
   project_id: string
   project_name: string
   client_name: string | null
-  budget_range: string | null
   start_date: string | null
   end_date: string | null
   status: string | null

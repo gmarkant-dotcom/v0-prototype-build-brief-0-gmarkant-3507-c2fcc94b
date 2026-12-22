@@ -2,6 +2,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { ORG_CONTACT_SELECT, resolveOrgContact, logOrgContactGap, type OrgEmbed } from "@/lib/org-contact"
+import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -146,14 +147,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
       return NextResponse.json({ found: false, engagements: [] }, { headers: noStoreHeaders })
     }
 
-    const { data: project, error: projectErr } = await supabase
-      .from("projects")
-      // end_date added for the liveness TAG on the page heading. Purely additive: no row is
-      // dropped and no consumer's result set changes. lib/project-liveness holds the rule and
-      // it is applied on the client, next to the label it corrects.
-      .select("id, name, org_id, end_date")
-      .eq("id", projectId)
-      .maybeSingle()
+    // 126: the vendor-safe read. end_date feeds the liveness TAG on the page heading;
+    // lib/project-liveness holds the rule and it is applied on the client.
+    const { data: projectRows, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
+    const project = projectRows[0] ?? null
 
     if (projectErr) {
       console.error("[api] partner active-engagement project query error", {
@@ -166,15 +163,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
     }
 
     if (!project) {
-      console.log("[api] partner active-engagement project not found (RLS or missing row)", {
+      console.log("[api] partner active-engagement project not found (not awarded to this vendor, or missing row)", {
         userId: user.id,
         projectId,
       })
       return NextResponse.json({ error: "Project not found" }, { status: 404, headers: noStoreHeaders })
     }
 
-    const projectName = ((project as { name?: string | null }).name || "").trim() || "Untitled project"
-    const agencyId = (project as { org_id: string }).org_id
+    const projectName = (project.name || "").trim() || "Untitled project"
+    const agencyId = project.org_id
 
     // PHASE 3, and the worst of the six. `agencyId` is projects.org_id, an ORGANIZATION id,
     // and this looked it up in `profiles` - correct only while an organization's id equals
@@ -341,7 +338,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
         project: {
           id: project.id,
           title: projectName,
-          endDate: ((project as { end_date?: string | null }).end_date ?? null) as string | null,
+          endDate: project.end_date,
         },
         leadAgency: leadAgencyContact
           ? {

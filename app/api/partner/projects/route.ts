@@ -5,6 +5,7 @@ import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
 import { projectActiveByEndDate } from "@/lib/project-liveness"
+import { readVendorProjects, type VendorProject } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
 
@@ -18,16 +19,6 @@ function getServiceSupabase() {
 const noStoreHeaders = {
   "Cache-Control": "private, no-store, no-cache, must-revalidate",
 } as const
-
-type ProjectRow = {
-  id: string
-  name?: string | null
-  client_name?: string | null
-  budget_range?: string | null
-  start_date?: string | null
-  end_date?: string | null
-  status?: string | null
-}
 
 export async function GET() {
   try {
@@ -187,23 +178,19 @@ export async function GET() {
       projectIdsNeeded.add(String(a.project_id))
     }
 
-    const projectById = new Map<string, ProjectRow>()
+    const projectById = new Map<string, VendorProject>()
     if (projectIdsNeeded.size > 0) {
-      const { data: projRows, error: prErr } = await supabase
-        .from("projects")
-        .select("id, name, client_name, budget_range, start_date, end_date, status")
-        .in("id", [...projectIdsNeeded])
+      // 126: vendor-safe fields of awarded projects only. budget_range is the agency's own figure
+      // and never reaches a vendor.
+      const { data: projRows, error: prErr } = await readVendorProjects(supabase, callerOrgIds, [...projectIdsNeeded])
       if (prErr) throw prErr
-      for (const pr of projRows || []) {
-        projectById.set(pr.id as string, pr as ProjectRow)
-      }
+      for (const pr of projRows) projectById.set(pr.id, pr)
     }
 
     type Out = {
       project_id: string
       project_name: string
       client_name: string | null
-      budget_range: string | null
       start_date: string | null
       end_date: string | null
       status: string | null
@@ -249,7 +236,6 @@ export async function GET() {
         project_id,
         project_name,
         client_name: (proj?.client_name as string | null) ?? null,
-        budget_range: (proj?.budget_range as string | null) ?? null,
         start_date: (proj?.start_date as string | null) ?? null,
         end_date: (proj?.end_date as string | null) ?? null,
         status: (proj?.status as string | null) ?? null,
@@ -280,7 +266,6 @@ export async function GET() {
         project_id,
         project_name,
         client_name: (proj?.client_name as string | null) ?? null,
-        budget_range: (proj?.budget_range as string | null) ?? null,
         start_date: (proj?.start_date as string | null) ?? null,
         end_date: (proj?.end_date as string | null) ?? null,
         status: (proj?.status as string | null) ?? null,
