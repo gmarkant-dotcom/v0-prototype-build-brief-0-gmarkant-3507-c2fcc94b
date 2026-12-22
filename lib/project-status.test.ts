@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { mapDbProjectToMaster } from "./project-mapper"
-import { statusAfterAward } from "./project-status"
+import { projectStatusButtons, statusAfterAward, statusChange } from "./project-status"
 
 // --- an award ------------------------------------------------------------------------------------
 for (const s of ["draft", "onboarding", "Draft"]) assert.equal(statusAfterAward(s), "active", s)
@@ -21,5 +21,15 @@ assert.deepStrictEqual(
   ["draft", "onboarding", "active", "on_hold", "paused", "cancelled", "completed", null].map(shown),
   ["onboarding", "onboarding", "active", "on_hold", "on_hold", "cancelled", "completed", "onboarding"]
 )
+
+// --- the edit screen -------------------------------------------------------------------------------
+const CHOICES = ["draft", "onboarding", "active", "on_hold", "completed"]
+assert.deepStrictEqual(projectStatusButtons("active"), CHOICES)
+assert.deepStrictEqual(projectStatusButtons(null), CHOICES)
+assert.deepStrictEqual(projectStatusButtons("paused"), ["paused", ...CHOICES], "the stored status is always shown")
+assert.deepStrictEqual(projectStatusButtons("cancelled"), ["cancelled", ...CHOICES])
+for (const s of ["draft", "active", "paused", "cancelled", "on_hold", null]) assert.deepStrictEqual(statusChange(s, s), {}, `untouched: ${s}`)
+assert.deepStrictEqual(statusChange("paused", "active"), { status: "active" })
+assert.deepStrictEqual(statusChange(null, "draft"), { status: "draft" })
 
 console.log("project-status: all passed")

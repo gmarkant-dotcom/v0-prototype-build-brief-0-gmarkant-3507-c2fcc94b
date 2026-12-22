@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { projectStatusButtons, statusChange } from "@/lib/project-status"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { ProjectLeadPicker } from "@/components/project-lead-picker"
 import { ProjectContributorPicker } from "@/components/project-contributor-picker"
@@ -22,28 +23,6 @@ type Project = {
   budget_range: string | null
   start_date: string | null
   end_date: string | null
-}
-
-const STATUS_OPTIONS = ["draft", "onboarding", "active", "on_hold", "completed"]
-
-// Map legacy/alternate DB spellings to canonical STATUS_OPTIONS values
-const STATUS_LEGACY_MAP: Record<string, string> = {
-  in_progress: "active",
-  "in progress": "active",
-  open: "active",
-  bidding: "active",
-  paused: "on_hold",
-  "on hold": "on_hold",
-  cancelled: "draft",
-  planning: "draft",
-  complete: "completed",
-  finished: "completed",
-}
-
-function normalizeStatus(status: unknown): string {
-  if (typeof status !== "string" || !status) return "draft"
-  if (STATUS_OPTIONS.includes(status)) return status
-  return STATUS_LEGACY_MAP[status.toLowerCase()] ?? status
 }
 
 function toDateInput(val: string | null): string {
@@ -75,12 +54,9 @@ function ProjectDetailContent() {
         const list = data.projects || []
         const found = list.find((p: Record<string, unknown>) => p.id === id)
         if (found) {
-          const normalized = {
-            ...found,
-            status: normalizeStatus(found.status),
-          } as Project
-          setProject(normalized)
-          setForm(normalized)
+          // The stored status, never a translation of it: a translated one was saved back.
+          setProject(found as Project)
+          setForm(found as Project)
         } else {
           setError("Project not found")
         }
@@ -105,7 +81,7 @@ function ProjectDetailContent() {
         body: JSON.stringify({
           name: form.name,
           client_name: form.client_name,
-          status: form.status,
+          ...statusChange(project.status, form.status),
           description: form.description,
           budget_range: form.budget_range,
           start_date: form.start_date || null,
@@ -118,12 +94,8 @@ function ProjectDetailContent() {
         setSaveError((payload as { error?: string }).error || "Save failed")
         return
       }
-      const normalized = {
-        ...(data as Record<string, unknown>),
-        status: normalizeStatus((data as Record<string, unknown>).status),
-      } as Project
-      setProject(normalized)
-      setForm(normalized)
+      setProject(data as Project)
+      setForm(data as Project)
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch {
@@ -206,7 +178,7 @@ function ProjectDetailContent() {
             Status
           </Label>
           <div className="flex flex-wrap gap-2">
-            {STATUS_OPTIONS.map((s) => (
+            {projectStatusButtons(project.status).map((s) => (
               <button
                 key={s}
                 type="button"

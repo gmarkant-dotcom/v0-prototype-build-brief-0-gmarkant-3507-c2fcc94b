@@ -8,6 +8,26 @@
  * Tests: lib/project-status.test.ts.
  */
 
+/** The statuses the project edit screen offers. */
+export const PROJECT_STATUS_CHOICES = ["draft", "onboarding", "active", "on_hold", "completed"] as const
+
+/**
+ * The buttons for one project: the choices, plus the project's own stored status when it is not one of
+ * them (paused, cancelled), so the screen never shows a different status from the one saved.
+ */
+export function projectStatusButtons(stored: string | null | undefined): string[] {
+  const choices: string[] = [...PROJECT_STATUS_CHOICES]
+  return !stored || choices.includes(stored) ? choices : [stored, ...choices]
+}
+
+/**
+ * The status part of a save: present only when the user picked a different one. Saving a name or a
+ * date must never write a status the user did not touch.
+ */
+export function statusChange(stored: string | null | undefined, chosen: string | null | undefined): { status?: string } {
+  return chosen && chosen !== stored ? { status: chosen } : {}
+}
+
 /** Before any work is awarded. An award moves a project out of these and out of no other. */
 const PRE_AWARD_STATUSES: readonly string[] = ["draft", "onboarding"]
 

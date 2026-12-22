@@ -10,11 +10,10 @@
  * their doc comment and quote style, which is the state a rule is in one rename
  * before it silently diverges.
  *
- * Deliberately NOT built on projects.status: that column carries an eleven-entry
- * STATUS_LEGACY_MAP folding ten spellings onto five canonical values
- * (app/agency/projects/[id]/page.tsx), so a liveness rule on it would be a
- * second normalization table that has to stay in step with the first. The date
- * is one field with one meaning.
+ * Deliberately NOT built on projects.status: that column has carried several
+ * spellings of one meaning (lib/project-mapper.ts still folds them for display),
+ * so a liveness rule on it would be a second normalization table that has to
+ * stay in step with the first. The date is one field with one meaning.
  */
 
 /** Project still "active": no end_date, an unparseable end_date, or end_date today or later (UTC). */
