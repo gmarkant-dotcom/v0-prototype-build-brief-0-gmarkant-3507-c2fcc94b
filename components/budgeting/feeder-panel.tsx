@@ -1,14 +1,15 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ExternalLink, FileUp, RotateCw, ScanText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActionMessage, QuietEmpty, labelClass } from "./budget-states"
-import { useDocuments, useFeeder } from "@/lib/budget/hooks"
+import { FEEDER_POLL_MS, useDocuments, useFeeder } from "@/lib/budget/hooks"
 import { useRefreshProject } from "@/lib/budget/use-refresh"
 import { BudgetApiError, budgetFetch, budgetPost, budgetUpload, errorMessage, projectBase } from "@/lib/budget/client-api"
 import { INGEST_ERROR_TEXT, MAX_ATTEMPTS, MAX_UPLOAD_BYTES, type IngestErrorCode } from "@/lib/budget/feeder/constants"
 import { UPLOAD_TYPES_TEXT } from "@/lib/budget/feeder/file-type"
+import { canOfferRead, isStaleExtraction } from "@/lib/budget/feeder/rules"
 import { formatDateTime } from "@/lib/utils"
 import type { DocumentIngest } from "@/lib/server/budget/schema"
 
@@ -19,12 +20,15 @@ import type { DocumentIngest } from "@/lib/server/budget/schema"
  * Before migration 123 the feeder answers enabled: false and this panel says so; nothing else on the
  * Documents tab changes. Entries land on the Ledger tab; anything uncertain waits there for review.
  * No document text is rendered here: only the file name, the state and fixed messages.
+ * A read that died on the server stays "extracting"; after STALE_EXTRACTION_MINUTES it is shown as
+ * stopped, with Retry.
  */
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/jpeg,image/png,image/webp,image/gif"
 const chip = "inline-flex rounded-full border px-2 py-0.5 font-mono text-2xs uppercase tracking-wider"
 
-function StateChip({ ingest }: { ingest: DocumentIngest }) {
+function StateChip({ ingest, stopped }: { ingest: DocumentIngest; stopped: boolean }) {
+  if (stopped) return <span className={`${chip} border-warning/40 bg-warning/10 text-warning`}>Stopped</span>
   switch (ingest.state) {
     case "queued":
       return <span className={`${chip} border-border bg-white/5 text-foreground-muted`}>Queued</span>
@@ -60,6 +64,15 @@ export function FeederPanel({ projectId }: { projectId: string }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null)
+
+  // The clock moves only while something is being read, so a read turns to "Stopped" on an open page.
+  const [now, setNow] = useState(() => Date.now())
+  const reading = (feeder.data?.ingests ?? []).some((i) => i.state === "extracting")
+  useEffect(() => {
+    if (!reading) return
+    const timer = setInterval(() => setNow(Date.now()), FEEDER_POLL_MS)
+    return () => clearInterval(timer)
+  }, [reading])
 
   const rows = useMemo(() => {
     const names = new Map((documents.data?.documents ?? []).map((d) => [d.id, d.file_name]))
@@ -177,17 +190,28 @@ export function FeederPanel({ projectId }: { projectId: string }) {
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {rows.map(({ ingest, name }) => {
-            const canRead = (ingest.state === "queued" || ingest.state === "failed") && ingest.attempts < MAX_ATTEMPTS
+            // While this tab retries it, the row says what is happening, not what stopped before.
+            const retrying = busy === ingest.document_id
+            const stopped = !retrying && isStaleExtraction(ingest, now)
+            const canRead = canOfferRead(ingest, now)
+            const retry = stopped || ingest.state === "failed"
             const err = ingest.state === "failed" ? errorText(ingest.error_code) : null
             return (
               <li key={ingest.document_id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                 <div className="min-w-0">
                   <div className="text-sm text-foreground truncate">{name}</div>
                   <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                    <StateChip ingest={ingest} />
+                    <StateChip ingest={ingest} stopped={stopped} />
                     <span className="font-mono text-2xs text-foreground-muted">{formatDateTime(ingest.updated_at)}</span>
                   </div>
                   {err ? <p className="text-xs text-destructive mt-1">{err}</p> : null}
+                  {stopped ? (
+                    <p className="text-xs text-warning mt-1">
+                      {canRead
+                        ? "Reading stopped part way. Retry to read this file again."
+                        : `Reading stopped part way, and this file has been tried ${MAX_ATTEMPTS} times. Check the Ledger tab, then enter anything missing by hand.`}
+                    </p>
+                  ) : null}
                   {ingest.state === "partial" ? <p className="text-xs text-warning mt-1">Some pages could not be read reliably. Enter anything missing by hand.</p> : null}
                 </div>
                 <div className="flex items-center gap-2">
@@ -196,8 +220,8 @@ export function FeederPanel({ projectId }: { projectId: string }) {
                   </Button>
                   {canRead ? (
                     <Button variant="outline" size="sm" className="h-7 border-border font-mono" disabled={busy !== null} onClick={() => read(ingest.document_id, name)}>
-                      {ingest.state === "failed" ? <RotateCw className="w-3.5 h-3.5" /> : <ScanText className="w-3.5 h-3.5" />}
-                      {busy === ingest.document_id ? "Reading..." : ingest.state === "failed" ? "Retry" : "Read receipts"}
+                      {retry ? <RotateCw className="w-3.5 h-3.5" /> : <ScanText className="w-3.5 h-3.5" />}
+                      {retrying ? "Reading..." : retry ? "Retry" : "Read receipts"}
                     </Button>
                   ) : null}
                 </div>

@@ -7,7 +7,7 @@
  * signed view link.
  */
 import assert from "node:assert/strict"
-import { canChangeIngest, canChangeReview, canRecategorise, checkRefund, finalIngest, findSuspectedDuplicates, normalizePayee, summarizeActual } from "./rules"
+import { canChangeIngest, canChangeReview, canOfferRead, canRecategorise, checkRefund, finalIngest, findSuspectedDuplicates, isStaleExtraction, normalizePayee, summarizeActual } from "./rules"
 import { feederBlobPath, fileLinkKey, isFeederBlobPathFor, makeFileLink, verifyFileLink } from "./storage"
 import { FILE_LINK_TTL_SECONDS, MAX_ATTEMPTS } from "./constants"
 
@@ -40,6 +40,23 @@ check("extracting -> partial", canChangeIngest("extracting", "partial"), true)
 check("extracted -> extracting refused", canChangeIngest("extracted", "extracting"), false)
 check("partial -> extracting refused", canChangeIngest("partial", "extracting"), false)
 check("extracted -> queued refused", canChangeIngest("extracted", "queued"), false)
+
+// ---- a read that died: what the screen shows and offers ----
+const at = Date.parse("2026-12-22T12:00:00.000Z")
+const minutesAgo = (m: number) => new Date(at - m * 60_000).toISOString()
+const doc1 = (over: Partial<Parameters<typeof canOfferRead>[0]> = {}) => ({ state: "extracting" as const, updated_at: minutesAgo(11), attempts: 1, error_code: null, ...over })
+check("extracting for 11 minutes is stopped", isStaleExtraction(doc1(), at), true)
+check("extracting for exactly 10 minutes is stopped, as the route reads it", isStaleExtraction(doc1({ updated_at: minutesAgo(10) }), at), true)
+check("extracting for 9 minutes is still reading", isStaleExtraction(doc1({ updated_at: minutesAgo(9) }), at), false)
+check("an old failed document is not stopped", isStaleExtraction(doc1({ state: "failed" }), at), false)
+check("retry offered on a stopped read", canOfferRead(doc1(), at), true)
+check("no button while reading", canOfferRead(doc1({ updated_at: minutesAgo(2) }), at), false)
+check("no button on a stopped read at the attempt cap", canOfferRead(doc1({ attempts: MAX_ATTEMPTS }), at), false)
+check("queued offered", canOfferRead(doc1({ state: "queued", attempts: 0 }), at), true)
+check("failed offered", canOfferRead(doc1({ state: "failed", error_code: "ai_unavailable" }), at), true)
+check("interrupted not offered: its entries are saved", canOfferRead(doc1({ state: "failed", error_code: "interrupted" }), at), false)
+check("extracted not offered", canOfferRead(doc1({ state: "extracted" }), at), false)
+check("partial not offered", canOfferRead(doc1({ state: "partial" }), at), false)
 
 check(
   "no failed page is extracted",

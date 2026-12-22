@@ -36,6 +36,20 @@ export function canChangeIngest(from: IngestState, to: IngestState, opts: { minu
   return false
 }
 
+/** An extraction that stopped part way: still 'extracting' after STALE_EXTRACTION_MINUTES. It may be claimed again. */
+export function isStaleExtraction(ingest: { state: IngestState; updated_at: string }, nowMs: number): boolean {
+  return ingest.state === "extracting" && nowMs - Date.parse(ingest.updated_at) >= STALE_EXTRACTION_MINUTES * 60_000
+}
+
+/**
+ * Whether the screen offers to read this document. An 'interrupted' document already saved its entries,
+ * and 123 never reads those twice, so it gets no button.
+ */
+export function canOfferRead(ingest: { state: IngestState; updated_at: string; attempts: number; error_code: string | null }, nowMs: number): boolean {
+  if (ingest.attempts >= MAX_ATTEMPTS || ingest.error_code === "interrupted") return false
+  return ingest.state === "queued" || ingest.state === "failed" || isStaleExtraction(ingest, nowMs)
+}
+
 /**
  * The state a finished extraction lands in. A document with any failed page is 'partial', never
  * 'extracted' (plan section 6 step 7). A document-level failure is 'failed' with its code.

@@ -3,10 +3,10 @@ import { get } from "@vercel/blob"
 import { NextResponse } from "next/server"
 import { agencyEntitlementId, canUseAgencyAi, type EntitlementProfile } from "@/lib/entitlements"
 import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
-import { FEEDER_CONTENT_TYPES, INGEST_ERROR_TEXT, STALE_EXTRACTION_MINUTES, type FeederContentType, type IngestErrorCode } from "@/lib/budget/feeder/constants"
+import { FEEDER_CONTENT_TYPES, INGEST_ERROR_TEXT, type FeederContentType, type IngestErrorCode } from "@/lib/budget/feeder/constants"
 import { sniffContentType } from "@/lib/budget/feeder/file-type"
 import { initialReviewState, parseExtraction } from "@/lib/budget/feeder/extraction"
-import { findSuspectedDuplicates, finalIngest } from "@/lib/budget/feeder/rules"
+import { findSuspectedDuplicates, finalIngest, isStaleExtraction } from "@/lib/budget/feeder/rules"
 import { isFeederBlobPathFor } from "@/lib/budget/feeder/storage"
 import {
   claimExtraction,
@@ -65,8 +65,11 @@ export async function POST(_req: Request, { params }: Ctx) {
       return NextResponse.json({ error: "This document has been read. Its entries are in the ledger.", code: "already_read" }, { status: 409, headers: noStore })
     }
     // An extraction that died after saving its entries is never read again (123's guard): close it.
-    const stale = Date.now() - Date.parse(ingest.data.updated_at) >= STALE_EXTRACTION_MINUTES * 60_000
-    if (ingest.data.state === "extracting" && stale) {
+    const stale = isStaleExtraction(ingest.data, Date.now())
+    if (ingest.data.state === "extracting" && !stale) {
+      return NextResponse.json({ error: "This document is already being read. Refresh in a moment.", code: "already_reading" }, { status: 409, headers: noStore })
+    }
+    if (stale) {
       const has = await documentHasEntries(session.client, project, documentId)
       if (!has.ok) return failureResponse(has, `${where} entries`)
       if (has.data) {

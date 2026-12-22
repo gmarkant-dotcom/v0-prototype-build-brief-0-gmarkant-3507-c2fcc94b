@@ -76,9 +76,20 @@ export const manualBlobPrefix = (projectId: string) => `budget/${projectId}/manu
 export const isManualDocument = (doc: Pick<SourceDocument, "project_id" | "blob_path" | "kind">) =>
   doc.kind === "manual" || doc.blob_path === null || doc.blob_path.startsWith(manualBlobPrefix(doc.project_id))
 
-/** 123. The feeder's state for the project: null ingests and enabled false before 123. */
+type FeederState = { enabled: boolean; ingests: DocumentIngest[] }
+
+/** How often the feeder is asked again while a document is being read. */
+export const FEEDER_POLL_MS = 30_000
+
+/**
+ * 123. The feeder's state for the project: no ingests and enabled false before 123. Asked again while a
+ * document is being read, so a read that finished elsewhere is never shown as stopped.
+ */
 export const useFeeder = (projectId: string) =>
-  useBudget<{ enabled: boolean; ingests: DocumentIngest[] }>(projectId ? `${projectBase(projectId)}/feeder` : null)
+  useSWR<FeederState>(projectId ? `${projectBase(projectId)}/feeder` : null, (u: string) => budgetFetch<FeederState>(u), {
+    ...options,
+    refreshInterval: (data?: FeederState) => (data?.ingests.some((i) => i.state === "extracting") ? FEEDER_POLL_MS : 0),
+  })
 
 /** A date-only value ("2026-10-01") shown without a timezone shift. */
 export function formatDateOnly(value: string | null | undefined): string {
