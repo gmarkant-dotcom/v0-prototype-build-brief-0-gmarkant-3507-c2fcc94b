@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react"
+import { CONTACT_NOT_SENT } from "@/lib/contact-outcome"
 
 function ContactFormContent() {
   const params = useSearchParams()
@@ -48,7 +49,10 @@ function ContactFormContent() {
         }),
       })
       const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || "Failed to send message")
+      if (!res.ok || payload?.success !== true) {
+        setError(payload?.error || CONTACT_NOT_SENT)
+        return
+      }
       setSubmitted(true)
       setFullName("")
       setWorkEmail("")
@@ -57,8 +61,8 @@ function ContactFormContent() {
       setRole("")
       setPlan("not_sure")
       setNotes("")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send message")
+    } catch {
+      setError(CONTACT_NOT_SENT)
     } finally {
       setSubmitting(false)
     }

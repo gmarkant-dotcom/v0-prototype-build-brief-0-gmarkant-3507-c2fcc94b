@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { type NextRequest, NextResponse } from "next/server"
 import { buildBrandedEmailHtml, sendTransactionalEmail } from "@/lib/email"
+import { CONTACT_NOT_SENT, contactOutcome } from "@/lib/contact-outcome"
 
 /**
  * Public marketing lead capture. Uses service role only to insert into contact_submissions;
@@ -71,7 +72,8 @@ export async function POST(request: NextRequest) {
       console.log("[api/contact] supabase not configured, skipping database save")
     }
 
-    // Send email notification (non-blocking)
+    // The email is the only place the message itself goes, so the answer depends on it.
+    let emailAccepted = false
     try {
       const interested = productLabels[selectedProduct] || selectedProduct
       const contactBody = [
@@ -88,7 +90,7 @@ export async function POST(request: NextRequest) {
         "",
         `Submitted at: ${new Date().toLocaleString("en-US")}`,
       ].join("\n")
-      await sendTransactionalEmail({
+      emailAccepted = await sendTransactionalEmail({
         to: "hello@withligament.com",
         subject: `New Contact: ${normalizedName} - ${interested}`,
         html: buildBrandedEmailHtml({
@@ -103,12 +105,13 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    console.log("[api/contact] success", { selectedProduct })
-    return NextResponse.json({ success: true })
+    const outcome = contactOutcome(emailAccepted)
+    console.log("[api/contact] done", { selectedProduct, emailAccepted })
+    return NextResponse.json(outcome.body, { status: outcome.status })
   } catch (error) {
     console.error("[api/contact] failure", {
       message: error instanceof Error ? error.message : String(error),
     })
-    return NextResponse.json({ error: "Failed to submit form" }, { status: 500 })
+    return NextResponse.json({ error: CONTACT_NOT_SENT }, { status: 500 })
   }
 }
