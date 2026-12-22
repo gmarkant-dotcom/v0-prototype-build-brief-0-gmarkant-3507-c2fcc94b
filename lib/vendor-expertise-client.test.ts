@@ -6,6 +6,7 @@
 import assert from "node:assert/strict"
 import {
   deleteExpertiseTag,
+  findLedPartnershipId,
   loadVendorExpertise,
   mergeExpertiseTags,
   renameExpertiseTag,
@@ -142,6 +143,14 @@ async function main() {
     ["vendor_expertise_assignments", "delete", ["partnership_id=p1", "tag_id in t2"]],
   ])
   check("a tag already on the vendor is skipped, not refused", save.calls[1].options, { onConflict: "partnership_id,tag_id", ignoreDuplicates: true })
+
+  // --- The vendor profile's pool row ----------------------------------------------------------------
+  const led = fakeClient(() => ({ data: { id: "p1" } }))
+  check("the profile finds the row", await findLedPartnershipId(led.client, "org-1", "vendor-1"), "p1")
+  check("only a row this organization leads with this vendor", led.calls.map((c) => [c.table, c.filters]), [["partnerships", ["lead_org_id=org-1", "vendor_org_id=vendor-1"]]])
+  check("no row, no section", await findLedPartnershipId(fakeClient(() => ({ data: null })).client, "org-1", "vendor-1"), null)
+  const lookupFailed = await errorsDuring(() => findLedPartnershipId(fakeClient(() => ({ error: { code: "57014", message: "timeout" } })).client, "org-1", "vendor-1"))
+  check("a failed lookup is logged and hides the section", [lookupFailed.result, lookupFailed.errors], [null, 1])
 
   // --- Delete, rename, merge (ruling 3)--------------------------------------------------------------
   const del = fakeClient(() => ({ data: [{ id: "t1" }] }))

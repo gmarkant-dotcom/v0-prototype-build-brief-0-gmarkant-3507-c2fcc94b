@@ -2,8 +2,8 @@
 
 /**
  * Vendor expertise UI (migration 125, owner request 2026-11-06): the pool filter's data hook, the
- * tag chips on a pool card, the type-to-create picker used by Add vendor and Edit expertise, and
- * the admin-only rename, merge and delete dialog.
+ * tag chips and edit button on a pool card, the type-to-create picker used by Add vendor and Edit
+ * expertise, the vendor profile's section, and the admin-only rename, merge and delete dialog.
  *
  * Agency portal only. Nothing in this file is rendered on a vendor page, and the tables refuse a
  * vendor session anyway (R1). Before 125 is applied `available` is false and every component here
@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
 import { X, Plus, Pencil, GitMerge, Trash2 } from "lucide-react"
+import { GlassCard } from "@/components/glass-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -26,6 +27,7 @@ import {
 import {
   VENDOR_EXPERTISE_UNAVAILABLE,
   deleteExpertiseTag,
+  findLedPartnershipId,
   loadVendorExpertise,
   mergeExpertiseTags,
   renameExpertiseTag,
@@ -363,6 +365,46 @@ function ExpertiseEditBody({
         </Button>
       </DialogFooter>
     </>
+  )
+}
+
+/**
+ * The Expertise section of the agency's vendor profile page. Reads and reloads the same SWR entry as
+ * the pool, so a change on either page shows on the other. Renders nothing before 125 is applied, or
+ * when the acting organization has no pool row with this vendor.
+ */
+export function VendorProfileExpertise({ vendorOrgId, vendorName }: { vendorOrgId: string; vendorName: string }) {
+  const { expertise, reload } = useVendorExpertise(true)
+  const [editing, setEditing] = useState(false)
+  const orgId = expertise.available ? expertise.orgId : null
+  // keepPreviousData is on app-wide; here it would put one vendor's row id under another vendor's name.
+  const { data: partnershipId } = useSWR<string | null>(
+    orgId ? ["vendor-expertise-partnership", orgId, vendorOrgId] : null,
+    async () => findLedPartnershipId(await browserClient(), orgId as string, vendorOrgId),
+    { keepPreviousData: false }
+  )
+  if (!orgId || !partnershipId) return null
+  const tagIds = expertise.byPartnership[partnershipId]
+  const tagged = (tagIds?.length ?? 0) > 0
+  return (
+    <GlassCard className="p-6">
+      <h2 className="font-display font-bold text-lg text-foreground mb-1">Expertise</h2>
+      <p className="text-xs text-foreground-muted mb-4">
+        Private to your agency - not visible to the vendor
+      </p>
+      {tagged ? (
+        <ExpertiseChips tagIds={tagIds} tags={expertise.tags} className="mb-3" />
+      ) : (
+        <p className="text-sm text-foreground-muted mb-3">No expertise added yet.</p>
+      )}
+      <ExpertiseEditButton tagged={tagged} vendorName={vendorName} onClick={() => setEditing(true)} />
+      <ExpertiseEditDialog
+        target={editing ? { partnershipId, vendorName } : null}
+        expertise={expertise}
+        onClose={() => setEditing(false)}
+        onSaved={() => void reload()}
+      />
+    </GlassCard>
   )
 }
 

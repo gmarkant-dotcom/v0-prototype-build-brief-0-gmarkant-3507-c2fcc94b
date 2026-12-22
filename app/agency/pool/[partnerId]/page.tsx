@@ -8,6 +8,7 @@ import { AgencyLayout } from "@/components/agency-layout"
 import { GlassCard } from "@/components/glass-card"
 import { PartnershipOwnerPicker } from "@/components/partnership-owner-picker"
 import { VendorPerformanceHistory } from "@/components/vendor-performance-history"
+import { VendorProfileExpertise } from "@/components/vendor-expertise"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -545,7 +546,9 @@ export default function AgencyPartnerProfilePage() {
 
         {/* Three columns */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <GlassCard className="p-6">
+          {/* One grid cell, so Expertise stays directly below Capabilities & Bio at every width. */}
+          <div className="flex flex-col gap-6 min-w-0">
+          <GlassCard className="p-6 flex-1">
             <h2 className="font-mono text-2xs uppercase tracking-wider text-foreground-muted mb-4">
               Capabilities & Bio
             </h2>
@@ -569,10 +572,15 @@ export default function AgencyPartnerProfilePage() {
                   </span>
                 ))
               ) : (
-                <span className="font-mono text-2xs text-foreground-muted">No tags on file</span>
+                <span className="font-mono text-2xs text-foreground-muted">No vendor-supplied tags to show</span>
               )}
             </div>
           </GlassCard>
+
+          {/* The agency's own private tags. Not gated on the partnership tier: the pool edits them on
+              Invited and Discovered vendors too. It finds its own pool row and hides without one. */}
+          <VendorProfileExpertise vendorOrgId={partnerId} vendorName={headerTitle} />
+          </div>
 
           {hasDesignations && (
             <GlassCard className="p-6">

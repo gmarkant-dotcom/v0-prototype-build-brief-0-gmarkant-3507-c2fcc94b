@@ -652,7 +652,8 @@ All use `anthropic("claude-sonnet-4-20250514")` from `@ai-sdk/anthropic`. Requir
 | `lib/vendor-expertise.ts` | Pure rules: the duplicate key, close matches, the filter rule (test: `vendor-expertise.test.ts`) |
 | `lib/vendor-expertise-client.ts` | Every read and write, on the caller's own browser session (test: `vendor-expertise-client.test.ts`) |
 | `components/vendor-expertise.tsx` | Chips, picker, edit dialog, and the rename, merge and delete dialog for owners and admins |
-| `app/agency/pool/page.tsx` | The Expertise filter, which narrows Active, Invited and Discovered |
+| `app/agency/pool/page.tsx` | The Expertise filter, which narrows Active, Invited and Discovered, and the button on every card |
+| `app/agency/pool/[partnerId]/page.tsx` | The private Expertise section below Capabilities & Bio (`VendorProfileExpertise`) |
 
 ### Budget actuals feeder (phase 1, agency only; migration 123)
 | File | Purpose |

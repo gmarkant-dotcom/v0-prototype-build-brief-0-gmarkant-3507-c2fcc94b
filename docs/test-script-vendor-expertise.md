@@ -38,6 +38,8 @@ cannot be deleted from the UI once they are on a vendor, only merged.
 | B16 | Still as the vendor, open https://withligament.com/agency/pool | The vendor account does not get the agency pool's Expertise row (it is redirected or sees no agency data). |
 | B17 | Sign back in as gmarkant@gmail.com. On https://withligament.com/agency/pool remove `Expertise Test Co` from Discovered | It leaves the pool. The Expertise row is unchanged (terms stay in the vocabulary). |
 | B18 | On any card add a new term `Delete me` and save, then **Edit** it off again and save. Open **Rename, merge or delete** and click the bin icon on `Delete me`, then **Delete** | Only a term with 0 vendors has a bin icon. The notice reads `Deleted "Delete me".` and the term leaves the Expertise row. |
+| B19 | On the B2 card click **View profile** | An **Expertise** section directly below Capabilities & Bio, labeled "Private to your agency - not visible to the vendor", shows the same tags as the card and an **Edit expertise** button. |
+| B20 | Click **Edit expertise**, add `Profile test`, save, then click **Back to Vendor Pool** | The profile shows the new tag at once. The card and the Expertise row show it without a reload. |
 
 ## C. Not testable in the browser today (covered by `125_preapply_test.sql`)
 

@@ -17,6 +17,18 @@ credentials here). Nothing was pushed or merged. Browser test script:
 > 122, 126, 123 and 127 are applied, so 125 takes the public policies from 160 to 167, not 161 to 168.
 > 125 is still not applied. Line numbers below are from 2026-11-06 and have moved.
 
+> **UPDATED 2026-12-22 (`fix/expertise-visible`). The owner could not find the feature.** All of it stays
+> hidden until 125 is applied.
+> - Pool: the Expertise row always shows and says where to add a first term; every card has an outlined
+>   Add expertise or Edit expertise button; the header buttons wrap below the title when space is short.
+> - Vendor profile (`/agency/pool/[partnerId]`): a private Expertise section below Capabilities & Bio. It
+>   finds the pool row by the acting organization (`findLedPartnershipId`), not by the id the profile API
+>   returns, which can belong to another of the caller's organizations. No such row, no section.
+> - Both pages use one browser cache entry, so in one tab a change on either shows on the other. A second
+>   open tab updates when it is reloaded.
+> - Vendor exposure (security list item 11): `components/vendor-expertise.tsx` is imported only by the two
+>   agency pages, and no API route names the two tables.
+
 Owner request (2026-11-06): on `/agency/pool`, an "Expertise" filter row directly after Designations.
 Expertise is free text written by whoever adds or edits a vendor ("theatrical lighting"). The first time
 a term is entered it is typed; from then on it is an option in the filter and in the add or edit vendor

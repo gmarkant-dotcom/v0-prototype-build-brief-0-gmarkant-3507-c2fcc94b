@@ -125,6 +125,26 @@ export async function loadVendorExpertise(supabase: BrowserClient): Promise<Vend
   return { available: true, orgId, isAdmin: role === "owner" || role === "admin", tags, byPartnership }
 }
 
+/**
+ * The one pool row the acting organization has with this vendor, or null. The vendor profile needs it
+ * because its route holds the vendor's organization id, and the partnership id its API returns is
+ * matched against EVERY organization the caller belongs to, so it may be another one's row. `orgId`
+ * must be the `orgId` of a loaded VendorExpertiseState. At most one row matches (084's unique index).
+ */
+export async function findLedPartnershipId(supabase: BrowserClient, orgId: string, vendorOrgId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("partnerships")
+    .select("id")
+    .eq("lead_org_id", orgId)
+    .eq("vendor_org_id", vendorOrgId)
+    .maybeSingle()
+  if (error) {
+    console.error("[vendor-expertise] partnership lookup failed", { code: error.code, message: error.message })
+    return null
+  }
+  return (data as { id: string } | null)?.id ?? null
+}
+
 export type ExpertiseSelection = {
   /** Existing vocabulary tags, by id. */
   tagIds: string[]
