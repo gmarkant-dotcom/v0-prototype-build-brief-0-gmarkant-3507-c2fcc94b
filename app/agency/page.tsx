@@ -65,6 +65,7 @@ import {
   sharedVendorTextFields,
 } from "@/lib/rfp-vendor-text-check"
 import { buildWizardGuestInviteBody, describeInviteOutcome, type InviteOutcome } from "@/lib/agency-invite-request"
+import { BROADCAST_NOT_EMAILED, broadcastHeading, readNotEmailed } from "@/lib/email-outcome-copy"
 
 // Types
 type UploadMethod = "file" | "google" | "paste" | null
@@ -628,6 +629,8 @@ function AgencyRFPContent() {
   const [broadcastError, setBroadcastError] = useState<string | null>(null)
   /** G3: one entry per guest (magic-link) recipient of the last broadcast. */
   const [guestInviteOutcomes, setGuestInviteOutcomes] = useState<GuestInviteOutcome[]>([])
+  /** Standard recipients whose RFP was saved but whose email did not go out. */
+  const [notEmailed, setNotEmailed] = useState<string[]>([])
   const [ndaSignatureRequired, setNdaSignatureRequired] = useState(false)
   const [ndaSigningLink, setNdaSigningLink] = useState("https://www.docusign.com/")
   const [defaultNdaUrl, setDefaultNdaUrl] = useState("")
@@ -1285,6 +1288,7 @@ function AgencyRFPContent() {
   const broadcastRfps = async () => {
     setBroadcastError(null)
     setGuestInviteOutcomes([])
+    setNotEmailed([])
     if (!masterRfp) {
       setBroadcastError("Generate a Master RFP before broadcasting.")
       return
@@ -1370,6 +1374,7 @@ function AgencyRFPContent() {
             [payload?.error, payload?.detail].filter(Boolean).join(" ") || "Broadcast failed"
           )
         }
+        setNotEmailed(readNotEmailed(payload))
       }
       const guestOutcomes: GuestInviteOutcome[] = []
       if (magicLinkQueue.length > 0 && selectedProject?.id) {
@@ -1426,6 +1431,7 @@ function AgencyRFPContent() {
     setBroadcastComplete(false)
     setBroadcastError(null)
     setGuestInviteOutcomes([])
+    setNotEmailed([])
     setRequireTermsDisclosure(true)
     setShowClientToVendors(false)
     setReleaseBudgetByScope({})
@@ -3183,12 +3189,14 @@ function AgencyRFPContent() {
               <Check className="w-10 h-10 text-success" />
             </div>
             <h2 className="font-display font-bold text-2xl text-foreground mb-2">
-              {guestInviteOutcomes.some((o) => o.tone === "error")
-                ? "Broadcast finished, but some guest invitations failed"
-                : "RFPs Broadcasted Successfully!"}
+              {broadcastHeading(
+                guestInviteOutcomes.some((o) => o.tone === "error"),
+                notEmailed.length > 0 || guestInviteOutcomes.some((o) => o.tone === "warning")
+              )}
             </h2>
             <p className="text-foreground-muted mb-6 max-w-md mx-auto">
-              {outsourcedItems.length} RFP{outsourcedItems.length > 1 ? 's' : ''} sent to{' '}
+              {outsourcedItems.length} RFP{outsourcedItems.length > 1 ? 's' : ''}{' '}
+              {notEmailed.length > 0 || guestInviteOutcomes.some((o) => o.tone !== "success") ? "prepared for" : "sent to"}{' '}
               {Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length} partner{Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length > 1 ? 's' : ''}.
               Track responses in Bid Management.
             </p>
@@ -3199,6 +3207,12 @@ function AgencyRFPContent() {
                 </span>
               ))}
             </div>
+            {notEmailed.length > 0 && (
+              <div role="status" className="max-w-xl mx-auto mb-8 text-left p-3 rounded-lg border text-sm bg-amber-500/10 border-amber-500/30 text-amber-200">
+                <div className="font-mono text-xs text-foreground">{notEmailed.join(", ")}</div>
+                <div>{BROADCAST_NOT_EMAILED}</div>
+              </div>
+            )}
             {/* G3: one line per guest (magic-link) recipient, so a failed or email-less invitation is visible. */}
             {guestInviteOutcomes.length > 0 && (
               <div className="max-w-xl mx-auto mb-8 text-left space-y-2">

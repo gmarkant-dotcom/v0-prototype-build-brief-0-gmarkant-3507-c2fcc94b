@@ -2,6 +2,7 @@ import { resolveCallerOrgIds, callerOwnsOrg, orgIdFromColumn, resolveCallerWrite
 import { recordMilestone } from "@/lib/milestone-events"
 import { NextResponse } from "next/server"
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { NDA_NOTIFY_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { requirePartnerRole } from "@/lib/api-auth"
 
 function isSameEmail(a: string | null | undefined, b: string | null | undefined) {
@@ -94,8 +95,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       agencyProfile.company_name?.trim() ||
       agencyProfile.full_name?.trim() ||
       agencyProfile.email.trim()
+    // Telling the agency IS this action, and the stamp below blocks a retry for 24 hours, so a
+    // refused email returns before the stamp.
+    let sent = false
     try {
-      await sendTransactionalEmail({
+      sent = await sendTransactionalEmail({
         to: agencyProfile.email,
         subject: `${partnerName} has signed the NDA for ${scopeName}`,
         html: buildBrandedEmailHtml({
@@ -110,6 +114,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       console.error("[nda-notify] email send failed", emailErr)
       return NextResponse.json({ error: "Failed to send agency notification" }, { status: 500 })
     }
+    if (!sent) return NextResponse.json({ error: NDA_NOTIFY_NOT_EMAILED }, { status: 500 })
 
     const now = new Date().toISOString()
     const { error: updateError } = await supabase

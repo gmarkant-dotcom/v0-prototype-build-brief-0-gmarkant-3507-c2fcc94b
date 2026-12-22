@@ -435,12 +435,14 @@ export async function POST(
       onboardingBody += `\n\nAgency availability:\n${finalAvailability}`
     }
 
+    // Reported, never fatal: the package and the in-app notification stand without the email.
+    let emailSent = false
     if (partnerEmail) {
       const recipientName =
         partnerProfile?.company_name?.trim() ||
         partnerProfile?.full_name?.trim() ||
         partnerEmail.trim()
-      await sendTransactionalEmail({
+      emailSent = await sendTransactionalEmail({
         to: partnerEmail,
         subject: packageSubject,
         html: buildBrandedEmailHtml({
@@ -505,7 +507,7 @@ export async function POST(
       },
     })
 
-    return NextResponse.json({ success: true, package: pkg })
+    return NextResponse.json({ success: true, package: pkg, email_sent: emailSent })
   } catch (e) {
     console.error(`${logPrefix} uncaught exception`, e)
     return NextResponse.json({ error: "Failed" }, { status: 500 })

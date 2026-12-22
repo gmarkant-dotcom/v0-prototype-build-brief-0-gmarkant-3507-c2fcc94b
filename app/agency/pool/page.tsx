@@ -1020,7 +1020,12 @@ function PartnerPoolPageInner() {
         setInviteEmail("")
         setInviteMessage("")
         // Show success modal
-        setSuccessModal({
+        setSuccessModal(data.email_sent === false ? {
+          show: true,
+          title: 'Invitation Saved, Unable to Email',
+          message: data.message,
+          email: savedEmail
+        } : {
           show: true,
           title: data.partnerExists ? 'Invitation Sent' : 'Invitation Created',
           message: data.partnerExists

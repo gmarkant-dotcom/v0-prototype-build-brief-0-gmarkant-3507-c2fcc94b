@@ -199,7 +199,7 @@ export function MarketplaceContent({ compact = false, excludePartnerIds }: Marke
       })
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(payload?.error || "Failed to invite vendor")
-      setBanner("Invitation sent successfully.")
+      setBanner(payload.email_sent === false ? payload.message : "Invitation sent successfully.")
       setInvitePartnerId(null)
       setInviteMessage("")
     } catch (error) {
@@ -222,6 +222,12 @@ export function MarketplaceContent({ compact = false, excludePartnerIds }: Marke
             className="pl-10 bg-white/5 border-border text-foreground"
           />
         </div>
+        {/* The invite dialog closes on success, so its result is shown here. */}
+        {banner && !invitePartnerId && (
+          <p role="status" className="text-sm text-foreground">
+            {banner}
+          </p>
+        )}
 
         {loading ? (
           <GlassCard className="p-8 text-center text-foreground-muted">Loading discoverable vendors...</GlassCard>

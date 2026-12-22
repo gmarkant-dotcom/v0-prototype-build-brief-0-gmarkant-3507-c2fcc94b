@@ -9,8 +9,7 @@ import {
   resolveOrgContact,
   type OrgEmbed,
 } from "@/lib/org-contact"
-import { Resend } from "resend"
-import { buildBrandedEmailHtml, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { cuePartnershipInvitations, type CueTarget } from "@/lib/broadcast-partnership-cue"
 import { recordMilestones } from "@/lib/milestone-events"
@@ -265,6 +264,9 @@ export async function POST(request: NextRequest) {
     // and a cue for a broadcast that did not happen would be a lie. Behind
     // BROADCAST_CUES_PARTNERSHIP, default OFF: see lib/feature-flags.ts.
     const cueTargets: CueTarget[] = []
+    // Recipients whose RFP is saved but whose email did not go out, returned to the agency. Pool
+    // vendors by name, typed recipients by the address the agency typed.
+    const notEmailed = new Set<string>()
     const seenRecipientKeys = new Set<string>()
     const manualRecipientNotifications: {
       recipientEmail: string
@@ -394,6 +396,7 @@ export async function POST(request: NextRequest) {
             partnerId,
             scopeItemId,
           })
+          notEmailed.add(partnerName)
         } else {
           seenRecipientKeys.add(`email:${scopeItemId}:${partnerEmail.trim().toLowerCase()}`)
         }
@@ -773,13 +776,6 @@ export async function POST(request: NextRequest) {
     // (invite_token_expires_at < now() and claimed_at is null) with status = 'expired'
     // See: https://vercel.com/docs/cron-jobs
 
-    const resendApiKey = process.env.RESEND_API_KEY
-    const resend = resendApiKey ? new Resend(resendApiKey) : null
-    if (!resend) {
-      console.error("[broadcast-rfp] RESEND_API_KEY not configured; broadcast rows created without notifications")
-      return NextResponse.json({ ok: true, count: rows.length, emailsQueued: 0, emailConfigMissing: true, warnings: await sendWarnings() })
-    }
-
     // Batch existing partner notifications - one email per recipient listing all scope items
     const existingByEmail = new Map<string, typeof existingPartnerNotifications>()
     for (const n of existingPartnerNotifications) {
@@ -787,7 +783,9 @@ export async function POST(request: NextRequest) {
       if (!existingByEmail.has(key)) existingByEmail.set(key, [])
       existingByEmail.get(key)!.push(n)
     }
+    let emailsSent = 0
     for (const [, notifications] of existingByEmail) {
+      let sent = false
       try {
         const first = notifications[0]
         const anyNda = notifications.some(n => n.requiresNda)
@@ -804,8 +802,7 @@ export async function POST(request: NextRequest) {
               ? `${agencyDisplay} has a confidential RFP for ${first.scopeName} ready for you on Ligament, but requires a signed NDA first.\n\nLog in and complete the NDA to unlock access.`
               : `${agencyDisplay} has sent you an RFP for ${first.scopeName} on Ligament.\n\nReview the scope, timeline, and budget details, then submit your bid directly through the platform.`)
           : `${agencyDisplay} has sent you the following RFPs on Ligament:\n\n${scopeLines}${ndaNote}\n\nLog in to review each brief and submit your bids.`
-        await resend.emails.send({
-          from: "Ligament <notifications@withligament.com>",
+        sent = await sendTransactionalEmail({
           to: first.partnerEmail,
           subject,
           html: buildBrandedEmailHtml({
@@ -818,10 +815,11 @@ export async function POST(request: NextRequest) {
         })
       } catch (error) {
         console.error("[broadcast-rfp] failed existing partner batched notification", {
-          email: notifications[0].partnerEmail,
           error: error instanceof Error ? error.message : String(error),
         })
       }
+      if (sent) emailsSent += 1
+      else notEmailed.add(notifications[0].partnerName)
     }
 
     // Batch manual recipient notifications - one email per recipient listing all scope items
@@ -832,6 +830,7 @@ export async function POST(request: NextRequest) {
       manualByEmail.get(key)!.push(n)
     }
     for (const [, notifications] of manualByEmail) {
+      let sent = false
       try {
         const first = notifications[0]
         const anyNda = notifications.some(n => n.subject.includes("NDA") || n.heading.includes("NDA"))
@@ -847,8 +846,7 @@ export async function POST(request: NextRequest) {
           ? first.paragraphs.join("\n\n")
           : `${agencyDisplay} has sent you the following RFPs on Ligament:\n\n${scopeLines}${anyNda ? "\n\nOne or more RFPs require a signed NDA before access." : ""}\n\nLog in to review each brief and submit your bids.`
         const ctaUrl = anyNda ? first.ctaUrl : `${baseUrl}/partner/rfps`
-        await resend.emails.send({
-          from: "Ligament <notifications@withligament.com>",
+        sent = await sendTransactionalEmail({
           to: first.recipientEmail,
           subject,
           html: buildBrandedEmailHtml({
@@ -861,16 +859,18 @@ export async function POST(request: NextRequest) {
         })
       } catch (error) {
         console.error("[broadcast-rfp] failed manual recipient batched notification", {
-          email: notifications[0].recipientEmail,
           error: error instanceof Error ? error.message : String(error),
         })
       }
+      if (sent) emailsSent += 1
+      else notEmailed.add(notifications[0].recipientEmail)
     }
 
     return NextResponse.json({
       ok: true,
       count: rows.length,
-      emailsQueued: existingPartnerNotifications.length + manualRecipientNotifications.length,
+      emails_sent: emailsSent,
+      not_emailed: [...notEmailed],
       warnings: await sendWarnings(),
     })
   } catch (e) {

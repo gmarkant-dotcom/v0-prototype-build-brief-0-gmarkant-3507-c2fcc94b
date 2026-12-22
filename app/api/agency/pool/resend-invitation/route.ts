@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { buildBrandedEmailHtml, buildBrandedEmailText, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { POOL_RESEND_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { hasLigamentAccount } from "@/lib/server/account-existence"
 import { markPartnershipInvited } from "@/lib/partnership-invitations"
 import { requireAgencyRole } from "@/lib/api-auth"
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
 
     if (!sent) {
       console.error("[api] failure", { route, method: "POST", code: 500, message: "sendTransactionalEmail returned false" })
-      return NextResponse.json({ error: "Failed to send invitation email" }, { status: 500 })
+      return NextResponse.json({ error: POOL_RESEND_NOT_EMAILED }, { status: 500 })
     }
 
     try {
