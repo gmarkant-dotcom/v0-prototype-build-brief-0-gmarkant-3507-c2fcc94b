@@ -1,11 +1,15 @@
+import { NextResponse } from "next/server"
 import { createLedgerEntry, listLedgerEntries } from "@/lib/server/budget/ledger"
-import { budgetResponse, budgetRouteProject, readJson, serverError } from "@/lib/server/budget/http"
+import { budgetResponse, budgetRouteProject, failureResponse, noStore, readJson, serverError } from "@/lib/server/budget/http"
 
 export const dynamic = "force-dynamic"
 
 type Ctx = { params: Promise<{ projectId: string }> }
 
-/** GET: the project's ledger entries. ?include_voided=1 adds voided entries (R2: they stay readable). */
+/**
+ * GET: the project's ledger entries. ?include_voided=1 adds voided entries (R2: they stay readable).
+ * `feeder` is false before migration 123 (no review columns; every entry reads accepted).
+ */
 export async function GET(req: Request, { params }: Ctx) {
   try {
     const { projectId } = await params
@@ -13,7 +17,9 @@ export async function GET(req: Request, { params }: Ctx) {
     if (!gate.ok) return gate.response
     const { session, project } = gate.value
     const includeVoided = new URL(req.url).searchParams.get("include_voided") === "1"
-    return budgetResponse(await listLedgerEntries(session.client, project, { includeVoided }), "entries", "ledger GET")
+    const result = await listLedgerEntries(session.client, project, { includeVoided })
+    if (!result.ok) return failureResponse(result, "ledger GET")
+    return NextResponse.json({ entries: result.data, feeder: result.feeder === true }, { headers: noStore })
   } catch (e) {
     return serverError("ledger GET", e)
   }
