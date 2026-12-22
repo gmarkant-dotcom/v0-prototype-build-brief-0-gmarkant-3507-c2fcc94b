@@ -3,6 +3,7 @@
  *   npx -y tsx lib/milestone-events.test.ts
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import type { OrgId } from "./entitlements"
 import { recordMilestones, withoutForeignPartnerships, type MilestoneEvent } from "./milestone-events"
 
@@ -86,6 +87,17 @@ async function main() {
   const other = fakeClient(true, "23503")
   await recordMilestones(other.client, [event("p-b")])
   check("another error is not retried", [other.state.inserts.length, other.state.stored.length], [1, 0])
+
+  // --- project.create, as POST /api/projects sends it: an account, so no address and no error -----------
+  let errors = 0
+  console.error = () => { errors++ }
+  const created = fakeClient(true)
+  await recordMilestones(created.client, [event(null, { eventType: "project.create" })])
+  check("project.create is recorded and logs no error", [created.state.stored.length, errors], [1, 0])
+  await recordMilestones(created.client, [event(null, { eventType: "project.create", actorEmail: "person@example.invalid" })])
+  check("an address beside an account is still reported", errors > 0, true)
+  const route = readFileSync(new URL("../app/api/projects/route.ts", import.meta.url), "utf8")
+  check("POST /api/projects sends no address", /^\s*actorEmail\s*:/m.test(route), false)
 
   console.log(`milestone-events: ${passed} assertions passed`)
 }

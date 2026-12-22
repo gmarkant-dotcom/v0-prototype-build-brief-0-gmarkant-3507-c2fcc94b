@@ -566,7 +566,8 @@ export async function POST(request: NextRequest) {
       eventType: 'project.create',
       orgId: writeOrgId,
       actorId: user.id,
-      actorEmail: user.email ?? null,
+      // actorEmail deliberately absent: it is only for an actor with no account, and setting it
+      // beside actorId logged an error on every project created (lib/milestone-events.ts).
       subjectType: 'project',
       subjectId: project.id as string,
       payload: { project_name: safeName },
