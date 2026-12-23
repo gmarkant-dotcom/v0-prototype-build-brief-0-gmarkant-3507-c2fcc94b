@@ -431,7 +431,9 @@ export async function notifyBidSubmitted(
   vendorNameOrEmail: string,
   scopeItemName: string,
   responseId: string,
-  isRevision: boolean
+  isRevision: boolean,
+  /** Whether an email goes with this one. lib/server/bid-notices.ts reads it to send one an hour at most. */
+  emailed = true
 ) {
   return createOrgNotification({
     supabase,
@@ -441,7 +443,7 @@ export async function notifyBidSubmitted(
     title: isRevision ? 'Vendor Bid Updated' : 'New Vendor Bid',
     message: `${vendorNameOrEmail} ${isRevision ? "updated their bid" : "submitted a bid"} on "${scopeItemName}".`,
     link: `/agency/bids`,
-    data: { responseId, scopeItemName, vendorNameOrEmail, isRevision }
+    data: { responseId, scopeItemName, vendorNameOrEmail, isRevision, emailed }
   })
 }
 

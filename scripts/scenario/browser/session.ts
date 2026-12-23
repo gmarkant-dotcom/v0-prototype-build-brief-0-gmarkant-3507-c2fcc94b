@@ -13,11 +13,20 @@ export function sessionFile(role: Role): string {
   return path.join(SESSION_DIR, `${role}.json`)
 }
 
-/** The run the browser pass works on: SCENARIO_RUN, else the latest. It must have reached bids. */
+const order = ["draft", "broadcast", "bids", "awarded", "onboarding", "delivery"]
+const ready = (m: Manifest) => !m.cleanedAt && order.indexOf(m.stageReached ?? "") >= order.indexOf("bids")
+
+/**
+ * The run the browser pass works on: SCENARIO_RUN, else the latest, else the newest one made here that
+ * still exists and reached bids (a smoke of one group becomes the latest, and is no use in a browser).
+ */
 export function currentRun(): { m: Manifest; secrets: Record<string, string> } {
-  const m = loadManifest(process.env.SCENARIO_RUN)
-  const order = ["draft", "broadcast", "bids", "awarded", "onboarding", "delivery"]
-  if (order.indexOf(m.stageReached ?? "") < order.indexOf("bids")) {
+  let m = loadManifest(process.env.SCENARIO_RUN)
+  if (!process.env.SCENARIO_RUN && !ready(m)) {
+    const runs = fs.readdirSync(path.join(SCENARIO_DIR, "runs")).filter((id) => fs.existsSync(path.join(SCENARIO_DIR, "runs", id, "manifest.json")))
+    m = runs.map((id) => loadManifest(id)).filter(ready).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? m
+  }
+  if (!ready(m)) {
     throw new Error(`Run ${m.runId} reached "${m.stageReached}". Run pnpm scenario:create --stage bids first.`)
   }
   fs.mkdirSync(SESSION_DIR, { recursive: true })

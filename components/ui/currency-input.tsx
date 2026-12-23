@@ -51,7 +51,7 @@ export const CurrencyInput = forwardRef<HTMLInputElement, CurrencyInputProps>(
       <Input
         ref={ref}
         type="text"
-        inputMode="numeric"
+        inputMode="decimal"
         value={display}
         onChange={handleChange}
         className={className}

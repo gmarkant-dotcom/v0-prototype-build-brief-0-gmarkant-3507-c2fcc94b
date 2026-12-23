@@ -17,6 +17,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { escapeLikePattern, exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
 import { bidAttachmentProblem, MAX_BID_ATTACHMENTS } from "@/lib/server/bid-attachments"
+import { bidEditEmailDue } from "@/lib/server/bid-notices"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 import { guestReferenceMaterials } from "@/lib/server/guest-file-access"
 import { unwrapOne } from "@/lib/org-contact"
@@ -251,6 +252,7 @@ function guestTokenView(row: GuestTokenRow) {
     budget_categories: normalizeBudgetCategories(row.budget_categories),
     response_deadline: row.response_deadline ?? null,
     close_bidding_at_deadline: row.close_bidding_at_deadline ?? null,
+    expires_at: row.expires_at,
   }
 }
 
@@ -367,6 +369,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
         {
           error: "expired",
           agencyName: view?.company_name ?? view?.display_name ?? null,
+          submitted: Boolean(tokenRow.response_id),
         },
         { status: 410 }
       )
@@ -531,7 +534,7 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => ({}))) as PostBody
     const token = (body.token || "").trim()
     if (!token) {
-      return NextResponse.json({ error: "Missing token" }, { status: 400 })
+      return NextResponse.json({ error: "Your bid was not sent. Open the link in your email again." }, { status: 400 })
     }
 
     const { data: tokenRow, error: tokenErr } = await selectGuestToken(supabase, token)
@@ -540,10 +543,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Failed to load invitation" }, { status: 500 })
     }
     if (!tokenRow) {
-      return NextResponse.json({ error: "Invalid invitation link" }, { status: 400 })
+      return NextResponse.json({ error: "Your bid was not sent. This link is no longer valid. Ask the agency for a new one." }, { status: 400 })
     }
     if (new Date(tokenRow.expires_at as string).getTime() <= Date.now()) {
-      return NextResponse.json({ error: "expired" }, { status: 400 })
+      return NextResponse.json(
+        {
+          error: "Your bid was not sent. This link has stopped working. Ask the agency for a new one, and copy what you wrote before you close this page.",
+          code: "expired",
+        },
+        { status: 400 }
+      )
     }
     // P2-4 trust boundary: the form disables its own submit, so this is the check that actually
     // enforces it. selectGuestToken drops the optional columns on 42703, so the flag is simply
@@ -555,11 +564,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: BIDDING_CLOSED_API_MESSAGE }, { status: 403 })
     }
     const is_edit = body.is_edit === true
-    if (tokenRow.status === "submitted" && !is_edit) {
-      return NextResponse.json({ error: "already_submitted" }, { status: 409 })
-    }
+    const alreadySent = () =>
+      NextResponse.json(
+        { error: "A bid was already sent from this link. Open the link again to see it or change it.", code: "already_submitted" },
+        { status: 409 }
+      )
+    if (tokenRow.status === "submitted" && tokenRow.response_id && !is_edit) return alreadySent()
     if (is_edit && !tokenRow.response_id) {
-      return NextResponse.json({ error: "No existing bid to edit" }, { status: 400 })
+      return NextResponse.json({ error: "There is no bid to change yet. Open the link again and send one." }, { status: 400 })
     }
     // 121, ruling S1. This route writes on the service role, so migration 121's vendor guard does
     // not see it; the rule is applied here. A guest edit is always a resubmission: it moves draft,
@@ -685,7 +697,7 @@ export async function POST(req: Request) {
 
       if (updateErr) {
         console.error("[api] failure", { route, method: "POST", code: 500, dbCode: updateErr.code, message: updateErr.message })
-        return dbRefusalResponse(updateErr) ?? NextResponse.json({ error: "Failed to update bid" }, { status: 500 })
+        return dbRefusalResponse(updateErr) ?? NextResponse.json({ error: "Your change was not saved. The bid you sent before is unchanged. Please try again." }, { status: 500 })
       }
 
       const { error: tokenUpdateErr } = await supabase
@@ -713,7 +725,8 @@ export async function POST(req: Request) {
       ])
       const editVendorName = (tokenRow.vendor_name || "").trim() || vendorEmail
       const editScopeItemName = (tokenRow.scope_item_name as string | null) || "Scope item"
-      await sendToOrgRecipients(editAgencyRecipients, (agencyRecipientName) =>
+      const emailAgency = await bidEditEmailDue(tokenRow.response_id as string)
+      await sendToOrgRecipients(emailAgency ? editAgencyRecipients : [], (agencyRecipientName) =>
         buildAgencyBidNotificationEmail({
           agencyRecipientName,
           vendorNameOrEmail: editVendorName,
@@ -732,7 +745,8 @@ export async function POST(req: Request) {
           editVendorName,
           editScopeItemName,
           tokenRow.response_id as string,
-          true
+          true,
+          emailAgency
         )
       } catch (notifyErr) {
         console.error("[api] guest bid revision: in-app notification failed", {
@@ -758,6 +772,21 @@ export async function POST(req: Request) {
       // now carries them exactly as the edit and the vendor portal do.
       ...buildGuestBidContent({ ...bidContent, nowIso: new Date().toISOString() }),
     }
+    // The link is taken before the bid is written, in one statement, so two clicks can never make two bids.
+    // A link taken by a request that then died is free again after two minutes.
+    const { data: taken, error: takeErr } = await supabase
+      .from("rfp_magic_tokens")
+      .update({ status: "submitted", submitted_at: new Date().toISOString() })
+      .eq("token", token)
+      .is("response_id", null)
+      .or(`status.is.null,status.neq.submitted,submitted_at.lt.${new Date(Date.now() - 120_000).toISOString()}`)
+      .select("token")
+    if (takeErr) {
+      console.error("[api] failure", { route, method: "POST", code: 500, dbCode: takeErr.code })
+      return NextResponse.json({ error: "Your bid was not sent. Please try again." }, { status: 500 })
+    }
+    if (!taken?.length) return alreadySent()
+
     const { data: saved, error: insertErr } = await saveGuestResponseRow<{ id: string; [key: string]: unknown }>(
       (attemptRow) => supabase.from("partner_rfp_responses").insert(attemptRow).select("id").single(),
       insertRow
@@ -765,7 +794,8 @@ export async function POST(req: Request) {
 
     if (insertErr || !saved) {
       console.error("[api] failure", { route, method: "POST", code: 500, dbCode: insertErr?.code, message: insertErr?.message })
-      return dbRefusalResponse(insertErr) ?? NextResponse.json({ error: "Failed to save bid" }, { status: 500 })
+      await supabase.from("rfp_magic_tokens").update({ status: "pending", submitted_at: null }).eq("token", token).is("response_id", null)
+      return dbRefusalResponse(insertErr) ?? NextResponse.json({ error: "Your bid was not sent. Please try again." }, { status: 500 })
     }
 
     const submittedAt = new Date().toISOString()

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
-import { buildBrandedEmailHtml, readOrgContactAsCaller, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, buildBrandedEmailText, readOrgContactAsCaller, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
+import { guestSignUpPath, resolveBidder } from "@/lib/server/bid-notices"
 import { notifyProjectAwarded } from "@/lib/notifications"
 import { resolvePartnershipForAward } from "@/lib/award-partnership-resolution"
 import { mapResponseStatusToInboxStatus } from "@/lib/bid-status"
@@ -904,12 +905,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       // Same broad fix as the inbox-status-sync block above: `.eq("id", null)` on a uuid
       // column errors rather than returning no rows, so guest bids (inbox_item_id null) must
       // skip this query entirely rather than attempt it.
-      // 079: existing.vendor_org_id is an organization id. resolveOrgNotificationRecipients()
-      // never rejects, so partnerErr is retained as null for the shape of the destructure and
-      // an empty result is logged inside the resolver rather than skipped silently here.
-      const [partnerRecipients, { data: inboxRow, error: inboxErr }] =
+      const [bidder, { data: inboxRow, error: inboxErr }] =
         await Promise.all([
-          resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, { excludeUserId: user.id }),
+          resolveBidder(supabase, { responseId: id, vendorOrgId: existing.vendor_org_id, inboxItemId: resolvedInboxItemId, actorId: user.id }),
           existing.inbox_item_id
             ? supabase
                 .from("partner_rfp_inbox")
@@ -945,22 +943,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         : "Feedback received on your recent bid submission"
       const baseUrl = siteBaseUrl()
       await sendToOrgRecipients(
-        partnerRecipients,
-        (recipientName) => ({
-          subject: feedbackSubject,
-          html: buildBrandedEmailHtml({
+        bidder.recipients,
+        (recipientName) => {
+          const mail = {
             title: "Feedback on your bid",
             recipientName,
-            body: `${agencyName} has reviewed your bid for ${scopeName || "this scope"} and left feedback for your consideration.\n\nLog in to your Ligament vendor portal to view the feedback and update your submission if needed.`,
-            ctaText: "View Feedback",
-            // inbox_item_id is null on every guest bid, so the link falls back to the list, as the
-            // decline and award emails do. Where a guest should land is an open product question:
-            // docs/089-invitation-session-report.md.
-            ctaUrl: existing.inbox_item_id
-              ? `${baseUrl}/partner/rfps/${existing.inbox_item_id}`
-              : `${baseUrl}/partner/rfps`,
-          }),
-        }),
+            body: `${agencyName} has read your bid${scopeName ? ` for ${scopeName}` : ""} and left you feedback.\n\nOpen your bid to read it. You can change your bid there and send it again.`,
+            ctaText: "Read the feedback",
+            ctaUrl: `${baseUrl}${bidder.path}`,
+          }
+          return { subject: feedbackSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
+        },
         { cc: "hello@withligament.com" }
       )
 
@@ -1072,9 +1065,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         }
       }
 
-      // 079: organization recipients, not a profile row of the same id.
-      const awardRecipients = await resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, {
-        excludeUserId: user.id,
+      const bidder = await resolveBidder(supabase, {
+        responseId: id,
+        vendorOrgId: existing.vendor_org_id,
+        inboxItemId: resolvedInboxItemId,
+        actorId: user.id,
       })
 
       const rawProjectName = awardContext.projectName || ""
@@ -1087,18 +1082,23 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           ? `You've been awarded ${scopeItemName} - ${projectName}`
           : "You've been selected for this project"
       const baseUrl = siteBaseUrl()
+      const awardedProjectPath = `/partner/projects/${awardContext.projectId}`
       await sendToOrgRecipients(
-        awardRecipients,
-        (recipientName) => ({
-          subject: awardSubject,
-          html: buildBrandedEmailHtml({
+        bidder.recipients,
+        (recipientName) => {
+          const mail = {
             title: "You have been awarded",
             recipientName,
-            body: `Congratulations, ${leadAgencyName} has selected your bid for ${scopeItemName}.\n\nYou are officially on board for ${projectName}. Expect onboarding materials from ${leadAgencyName} shortly with next steps, kickoff details, and project documents.`,
-            ctaText: "View Project",
-            ctaUrl: `${baseUrl}/partner/rfps`,
-          }),
-        }),
+            body: `Congratulations, ${leadAgencyName} has selected your bid for ${scopeItemName} on ${projectName}.\n\n${leadAgencyName} will send you the kickoff details and project documents next. ${
+              bidder.isGuest
+                ? "They arrive in a Ligament account, so create a free one with this email address to receive them."
+                : "They will appear on your project page, and you will get an email when they do."
+            }`,
+            ctaText: bidder.isGuest ? "Create your free account" : "Open the project",
+            ctaUrl: `${baseUrl}${bidder.isGuest && bidder.recipients[0] ? guestSignUpPath(bidder.recipients[0].email, "/partner/projects") : awardedProjectPath}`,
+          }
+          return { subject: awardSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
+        },
         { cc: "hello@withligament.com" }
       )
 
@@ -1161,9 +1161,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (isDeclining) {
       // Same broad fix as above - guest bids (inbox_item_id null) must skip this query
       // entirely rather than send `.eq("id", null)`, which errors on a uuid column.
-      // 079: organization recipients, not a profile row of the same id.
-      const [declineRecipients, inboxRes] = await Promise.all([
-        resolveOrgNotificationRecipients(existing.vendor_org_id, supabase, { excludeUserId: user.id }),
+      const [bidder, inboxRes] = await Promise.all([
+        resolveBidder(supabase, { responseId: id, vendorOrgId: existing.vendor_org_id, inboxItemId: resolvedInboxItemId, actorId: user.id }),
         existing.inbox_item_id
           ? supabase
               .from("partner_rfp_inbox")
@@ -1221,17 +1220,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         declineBody += `\n\nReason: ${String(declineReason).trim()}`
       }
       await sendToOrgRecipients(
-        declineRecipients,
-        (recipientName) => ({
-          subject: declineSubject,
-          html: buildBrandedEmailHtml({
+        bidder.recipients,
+        (recipientName) => {
+          const mail = {
             title: "Update on your bid",
             recipientName,
             body: declineBody,
-            ctaText: "View Update",
-            ctaUrl: `${baseUrl}/partner/rfps`,
-          }),
-        }),
+            ctaText: "Open your bid",
+            ctaUrl: `${baseUrl}${bidder.path}`,
+          }
+          return { subject: declineSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
+        },
         { cc: "hello@withligament.com" }
       )
 

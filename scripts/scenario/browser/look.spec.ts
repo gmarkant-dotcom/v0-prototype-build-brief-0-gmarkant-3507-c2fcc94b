@@ -99,7 +99,7 @@ test("a guest on a phone attaches a 6 MB file and sends a bid", async ({ browser
     headers: { origin: new URL(m.appBaseUrl).origin },
     data: {
       project_id: ids.projectA,
-      vendor_email: actorEmail(loadConfig().testEmailBase!, m.runId, "look-guest"),
+      vendor_email: actorEmail(loadConfig().testEmailBase!, m.runId, `look-guest-${Date.now().toString(36)}`),
       vendor_name: "Alex Reed",
       scope_item_name: "Aerial filming",
       scope_item_description: "One day of filming from the air (test).",
@@ -122,14 +122,14 @@ test("a guest on a phone attaches a 6 MB file and sends a bid", async ({ browser
   if (!(await field.count())) await page.getByRole("button", { name: /attachments/i }).first().click({ timeout: 10_000 })
   await field.setInputFiles({ name: "reel.pdf", mimeType: "application/pdf", buffer: file })
   await expect(page.getByText("reel.pdf")).toBeVisible({ timeout: 60_000 })
-  await page.screenshot({ path: path.join(OUT, "guest-form-phone.png"), fullPage: true })
+  await page.screenshot({ path: path.join(OUT, "guest-form-phone.png"), fullPage: true, style: "nextjs-portal{display:none}" })
   expect(await tooWide(page)).toEqual([])
   await page.getByPlaceholder(/describe your approach/i).fill("We film from the air with two licensed pilots (test).")
   await page.getByPlaceholder(/50,000/).fill("12000")
   await page.getByPlaceholder(/weeks from kickoff/i).fill("Two weeks")
   await page.locator("#guest-bid-form button[type=submit]").click()
-  await expect(page.getByText("We film from the air with two licensed pilots (test).").last()).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator("#guest-bid-form")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /^Your bid for / })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/has your bid and answers by email/)).toBeVisible()
   await page.screenshot({ path: path.join(OUT, "guest-sent-phone.png"), fullPage: true })
   expect(await tooWide(page)).toEqual([])
   await phone.close()

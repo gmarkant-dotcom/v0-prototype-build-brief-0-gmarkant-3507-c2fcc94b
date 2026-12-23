@@ -13,6 +13,7 @@ import { isBiddingClosed, BIDDING_CLOSED_API_MESSAGE } from "@/lib/bid-close"
 import { markBidSummaryPending } from "@/lib/bid-summary-generation"
 import { validateTermsDisclosure, isTermsDisclosureStarted, withTermsDisclosureDefaults } from "@/lib/terms-disclosure"
 import { notifyBidSubmitted } from "@/lib/notifications"
+import { bidEditEmailDue } from "@/lib/server/bid-notices"
 import { recordMilestone } from "@/lib/milestone-events"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
 import { resolveVendorBidStatus, type VendorRequestedStatus } from "@/lib/vendor-bid-status"
@@ -492,8 +493,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ])
       const projectName = (inboxDetail?.project_name as string | null | undefined)?.toString?.() || "Project"
       const scopeItemName = (inboxDetail?.scope_item_name as string | null | undefined) || "Scope item"
+      // A draft sent for the first time is a new bid to the agency, not a change to one.
+      const isRevision = Boolean(existing?.id) && existing?.status !== "draft"
+      const emailAgency = !isRevision || (await bidEditEmailDue(saved.id))
       await sendToOrgRecipients(
-        agencyRecipients,
+        emailAgency ? agencyRecipients : [],
         (agencyRecipientName) =>
           buildAgencyBidNotificationEmail({
             agencyRecipientName,
@@ -503,12 +507,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             proposalText: proposal_text,
             budgetSummary: formatBudgetForDisplay(budget_proposal),
             timelineSummary: formatTimelineForDisplay(timeline_proposal),
-            isRevision: wasUpdate,
+            isRevision,
           }),
         { cc: "hello@withligament.com" }
       )
       try {
-        await notifyBidSubmitted(supabase, inbox.lead_org_id, partner_display_name, scopeItemName, saved.id, wasUpdate)
+        await notifyBidSubmitted(supabase, inbox.lead_org_id, partner_display_name, scopeItemName, saved.id, isRevision, emailAgency)
       } catch (notifyErr) {
         console.error("[api] bid submission: in-app notification failed", {
           route,

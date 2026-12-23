@@ -20,6 +20,7 @@ import { SwitchAccountButton } from "@/components/switch-account-button"
 import { readJourney, withJourney } from "@/lib/auth-journey"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
 import { isVercelBlobStorageUrl } from "@/lib/vercel-blob-url"
+import { editUntil, guestMayEdit } from "@/lib/guest-request"
 import { formatBudgetForDisplay, formatTimelineForDisplay, parseBudgetProposal, currencySymbolFor, BUDGET_CURRENCY_OPTIONS } from "@/lib/rfp-response-fields"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import type { ReferenceMaterial } from "@/components/reference-materials-input"
@@ -104,6 +105,8 @@ type TokenRow = {
   require_terms_disclosure?: boolean
   /** F2: absent on tokens minted before migration 074 applies - always null-safe. */
   response_deadline?: string | null
+  /** When the link stops opening. */
+  expires_at?: string | null
 }
 
 type ProjectData = {
@@ -200,23 +203,23 @@ function agencyDisplayName(agency: AgencyData | null | undefined): string {
 /** Collapses the many partner_rfp_responses.status values used across the product into
  *  the five buckets this guest-facing pill is scoped to. */
 function guestStatusLabel(hasResponse: boolean, responseStatus: string | null | undefined) {
-  if (!hasResponse) return "Not Submitted"
+  if (!hasResponse) return "Not sent yet"
   const s = (responseStatus || "").toLowerCase()
-  if (s === "under_review") return "Under Review"
+  if (s === "under_review") return "Under review"
   if (s === "awarded") return "Awarded"
-  if (s === "declined") return "Declined"
-  return "Submitted"
+  if (s === "declined") return "Not chosen"
+  return "Sent"
 }
 
 function statusPillClasses(label: string): string {
   switch (label) {
     case "Awarded":
       return "bg-teal-500/15 text-teal-300 border border-teal-500/30"
-    case "Under Review":
+    case "Under review":
       return "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-    case "Declined":
+    case "Not chosen":
       return "bg-red-500/15 text-red-300 border border-red-500/30"
-    case "Submitted":
+    case "Sent":
       return "bg-accent/15 text-accent border border-accent/30"
     default:
       return "bg-white/10 text-foreground-muted border border-border/40"
@@ -260,6 +263,7 @@ export default function GuestRfpRespondPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<"expired" | "not_found" | "error" | null>(null)
   const [expiredAgencyName, setExpiredAgencyName] = useState<string | null>(null)
+  const [expiredAfterBid, setExpiredAfterBid] = useState(false)
   const [payload, setPayload] = useState<GuestPayload | null>(null)
 
   /** G1: whether a logged-in session's account email matches this invite's target email.
@@ -309,8 +313,9 @@ export default function GuestRfpRespondPage() {
     setOpenSections((s) => ({ ...s, [key]: !s[key] }))
   }, [])
 
-  const loadPayload = useCallback(async () => {
-    setLoading(true)
+  /** `quiet` reads it again without taking the page away, after a bid was sent. */
+  const loadPayload = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true)
     setLoadError(null)
     try {
       const res = await fetch(`/api/rfp/guest/${token}`, { cache: "no-store" })
@@ -318,6 +323,7 @@ export default function GuestRfpRespondPage() {
       if (res.status === 410) {
         setLoadError("expired")
         setExpiredAgencyName(data?.agencyName || null)
+        setExpiredAfterBid(Boolean(data?.submitted))
         return
       }
       if (res.status === 404) {
@@ -433,6 +439,8 @@ export default function GuestRfpRespondPage() {
     setAttachments([])
     setBusinessCriteriaResponses(withBusinessCriteriaDefaults(null))
     setBusinessCriteriaAcknowledgments(emptyAcknowledgments())
+    setProposalSections({})
+    setBudgetDraft(emptyBudgetDraft(normalizeBudgetCategories(payload?.token?.budget_categories)))
   }
 
   const startEditingBid = () => {
@@ -539,8 +547,6 @@ export default function GuestRfpRespondPage() {
       return { ...prev, designations, insurance }
     })
     setBusinessCriteriaAcknowledgments(emptyAcknowledgments())
-    setProposalSections({})
-    setBudgetDraft(emptyBudgetDraft(normalizeBudgetCategories(payload?.token?.budget_categories)))
   }
 
   const cancelEditingBid = () => {
@@ -649,13 +655,21 @@ export default function GuestRfpRespondPage() {
         }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || "Failed to submit bid")
-      await loadPayload()
+      if (!res.ok) {
+        setSubmitError(
+          data?.error || `${wasEditing ? "Your change was not saved" : "Your bid was not sent"}. What you wrote is still here. Please try again.`
+        )
+        return
+      }
+      await loadPayload(true)
       setIsEditingBid(false)
       setProposalExpanded(false)
       setActiveTab(wasEditing ? "my-bid" : "status")
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to submit bid")
+      window.scrollTo({ top: 0 })
+    } catch {
+      setSubmitError(
+        `${wasEditing ? "Your change was not saved" : "Your bid was not sent"}: we could not reach Ligament. Check your connection and try again. What you wrote is still here.`
+      )
     } finally {
       setSubmitting(false)
     }
@@ -672,10 +686,28 @@ export default function GuestRfpRespondPage() {
   if (loadError === "expired") {
     return (
       <CenteredCard>
-        <h1 className="font-display font-black text-2xl text-foreground mb-3">This invitation has expired</h1>
-        <p className="text-foreground-muted text-sm">
-          Please contact {expiredAgencyName || "the agency"} to request a new link.
-        </p>
+        <h1 className="font-display font-black text-2xl text-foreground mb-3">This link has stopped working</h1>
+        {expiredAfterBid ? (
+          <>
+            <p className="text-foreground-muted text-sm leading-relaxed">
+              {expiredAgencyName || "The agency"} has your bid, and nothing is lost. To see it, create a free account with the email
+              address this link was sent to, or sign in if you already have one.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <Button asChild className="min-h-11">
+                <a href="/auth/sign-up?source=magic_link&next=%2Fpartner%2Frfps">Create a free account</a>
+              </Button>
+              <Button asChild variant="outline" className="min-h-11">
+                <a href="/auth/login?next=%2Fpartner%2Frfps">Sign in</a>
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p className="text-foreground-muted text-sm leading-relaxed">
+            Links like this one work for 72 hours. Reply to the person at {expiredAgencyName || "the agency"} who invited you and ask
+            them to send it again.
+          </p>
+        )}
       </CenteredCard>
     )
   }
@@ -683,10 +715,10 @@ export default function GuestRfpRespondPage() {
   if (loadError === "not_found") {
     return (
       <CenteredCard>
-        <h1 className="font-display font-black text-2xl text-foreground mb-3">Invitation not found</h1>
+        <h1 className="font-display font-black text-2xl text-foreground mb-3">This link is not valid</h1>
         <p className="text-foreground-muted text-sm">
-          This link is no longer valid. Check your inbox for a newer invitation email from the agency, or contact
-          them for a fresh link.
+          The agency may have sent you a newer one. Look for a later email about this request, or ask the agency to send the link
+          again.
         </p>
       </CenteredCard>
     )
@@ -697,9 +729,11 @@ export default function GuestRfpRespondPage() {
       <CenteredCard>
         <h1 className="font-display font-black text-2xl text-foreground mb-3">Something went wrong</h1>
         <p className="text-foreground-muted text-sm">
-          We could not load this invitation. Try refreshing the page, or contact the agency if the problem
-          continues.
+          We could not open this request. Nothing you sent is lost.
         </p>
+        <Button className="mt-5 min-h-11" onClick={() => void loadPayload()}>
+          Try again
+        </Button>
       </CenteredCard>
     )
   }
@@ -818,22 +852,51 @@ export default function GuestRfpRespondPage() {
   const responseDeadlineLabel = formatDateOnly(tokenRow.response_deadline)
   const responseDeadlineUrgency = getDeadlineUrgency(tokenRow.response_deadline)
 
-  const preflightParts = [hasBudgetCategories ? "a proposal, a budget by category, and a timeline" : "a proposal, budget, and timeline"]
-  if (termsRequired) preflightParts.push("term disclosures")
-  if (hasCriteriaTierData || hasRequiredCriteriaForBid) preflightParts.push("certification details for designations you claim")
+  const preflightParts = ["a proposal", hasBudgetCategories ? "a price for each budget category" : "a price", "a timeline"]
+  if (termsRequired) preflightParts.push("your usual terms")
+  if (hasCriteriaTierData || hasRequiredCriteriaForBid) preflightParts.push("the certifications and insurance you hold")
+  const agencyName = agencyDisplayName(agency)
+  const askedFor = scopeItem?.name || project.name
+  const mayEdit = guestMayEdit(response?.status, tokenRow)
   // Back to this page once they are signed in: it links the request to the account and opens it there.
   const guestJourney = readJourney(
     new URLSearchParams({ email: tokenRow.vendor_email, source: "magic_link", next: `/rfp/respond/${token}` })
   )
-  const preflightLine =`This bid needs ${joinWithOxfordComma(preflightParts)}.`
+  const preflightLine = `You need ${joinWithOxfordComma(preflightParts)}. Files are optional.`
+  const facts: [string, string][] = [
+    ["What to send", preflightLine],
+    ["What happens next", `${agencyName} reads your bid and answers by email to ${tokenRow.vendor_email}. The answer also appears on this page.`],
+    ["Changing your bid", editUntil(tokenRow, agencyName)],
+  ]
 
   return (
     <div className="min-h-screen bg-background px-4 py-12">
       <div className={cn("max-w-2xl mx-auto space-y-6", activeTab === "my-bid" && showForm && "pb-24")}>
-        <div>
-          <div className="font-display font-black text-2xl tracking-tight text-foreground">LIGAMENT</div>
-          <div className="font-mono text-2xs text-foreground-muted uppercase tracking-wider mt-1">
-            Powered by Ligament
+        <div className="font-display font-black text-lg tracking-tight text-foreground-muted">LIGAMENT</div>
+
+        {/* Who is asking, and for what: the two things a stranger needs before anything else. */}
+        <div className="flex items-start gap-4">
+          {agency?.company_logo_url && !agencyLogoLoadError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={agency.company_logo_url}
+              alt={`${agencyName} logo`}
+              className="w-14 h-14 rounded-xl object-contain bg-white shrink-0"
+              onError={() => setAgencyLogoLoadError(true)}
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-xl bg-accent/20 flex items-center justify-center shrink-0 font-display font-bold text-xl text-accent">
+              {agencyName.replace(/^the /, "").charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-2xl leading-tight text-foreground break-words">
+              {hasSubmittedBid ? `Your bid for ${agencyName}` : `${agencyName} is asking for your bid`}
+            </h1>
+            <p className="text-sm text-foreground-muted mt-1 break-words">
+              {askedFor}
+              {scopeItem?.name && project.name ? `, for ${project.name}` : ""}
+            </p>
           </div>
         </div>
 
@@ -859,12 +922,12 @@ export default function GuestRfpRespondPage() {
         {/* Persistent guest banner - visible on every tab, not just Status & Feedback, so the
             account-status confirmation is seen immediately regardless of which tab a guest
             lands on (including a fresh page load of an already-submitted link). */}
-        {hasSubmittedBid ? (
+        {hasSubmittedBid && (
           <div className="rounded-lg border border-teal-400/30 bg-teal-400/[0.06] p-4 flex flex-wrap items-center justify-between gap-3">
             {isExistingPartner ? (
               <>
                 <p className="text-sm text-foreground/90 leading-relaxed max-w-md">
-                  You already have a Ligament account. Sign in to view this bid in your portal.
+                  You already have a Ligament account. Sign in to see this bid with your others.
                 </p>
                 <Button asChild variant="outline" className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10 shrink-0">
                   <a href={withJourney("/auth/login", guestJourney)}>Sign in</a>
@@ -873,8 +936,8 @@ export default function GuestRfpRespondPage() {
             ) : (
               <>
                 <p className="text-sm text-foreground/90 leading-relaxed max-w-md">
-                  You&apos;ve been added to {agencyDisplayName(agency)}&apos;s vendor network. Create your profile
-                  to be discoverable to other agencies and track all your bids in one place.
+                  Create a free account with {tokenRow.vendor_email} to keep your bids in one place, and to receive the project
+                  documents if {agencyName} chooses you.
                 </p>
                 <Button
                   asChild
@@ -884,28 +947,11 @@ export default function GuestRfpRespondPage() {
                   <a
                 href={withJourney("/auth/sign-up", guestJourney)}
               >
-                    Create profile
+                    Create a free account
                   </a>
                 </Button>
               </>
             )}
-          </div>
-        ) : (
-          <div className="rounded-lg border border-teal-400/30 bg-teal-400/[0.06] p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-foreground/90 leading-relaxed max-w-md">
-              You&apos;re viewing as a guest. Create a profile to track all your bids and get discovered by agencies.
-            </p>
-            <Button
-              asChild
-              variant="outline"
-              className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10 shrink-0"
-            >
-              <a
-                href={withJourney("/auth/sign-up", guestJourney)}
-              >
-                Create profile
-              </a>
-            </Button>
           </div>
         )}
 
@@ -913,50 +959,29 @@ export default function GuestRfpRespondPage() {
           <TabsList className="w-full grid grid-cols-3 bg-white/5 border border-border/30 rounded-xl p-1 h-auto">
             <TabsTrigger
               value="rfp-details"
-              className="rounded-lg py-2 text-xs font-mono data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
+              className="rounded-lg min-h-11 px-1 text-sm data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
             >
-              RFP Details
+              The request
             </TabsTrigger>
             <TabsTrigger
               value="my-bid"
-              className="rounded-lg py-2 text-xs font-mono data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
+              className="rounded-lg min-h-11 px-1 text-sm data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
             >
-              My Bid
+              Your bid
             </TabsTrigger>
             <TabsTrigger
               value="status"
-              className="rounded-lg py-2 text-xs font-mono data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
+              className="rounded-lg min-h-11 px-1 text-sm data-[state=active]:bg-accent data-[state=active]:text-accent-foreground text-foreground-muted"
             >
-              Status &amp; Feedback
+              Answer
             </TabsTrigger>
           </TabsList>
 
           {/* TAB 1: RFP Details */}
           <TabsContent value="rfp-details">
             <div className="rounded-lg border border-border/30 bg-white/5 p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                {agency.company_logo_url && !agencyLogoLoadError ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={agency.company_logo_url}
-                    alt=""
-                    className="w-10 h-10 rounded-full object-cover shrink-0"
-                    onError={() => setAgencyLogoLoadError(true)}
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center shrink-0 font-display font-bold text-accent">
-                    {agencyDisplayName(agency).charAt(0).toUpperCase()}
-                  </div>
-                )}
-                <div className="font-display font-bold text-foreground">{agencyDisplayName(agency)}</div>
-              </div>
-              {tokenRow.require_terms_disclosure && (
-                <div className="rounded-lg border border-accent/30 bg-accent/5 p-3 text-sm text-foreground">
-                  This agency requires basic term disclosures with your bid.
-                </div>
-              )}
               <div>
-                <div className="font-display font-bold text-xl text-foreground">{project.name}</div>
+                <h2 className="font-display font-bold text-xl text-foreground">{project.name}</h2>
                 {project.client_name && <div className="text-sm text-foreground-muted">{project.client_name}</div>}
               </div>
               <div className="grid sm:grid-cols-2 gap-3 text-sm">
@@ -968,7 +993,7 @@ export default function GuestRfpRespondPage() {
                 )}
                 {dateRange && (
                   <div>
-                    <div className="font-mono text-2xs uppercase text-foreground-muted">Timeline</div>
+                    <div className="font-mono text-2xs uppercase text-foreground-muted">Project dates</div>
                     <div className="text-foreground">{dateRange}</div>
                   </div>
                 )}
@@ -1008,7 +1033,7 @@ export default function GuestRfpRespondPage() {
                 <div className="pt-3 border-t border-border/30">
                   <div className="font-display font-bold text-sm text-foreground">{scopeItem.name}</div>
                   {scopeItem.description && (
-                    <p className="text-sm text-foreground-muted mt-1 whitespace-pre-wrap">{scopeItem.description}</p>
+                    <p className="text-sm text-foreground/90 mt-1 whitespace-pre-wrap leading-relaxed">{scopeItem.description}</p>
                   )}
                 </div>
               )}
@@ -1036,12 +1061,47 @@ export default function GuestRfpRespondPage() {
                     </ul>
                   )}
                   {requiredCriteria.insurance.coi_on_file && (
-                    <p className="text-sm text-foreground-muted mt-1">Certificate of Insurance (COI) on file</p>
+                    <p className="text-sm text-foreground-muted mt-1">A certificate of insurance you can show</p>
                   )}
                   {requiredCriteria.notes.trim() && (
                     <p className="text-sm text-foreground-muted mt-2 whitespace-pre-wrap">{requiredCriteria.notes}</p>
                   )}
                 </div>
+              )}
+              {!hasSubmittedBid && (
+                <>
+                  <dl className="pt-3 border-t border-border/30 space-y-3 text-sm">
+                    {facts.map(([term, text]) => (
+                      <div key={term}>
+                        <dt className="font-display font-bold text-foreground">{term}</dt>
+                        <dd className="text-foreground-muted mt-0.5 leading-relaxed break-words">{text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {biddingClosed ? (
+                    <p className="text-sm text-warning border border-warning/40 bg-warning/10 rounded-md px-3 py-2">
+                      {BIDDING_CLOSED_VENDOR_MESSAGE}
+                    </p>
+                  ) : (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("my-bid")
+                        window.scrollTo({ top: 0 })
+                      }}
+                      className="w-full min-h-11 bg-accent text-accent-foreground hover:bg-accent/90"
+                    >
+                      Write your bid
+                    </Button>
+                  )}
+                  <p className="text-xs text-foreground-muted text-center">
+                    You do not need an account.{" "}
+                    <a href={withJourney("/auth/sign-up", guestJourney)} className="text-accent underline underline-offset-2">
+                      Create a free one
+                    </a>{" "}
+                    if you want to keep your bids in one place.
+                  </p>
+                </>
               )}
             </div>
           </TabsContent>
@@ -1076,7 +1136,7 @@ export default function GuestRfpRespondPage() {
                 )}
 
                 <BidFormCollapsibleSection
-                  title="Your bid response"
+                  title="Your bid"
                   summary={
                     hasBudgetCategories
                       ? categoriesSummaryLabel(budgetCategoryCompleteness.total, budgetCategoryCompleteness.complete)
@@ -1087,10 +1147,11 @@ export default function GuestRfpRespondPage() {
                   theme="dark"
                 >
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="guest-proposal" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                     Proposal
                   </label>
                   <Textarea
+                    id="guest-proposal"
                     rows={6}
                     required
                     value={proposalText}
@@ -1104,8 +1165,8 @@ export default function GuestRfpRespondPage() {
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
-                      Budget Amount
+                    <label htmlFor="guest-price" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                      Your price
                     </label>
                     {hasBudgetCategories ? (
                       /* One source per number: the sum of the categories below, never a second
@@ -1119,6 +1180,7 @@ export default function GuestRfpRespondPage() {
                       </div>
                     ) : (
                       <CurrencyInput
+                        id="guest-price"
                         required
                         value={budgetAmount}
                         onChange={setBudgetAmount}
@@ -1132,11 +1194,11 @@ export default function GuestRfpRespondPage() {
                     )}
                   </div>
                   <div>
-                    <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                    <label htmlFor="guest-currency" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                       Currency
                     </label>
                     <Select value={budgetCurrency} onValueChange={setBudgetCurrency}>
-                      <SelectTrigger className="bg-white/5 border-border text-foreground">
+                      <SelectTrigger id="guest-currency" className="bg-white/5 border-border text-foreground">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1152,10 +1214,11 @@ export default function GuestRfpRespondPage() {
 
                 {budgetCurrency === "Other" && (
                   <div>
-                    <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                    <label htmlFor="guest-currency-other" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                       Which currency
                     </label>
                     <Input
+                      id="guest-currency-other"
                       value={budgetCurrencyOther}
                       onChange={(e) => setBudgetCurrencyOther(e.target.value)}
                       placeholder="e.g. CHF, or the region you bill in"
@@ -1165,10 +1228,11 @@ export default function GuestRfpRespondPage() {
                 )}
 
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="guest-timeline" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                     Timeline
                   </label>
                   <Input
+                    id="guest-timeline"
                     required
                     value={timelineText}
                     onChange={(e) => setTimelineText(e.target.value)}
@@ -1194,8 +1258,11 @@ export default function GuestRfpRespondPage() {
                   theme="dark"
                 >
                 <div className="flex flex-col sm:flex-row gap-2">
-                    <div className="flex-1 flex gap-2">
+                    <div className="flex-1 flex flex-col sm:flex-row gap-2">
                       <Input
+                        type="url"
+                        inputMode="url"
+                        aria-label="Link to a file or page"
                         value={linkUrl}
                         onChange={(e) => setLinkUrl(e.target.value)}
                         onKeyDown={(e) => {
@@ -1208,6 +1275,7 @@ export default function GuestRfpRespondPage() {
                         className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
                       />
                       <Input
+                        aria-label="Name for the link"
                         value={linkLabel}
                         onChange={(e) => setLinkLabel(e.target.value)}
                         onKeyDown={(e) => {
@@ -1216,8 +1284,8 @@ export default function GuestRfpRespondPage() {
                             addLinkAttachment()
                           }
                         }}
-                        placeholder="Label (optional)"
-                        className="w-32 shrink-0 bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
+                        placeholder="Name (optional)"
+                        className="sm:w-32 shrink-0 bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
                       />
                       <Button
                         type="button"
@@ -1225,7 +1293,7 @@ export default function GuestRfpRespondPage() {
                         size="sm"
                         disabled={!linkUrl.trim()}
                         onClick={addLinkAttachment}
-                        className="border-border text-foreground-muted hover:bg-white/5 shrink-0"
+                        className="min-h-11 sm:min-h-9 border-border text-foreground-muted hover:bg-white/5 shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5 mr-1" />
                         Add link
@@ -1234,16 +1302,16 @@ export default function GuestRfpRespondPage() {
 
                     <label
                       className={cn(
-                        "inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed border-border/60 font-mono text-xs text-foreground-muted hover:text-foreground hover:border-accent/50 cursor-pointer transition-colors shrink-0",
+                        "inline-flex items-center justify-center gap-2 min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-dashed border-border/60 text-sm text-foreground-muted hover:text-foreground hover:border-accent/50 focus-within:ring-2 focus-within:ring-accent cursor-pointer transition-colors shrink-0",
                         uploading && "opacity-60 pointer-events-none"
                       )}
                     >
                       {uploading ? <Spinner className="size-3.5" /> : <Paperclip className="w-3.5 h-3.5" />}
-                      {uploading ? "Uploading…" : "Attach Files"}
+                      {uploading ? "Uploading…" : "Attach a file"}
                       <input
                         type="file"
                         accept={uploadAccept("document")}
-                        className="hidden"
+                        className="sr-only"
                         onChange={handleFileSelect}
                       />
                     </label>
@@ -1271,7 +1339,8 @@ export default function GuestRfpRespondPage() {
                           <button
                             type="button"
                             onClick={() => removeAttachment(i)}
-                            className="text-foreground-muted hover:text-red-400 shrink-0"
+                            aria-label={`Remove ${a.label}`}
+                            className="p-3 -m-2 text-foreground-muted hover:text-red-400 shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1342,7 +1411,7 @@ export default function GuestRfpRespondPage() {
                     theme="dark"
                   >
                   <p className="text-xs text-foreground-muted">
-                    This RFP requires confirmation of the following. Confirm what applies to your company.
+                    The agency asks about the following. Confirm what applies to your company.
                   </p>
                   {requiredCriteria.notes.trim() && (
                     <p className="text-xs text-foreground-muted whitespace-pre-wrap">{requiredCriteria.notes}</p>
@@ -1462,7 +1531,7 @@ export default function GuestRfpRespondPage() {
                         className="w-4 h-4 rounded border-foreground-muted"
                       />
                       <span className="text-sm text-foreground-muted">
-                        <HelpTerm term="coi" theme="dark">Certificate of Insurance (COI)</HelpTerm> on file
+                        We have a <HelpTerm term="coi" theme="dark">certificate of insurance</HelpTerm>
                       </span>
                     </label>
                   )}
@@ -1470,24 +1539,24 @@ export default function GuestRfpRespondPage() {
                 )}
 
                 {submitError && (
-                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-200">
+                  <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-200">
                     {submitError}
                   </div>
                 )}
 
                 <Button
                   type="submit"
-                  disabled={submitting || biddingClosed}
-                  className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
+                  disabled={submitting || uploading || biddingClosed}
+                  className="w-full min-h-11 bg-accent text-accent-foreground hover:bg-accent/90"
                 >
                   {submitting ? (
                     <span className="flex items-center gap-2">
-                      <Spinner className="size-4" /> {isEditingBid ? "Saving…" : "Submitting…"}
+                      <Spinner className="size-4" /> {isEditingBid ? "Saving…" : "Sending…"}
                     </span>
                   ) : isEditingBid ? (
-                    "Save Changes"
+                    "Send the changed bid"
                   ) : (
-                    "Submit My Bid"
+                    "Send your bid"
                   )}
                 </Button>
               </form>
@@ -1504,17 +1573,17 @@ export default function GuestRfpRespondPage() {
                   <Button
                     type="submit"
                     form="guest-bid-form"
-                    disabled={submitting || biddingClosed}
-                    className="bg-accent text-accent-foreground hover:bg-accent/90 shrink-0"
+                    disabled={submitting || uploading || biddingClosed}
+                    className="min-h-11 bg-accent text-accent-foreground hover:bg-accent/90 shrink-0"
                   >
                     {submitting ? (
                       <span className="flex items-center gap-2">
-                        <Spinner className="size-4" /> {isEditingBid ? "Saving…" : "Submitting…"}
+                        <Spinner className="size-4" /> {isEditingBid ? "Saving…" : "Sending…"}
                       </span>
                     ) : isEditingBid ? (
-                      "Save Changes"
+                      "Send the changed bid"
                     ) : (
-                      "Submit My Bid"
+                      "Send your bid"
                     )}
                   </Button>
                 </div>
@@ -1633,15 +1702,26 @@ export default function GuestRfpRespondPage() {
                     </div>
                   )}
                   <div className="pt-2 border-t border-border/30">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={startEditingBid}
-                      className="border-border text-foreground hover:bg-white/5 flex items-center gap-2"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Edit bid
-                    </Button>
+                    {mayEdit ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={startEditingBid}
+                          className="min-h-11 border-border text-foreground hover:bg-white/5 flex items-center gap-2"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Change your bid
+                        </Button>
+                        <p className="text-xs text-foreground-muted mt-2 leading-relaxed break-words">{editUntil(tokenRow, agencyName)}</p>
+                      </>
+                    ) : (
+                      <p className="text-xs text-foreground-muted leading-relaxed">
+                        {biddingClosed && !["awarded", "declined"].includes(response.status)
+                          ? BIDDING_CLOSED_VENDOR_MESSAGE
+                          : `${agencyName} has decided on this bid, so it can no longer be changed.`}
+                      </p>
+                    )}
                   </div>
                 </div>
               )
@@ -1652,7 +1732,7 @@ export default function GuestRfpRespondPage() {
           <TabsContent value="status">
             <div className="space-y-4">
               <div className="rounded-lg border border-border/30 bg-white/5 p-6 text-center">
-                <div className="font-mono text-2xs uppercase text-foreground-muted mb-3">Current Status</div>
+                <div className="font-mono text-2xs uppercase text-foreground-muted mb-3">Where your bid stands</div>
                 <span
                   className={cn(
                     "inline-flex items-center px-4 py-1.5 rounded-full font-display font-bold text-sm",
@@ -1661,12 +1741,17 @@ export default function GuestRfpRespondPage() {
                 >
                   {statusLabel}
                 </span>
+                {hasSubmittedBid && mayEdit && (
+                  <p className="text-sm text-foreground-muted mt-3 leading-relaxed break-words">
+                    {agencyName} has your bid and answers by email to {tokenRow.vendor_email}. {editUntil(tokenRow, agencyName)}
+                  </p>
+                )}
               </div>
 
               {response?.agency_feedback && (
                 <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.05] p-5">
                   <div className="font-mono text-2xs uppercase text-amber-300 tracking-wider mb-2">
-                    Agency Feedback
+                    Feedback from {agencyName}
                   </div>
                   <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
                     {response.agency_feedback}
@@ -1691,13 +1776,13 @@ export default function GuestRfpRespondPage() {
 
               {!hasSubmittedBid && (
                 <div className="rounded-lg border border-border/30 bg-white/5 p-6 text-center space-y-3">
-                  <p className="text-sm text-foreground-muted">You haven&apos;t submitted a bid yet.</p>
+                  <p className="text-sm text-foreground-muted">You have not sent a bid yet.</p>
                   <Button
                     type="button"
                     onClick={() => setActiveTab("my-bid")}
                     className="bg-accent text-accent-foreground hover:bg-accent/90"
                   >
-                    Go to My Bid
+                    Write your bid
                   </Button>
                 </div>
               )}
