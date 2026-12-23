@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { GlassCard } from "@/components/glass-card"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
+import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 import { User, Building2, Users } from "lucide-react"
 
 const HERO_EYEBROW_WORDS = ["Vendor", "Freelancer", "Studio", "Agency", "Production Partner", "Specialist"]
@@ -28,17 +29,32 @@ function HeroEyebrowRotator() {
   )
 }
 
-const stages = [
-  { number: "00", title: "Vendor Pool", oneLiner: "Build your network. Get discovered.", ai: false },
-  { number: "01", title: "RFP Broadcast", oneLiner: "Send scoped RFPs. Submit competitive bids.", ai: true },
-  { number: "02", title: "Bid Management", oneLiner: "AI compares and scores. You decide and award.", ai: true },
-  { number: "03", title: "Onboarding", oneLiner: "Share docs and guidelines. Get project-ready.", ai: false },
-  { number: "04", title: "Delivery Performance", oneLiner: "Evaluate vendor delivery. Build lasting intelligence.", ai: true },
-]
+/** The page's one-liners. The steps, their order, names and numbers come from the workflow list. */
+const STAGE_COPY: Record<AgencyWorkflowStepKey, { oneLiner: string; ai: boolean }> = {
+  "creative-analysis": { oneLiner: "Optional. AI reads the client brief. You set the direction.", ai: true },
+  budgeting: { oneLiner: "Build the estimate. Track actuals and margin.", ai: false },
+  "rfp-broadcast": { oneLiner: "Send scoped RFPs. Submit competitive bids.", ai: true },
+  "bid-management": { oneLiner: "AI compares and scores. You decide and award.", ai: true },
+  onboarding: { oneLiner: "Share docs and guidelines. Get project-ready.", ai: false },
+  "delivery-performance": { oneLiner: "Evaluate vendor delivery. Build lasting intelligence.", ai: true },
+}
+
+const stages = AGENCY_WORKFLOW_STEPS.map((step) => ({
+  number: step.number,
+  title: step.menuLabel,
+  ...STAGE_COPY[step.key],
+}))
+
+/** "03 - RFP Broadcast", numbered from the same list. */
+function stepTitle(key: AgencyWorkflowStepKey): string {
+  const step = AGENCY_WORKFLOW_STEPS.find((s) => s.key === key)
+  return step ? `${step.number} - ${step.menuLabel}` : ""
+}
 
 const agencyFeatures = [
   {
-    title: "00 - Vendor Pool",
+    title: "Vendor Pool",
+    wide: true,
     description: "Build your vendor network by importing contacts from email, inviting directly, or discovering new vendors on the marketplace.",
     callout: {
       title: "Your network, imported in minutes",
@@ -46,7 +62,15 @@ const agencyFeatures = [
     },
   },
   {
-    title: "01 - RFP Broadcast",
+    title: stepTitle("creative-analysis"),
+    description: "Optional. Analyze a client brief with AI for timeline, budget signals, comparable campaigns, and director recommendations.",
+  },
+  {
+    title: stepTitle("budgeting"),
+    description: "Build and track each project's budget: estimates, actuals, fee versus cost, and margin.",
+  },
+  {
+    title: stepTitle("rfp-broadcast"),
     description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor via Magic Link. They can respond without creating an account.",
     callout: {
       title: "No-signup vendor bidding",
@@ -54,7 +78,7 @@ const agencyFeatures = [
     },
   },
   {
-    title: "02 - Bid Management",
+    title: stepTitle("bid-management"),
     description: "Compare bids side by side with AI cost decomposition. Score against configurable criteria with AI pre-scoring and human override. Surface pricing gaps, scope risks, and the best value in seconds.",
     callout: {
       title: "AI-decomposed bids",
@@ -62,11 +86,11 @@ const agencyFeatures = [
     },
   },
   {
-    title: "03 - Onboarding",
+    title: stepTitle("onboarding"),
     description: "Send kickoff packages and brand guidelines. Track vendor onboarding across active projects.",
   },
   {
-    title: "04 - Delivery Performance",
+    title: stepTitle("delivery-performance"),
     description: "Rate vendor delivery against the same criteria you scored their bid on. Build a reliability index that turns every project into lasting intelligence.",
     callout: {
       title: "A track record on every vendor",
@@ -248,7 +272,7 @@ export default function HomePage() {
               {agencyFeatures.map((feature) => (
                 <div
                   key={feature.title}
-                  className="p-5 rounded-lg bg-accent/5 border border-border border-l-4 border-l-accent hover:scale-[1.02] transition-transform duration-200"
+                  className={`p-5 rounded-lg bg-accent/5 border border-border border-l-4 border-l-accent hover:scale-[1.02] transition-transform duration-200 ${feature.wide ? "sm:col-span-2 lg:col-span-3" : ""}`}
                 >
                   <h4 className="font-display font-bold text-sm text-foreground mb-2">
                     {feature.title}
@@ -323,15 +347,15 @@ export default function HomePage() {
                 The Workflow
               </div>
               <h2 className="font-display font-black text-4xl text-foreground mb-4">
-                5 stages. End to end.
+                {stages.length} steps. End to end.
               </h2>
               <p className="text-foreground-muted max-w-xl mx-auto">
-                Every vendor engagement flows through 5 stages. From brief to bid to award, AI assists at key decision points. You stay in control.
+                One path from brief to budget to bid to award to delivery. AI assists at key decision points. You stay in control.
               </p>
             </div>
 
             {/* Desktop: horizontal connected timeline */}
-            <div className="hidden md:grid grid-cols-5">
+            <div className="hidden md:grid grid-cols-6">
               {stages.map((stage, i) => (
                 <div key={stage.number} className="relative flex flex-col items-center text-center px-2">
                   {i > 0 && <div className="absolute left-0 top-7 w-1/2 h-px bg-border" aria-hidden="true" />}
