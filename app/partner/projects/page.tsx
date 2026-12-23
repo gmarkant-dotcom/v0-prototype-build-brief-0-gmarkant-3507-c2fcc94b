@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
 import { VendorStatusPill, VendorWorkStatus } from "@/components/vendor-work-status"
-import type { VendorWorkUpdate } from "@/lib/latest-status-update"
+import { isAgencyOverrideNote, statusNoteText, type VendorWorkUpdate } from "@/lib/latest-status-update"
 
 const PROJECTS_URL = "/api/partner/projects"
 
@@ -299,9 +299,10 @@ function StatusTab({ project }: { project: PartnerProject }) {
                     <VendorStatusPill status={u.status} />
                     <span className="font-mono text-2xs text-vendor-muted">{BUDGET_LABEL[u.budget_status]||u.budget_status}</span>
                     <span className="font-mono text-2xs text-vendor-muted">{u.completion_pct}% complete</span>
+                    {isAgencyOverrideNote(u.notes) && <span className="font-mono text-2xs text-vendor-muted-strong">Set by the agency</span>}
                     {u.is_resolved && <span className="flex items-center gap-1 font-mono text-2xs text-green-900"><CheckCircle className="w-2.5 h-2.5" />Resolved</span>}
                   </div>
-                  {u.notes && <p className="text-xs text-vendor-foreground">{u.notes}</p>}
+                  {statusNoteText(u.notes) && <p className="text-xs text-vendor-foreground">{statusNoteText(u.notes)}</p>}
                   <p className="font-mono text-2xs text-vendor-muted/70">{fmtDate(u.created_at)}</p>
                 </div>
               )

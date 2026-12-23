@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Slider } from "@/components/ui/slider"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
+import { isAgencyOverrideNote, statusNoteText } from "@/lib/latest-status-update"
 
 const btnOutlineLight =
   "border-vendor-border !bg-vendor-surface text-vendor-foreground shadow-sm hover:!bg-vendor-background hover:text-vendor-foreground"
@@ -549,6 +550,9 @@ function PartnerActiveEngagementInner() {
                                 <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
                                   {budgetStatusLabel(ui.latest.budget_status)}
                                 </span>
+                                {isAgencyOverrideNote(ui.latest.notes) && (
+                                  <span className="font-mono text-2xs text-vendor-muted-strong">Set by the agency</span>
+                                )}
                               </div>
                               <div>
                                 <div className="flex justify-between text-xs text-vendor-muted mb-1">
@@ -562,8 +566,8 @@ function PartnerActiveEngagementInner() {
                                   />
                                 </div>
                               </div>
-                              {ui.latest.notes && (
-                                <p className="text-sm text-vendor-foreground whitespace-pre-wrap">{ui.latest.notes}</p>
+                              {statusNoteText(ui.latest.notes) && (
+                                <p className="text-sm text-vendor-foreground whitespace-pre-wrap">{statusNoteText(ui.latest.notes)}</p>
                               )}
                               <p className="font-mono text-2xs text-vendor-muted/70">
                                 {new Date(ui.latest.created_at).toLocaleString()}
@@ -634,13 +638,16 @@ function PartnerActiveEngagementInner() {
                                                 {budgetStatusLabel(u.budget_status)}
                                               </span>
                                               <span className="font-mono text-2xs text-vendor-muted-strong">{u.completion_pct}%</span>
+                                              {isAgencyOverrideNote(u.notes) && (
+                                                <span className="font-mono text-2xs text-vendor-muted-strong">Set by the agency</span>
+                                              )}
                                             </div>
                                             <div className="font-mono text-2xs text-vendor-muted">
                                               {new Date(u.created_at).toLocaleString()}
                                             </div>
                                             {!cardOpen && (
                                               <p className="text-sm text-vendor-foreground line-clamp-3 whitespace-pre-wrap">
-                                                {(u.notes || "").trim() || "-"}
+                                                {statusNoteText(u.notes) || "-"}
                                               </p>
                                             )}
                                           </div>
@@ -663,7 +670,7 @@ function PartnerActiveEngagementInner() {
                                             <div>
                                               <div className="font-mono text-2xs uppercase text-vendor-muted mb-1">Notes</div>
                                               <p className="text-sm text-vendor-foreground whitespace-pre-wrap">
-                                                {(u.notes || "").trim() || "-"}
+                                                {statusNoteText(u.notes) || "-"}
                                               </p>
                                             </div>
                                           </div>

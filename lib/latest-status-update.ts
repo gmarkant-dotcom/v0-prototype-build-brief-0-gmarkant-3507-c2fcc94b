@@ -25,6 +25,17 @@ export function isAgencyOverrideNote(notes: string | null | undefined): boolean 
   return typeof notes === "string" && notes.startsWith(AGENCY_OVERRIDE_PREFIX)
 }
 
+/** The agency's own words with the mark that makes them the agency's. */
+export function markAgencyNote(note: string): string {
+  return note ? `${AGENCY_OVERRIDE_PREFIX} ${note}` : AGENCY_OVERRIDE_PREFIX
+}
+
+/** A note as a person reads it. The mark is shown as a "Set by the agency" label, not as text. */
+export function statusNoteText(notes: string | null | undefined): string {
+  const t = notes ?? ""
+  return (isAgencyOverrideNote(t) ? t.slice(AGENCY_OVERRIDE_PREFIX.length) : t).trim()
+}
+
 function isNewer(a: StatusUpdateKeyFields, b: StatusUpdateKeyFields): boolean {
   const byTime = Date.parse(a.created_at) - Date.parse(b.created_at)
   if (byTime !== 0 && !Number.isNaN(byTime)) return byTime > 0

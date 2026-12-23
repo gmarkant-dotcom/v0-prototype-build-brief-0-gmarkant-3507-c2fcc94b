@@ -4,6 +4,9 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
 import { DB_REFUSAL_FORBIDDEN, dbRefusalResponse } from "@/lib/server/db-refusal"
+import { isMissingColumn } from "@/lib/server/db-missing"
+import { OVERRIDE_NOT_ENABLED, OVERRIDE_REFUSED, readOverride } from "@/lib/agency-status-override"
+import { isAgencyOverrideNote } from "@/lib/latest-status-update"
 import {
   ORG_CONTACT_SELECT,
   logOrgContactGap,
@@ -194,7 +197,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ projec
       return NextResponse.json({ error: DB_REFUSAL_FORBIDDEN }, { status: 403, headers: noStoreHeaders })
     }
 
-    if (!wasResolved && updated.is_resolved === true) {
+    // Closing the agency's own status is not news to the vendor: "your status update has been reviewed"
+    // would be about a row the vendor never posted.
+    if (!wasResolved && updated.is_resolved === true && !isAgencyOverrideNote(updated.notes as string | null)) {
       // Hoisted out of the try below only so the milestone after it can name the vendor.
       // Nothing inside the try changes: if the lookup or the mail throws, this stays null
       // and the breadcrumb is still written, just without a company name on the line.
@@ -294,50 +299,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
       .from("projects").select("id, org_id").eq("id", projectId).in("org_id", callerOrgIds).maybeSingle()
     if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404, headers: noStoreHeaders })
 
-    const body = (await req.json().catch(() => ({}))) as {
-      partnershipId?: string
-      projectAssignmentId?: string
-      status?: string
-      completionPct?: number
-      note?: string
-    }
+    const read = readOverride(await req.json().catch(() => null))
+    if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400, headers: noStoreHeaders })
 
-    if (!body.partnershipId || !body.status) {
-      return NextResponse.json({ error: "partnershipId and status required" }, { status: 400, headers: noStoreHeaders })
-    }
-
-    const validStatuses = ["on_track", "at_risk", "delayed", "blocked", "complete"]
-    if (!validStatuses.includes(body.status)) {
-      return NextResponse.json({ error: "Invalid status value" }, { status: 400, headers: noStoreHeaders })
-    }
-
-    const now = new Date().toISOString()
-    const notes = body.note?.trim()
-      ? "[Agency override] " + body.note.trim()
-      : "[Agency override]"
-
+    // The database checks that this is one awarded assignment of this project, that the caller's acting
+    // organization is its paid lead agency, and stamps who set it and when (migration 128).
     const { data: inserted, error } = await supabase
       .from("partner_status_updates")
-      .insert({
-        project_id: projectId,
-        partnership_id: body.partnershipId,
-        project_assignment_id: body.projectAssignmentId || null,
-        status: body.status,
-        budget_status: "on_track",
-        completion_pct: typeof body.completionPct === "number" ? Math.min(100, Math.max(0, body.completionPct)) : 0,
-        notes,
-        is_resolved: false,
-        created_at: now,
-        updated_at: now,
-      })
+      .insert({ project_id: projectId, ...read.values })
       .select("*")
       .maybeSingle()
 
     if (error) {
-      console.error("[agency/status-updates] POST override", error)
+      console.error("[agency/status-updates] POST override", { code: error.code })
+      if (error.code === "42501") {
+        // Before 128 no agency insert is allowed at all, and that is not the caller's doing. The column
+        // 128 adds tells the two apart.
+        const { error: probe } = await supabase.from("partner_status_updates").select("agency_set_by").limit(1)
+        if (isMissingColumn(probe)) {
+          return NextResponse.json({ error: OVERRIDE_NOT_ENABLED }, { status: 503, headers: noStoreHeaders })
+        }
+      }
       return (
-        dbRefusalResponse(error, {}, { headers: noStoreHeaders }) ??
-        NextResponse.json({ error: "Failed to save override" }, { status: 500, headers: noStoreHeaders })
+        dbRefusalResponse(error, { forbidden: OVERRIDE_REFUSED }, { headers: noStoreHeaders }) ??
+        NextResponse.json({ error: "Failed to save the status" }, { status: 500, headers: noStoreHeaders })
       )
     }
 

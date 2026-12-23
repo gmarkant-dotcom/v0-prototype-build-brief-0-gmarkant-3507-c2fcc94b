@@ -6,6 +6,7 @@ import { requirePartnerRole } from "@/lib/api-auth"
 import { isActivePartnership } from "@/lib/partnership-state"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
+import { isAgencyOverrideNote } from "@/lib/latest-status-update"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
 
 export const dynamic = "force-dynamic"
@@ -247,7 +248,7 @@ export async function GET() {
       partnershipIds.length > 0
         ? supabase
             .from("partner_status_updates")
-            .select("id, project_id, status, created_at")
+            .select("id, project_id, status, notes, created_at")
             .in("partnership_id", partnershipIds)
         : Promise.resolve({ data: [], error: null }),
     ])
@@ -591,7 +592,7 @@ export async function GET() {
       const projectId = s.project_id as string
       activity.push({
         id: `status:${s.id}`,
-        text: `You submitted a status update on ${projectNameById.get(projectId) || "a project"}`,
+        text: `${isAgencyOverrideNote(s.notes as string | null) ? "The agency set the status" : "You submitted a status update"} on ${projectNameById.get(projectId) || "a project"}`,
         href: `/partner/projects/${encodeURIComponent(projectId)}`,
         timestamp: s.created_at as string,
       })

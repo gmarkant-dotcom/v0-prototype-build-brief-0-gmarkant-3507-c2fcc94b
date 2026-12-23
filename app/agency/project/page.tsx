@@ -11,6 +11,9 @@ import { cn } from "@/lib/utils"
 import { useFetch } from "@/hooks/useFetch"
 import { AgencyCashFlowContent } from "@/app/agency/msa/page"
 import { DeliveryReviewSheet } from "@/components/delivery-review-sheet"
+import { PARTNER_BUDGET_STATUSES, PARTNER_WORKFLOW_STATUSES, budgetStatusLabel } from "@/lib/partner-status"
+import { isAgencyOverrideNote, statusNoteText } from "@/lib/latest-status-update"
+import { OVERRIDE_NOTES_NOTICE } from "@/lib/agency-status-override"
 import {
   AlertTriangle, CheckCircle, Loader2, Users, Shield,
   X, ChevronDown, ChevronRight, DollarSign, Activity,
@@ -96,9 +99,6 @@ const STATUS_LABEL: Record<string, string> = {
 
 function partnerDisplayName(p: PartnerRow): string {
   return p.vendorOrg.name || p.vendorOrg.contactName || p.vendorOrg.contactEmail || "Vendor"
-}
-function isAgencyOverride(notes: string | null | undefined): boolean {
-  return typeof notes === "string" && notes.startsWith("[Agency override]")
 }
 function statusKey(row: PartnerRow): StatusKey {
   return (row.current_status as StatusKey) || "no_update"
@@ -207,6 +207,12 @@ function OverrideForm({ row, projectId, onSaved }: {
   row: PartnerRow; projectId: string; onSaved: () => void
 }) {
   const [status, setStatus] = useState(row.current_status || "on_track")
+  // Starts from what is recorded now, so saving without touching it changes nothing about the budget.
+  const [budgetStatus, setBudgetStatus] = useState(
+    (PARTNER_BUDGET_STATUSES as readonly string[]).includes(row.latest_partner_update?.budget_status ?? "")
+      ? row.latest_partner_update!.budget_status
+      : "on_budget"
+  )
   const [pct, setPct] = useState(row.completion_pct)
   const [note, setNote] = useState("")
   const [saving, setSaving] = useState(false)
@@ -216,29 +222,24 @@ function OverrideForm({ row, projectId, onSaved }: {
   const handleSave = useCallback(async () => {
     setSaving(true); setErr(null)
     try {
-      const { createClient } = await import("@/lib/supabase/client")
-      const supabase = createClient()
-      const now = new Date().toISOString()
-      const notes = note?.trim() ? "[Agency override] " + note.trim() : "[Agency override]"
-      const { error } = await supabase.from("partner_status_updates").insert({
-        project_id: projectId,
-        partnership_id: row.partnershipId,
-        project_assignment_id: row.assignmentId || null,
-        status,
-        budget_status: "on_track",
-        completion_pct: Math.min(100, Math.max(0, pct)),
-        notes,
-        is_resolved: false,
-        created_at: now,
-        updated_at: now,
+      const res = await fetch(`/api/agency/projects/${projectId}/status-updates`, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          partnershipId: row.partnershipId,
+          projectAssignmentId: row.assignmentId,
+          status,
+          budgetStatus,
+          completionPct: pct,
+          note,
+        }),
       })
-      if (error) { setErr(error.message || "Failed to save override"); return }
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { setErr(d?.error || "Failed to save the status"); return }
       setOpen(false); setNote(""); onSaved()
     } catch { setErr("Failed to save") }
     finally { setSaving(false) }
-  }, [projectId, row, status, pct, note, onSaved])
-
-  const statuses = ["on_track", "at_risk", "delayed", "blocked", "complete"]
+  }, [projectId, row, status, budgetStatus, pct, note, onSaved])
 
   return (
     <div className="rounded-lg border border-border/40 bg-white/5">
@@ -249,15 +250,27 @@ function OverrideForm({ row, projectId, onSaved }: {
       </button>
       {open && (
         <div className="border-t border-border/30 p-4 space-y-4">
-          <p className="text-xs text-foreground-muted">Overrides are recorded as agency-set updates.</p>
+          <p className="text-xs text-foreground-muted">This becomes the current status, recorded as set by the agency.</p>
           <div className="space-y-2">
             <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">Status</label>
             <div className="flex flex-wrap gap-2">
-              {statuses.map(s => (
+              {PARTNER_WORKFLOW_STATUSES.map(s => (
                 <button key={s} type="button" onClick={() => setStatus(s)}
                   className={cn("px-2.5 py-1.5 rounded-lg font-mono text-2xs uppercase tracking-wider border transition-colors",
                     status === s ? "bg-accent text-accent-foreground border-accent" : "bg-white/5 text-foreground-muted border-border hover:bg-white/10")}>
                   {STATUS_LABEL[s] || s}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">Budget</label>
+            <div className="flex flex-wrap gap-2">
+              {PARTNER_BUDGET_STATUSES.map(s => (
+                <button key={s} type="button" onClick={() => setBudgetStatus(s)} aria-pressed={budgetStatus === s}
+                  className={cn("px-2.5 py-1.5 rounded-lg font-mono text-2xs uppercase tracking-wider border transition-colors",
+                    budgetStatus === s ? "bg-accent text-accent-foreground border-accent" : "bg-white/5 text-foreground-muted border-border hover:bg-white/10")}>
+                  {budgetStatusLabel(s)}
                 </button>
               ))}
             </div>
@@ -269,8 +282,12 @@ function OverrideForm({ row, projectId, onSaved }: {
             </div>
             <input type="range" min={0} max={100} value={pct} onChange={e => setPct(Number(e.target.value))} className="w-full accent-accent" />
           </div>
-          <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Reason for override…"
-            className="w-full bg-white/5 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted/50 resize-none" />
+          <div className="space-y-2">
+            <label htmlFor="override-notes" className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">Notes</label>
+            <textarea id="override-notes" aria-describedby="override-notes-notice" value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Reason for override…"
+              className="w-full bg-white/5 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted/50 resize-none" />
+            <p id="override-notes-notice" className="text-xs text-foreground">{OVERRIDE_NOTES_NOTICE}</p>
+          </div>
           {err && <p className="text-xs text-red-300">{err}</p>}
           <Button className="w-full bg-accent text-accent-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
@@ -297,7 +314,7 @@ function SlideOverPanel({ row, projectId, currentProject, resolving, onResolve, 
   const name = partnerDisplayName(row)
   const sk = statusKey(row)
   const badge = STATUS_BADGE[sk]
-  const agencySet = isAgencyOverride(row.latest_partner_update?.notes)
+  const agencySet = isAgencyOverrideNote(row.latest_partner_update?.notes)
 
   const tabs: { key: SlideTab; label: string }[] = [
     { key: "status", label: "Status & Alerts" },
@@ -403,16 +420,20 @@ function SlideOverPanel({ row, projectId, currentProject, resolving, onResolve, 
                   </div>
                 </div>
                 <p className="font-mono text-2xs text-foreground-muted/70 italic">
-                  Status data comes from partner-submitted updates via their portal.
+                  {agencySet
+                    ? "This status was set by your agency. The vendor sees it too."
+                    : "Status comes from the vendor's own updates."}
                 </p>
               </div>
 
-              {/* Latest vendor note */}
-              {row.latest_partner_update && !agencySet && row.latest_partner_update.notes && (
+              {/* The note on the latest status, whoever wrote it */}
+              {row.latest_partner_update && statusNoteText(row.latest_partner_update.notes) && (
                 <div className="space-y-1">
-                  <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">Latest vendor note</label>
+                  <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">
+                    {agencySet ? "Agency note" : "Latest vendor note"}
+                  </label>
                   <p className="text-sm text-foreground leading-relaxed italic">
-                    &ldquo;{row.latest_partner_update.notes}&rdquo;
+                    &ldquo;{statusNoteText(row.latest_partner_update.notes)}&rdquo;
                   </p>
                   <p className="font-mono text-2xs text-foreground-muted">{fmtTime(row.latest_partner_update.created_at)}</p>
                 </div>
@@ -442,8 +463,10 @@ function SlideOverPanel({ row, projectId, currentProject, resolving, onResolve, 
                           Resolve
                         </Button>
                       </div>
-                      {a.notes && (
-                        <p className="text-xs text-foreground-muted leading-relaxed">{a.notes}</p>
+                      {statusNoteText(a.notes) && (
+                        <p className="text-xs text-foreground-muted leading-relaxed">
+                          {isAgencyOverrideNote(a.notes) ? "Set by the agency: " : ""}{statusNoteText(a.notes)}
+                        </p>
                       )}
                     </div>
                   ))}
@@ -477,7 +500,7 @@ function EngagementRow({ row, onClick, review, onReview }: {
   const badgeLabel = STATUS_LABEL[sk] || sk
   const budgetAmt = parseBudgetAmount(row.budgetProposal)
   const budgetCur = parseBudgetCurrency(row.budgetProposal)
-  const agencySet = isAgencyOverride(row.latest_partner_update?.notes)
+  const agencySet = isAgencyOverrideNote(row.latest_partner_update?.notes)
   const lastTs = row.latest_partner_update?.created_at
 
   return (
