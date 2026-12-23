@@ -1,4 +1,5 @@
 import { siteBaseUrl } from "@/lib/email"
+import type { MailboxProvider } from "@/lib/server/mailbox-connect"
 
 // Google OAuth (email import, Phase 1). Standalone functions only - no class, no
 // side effects beyond network calls; cookie/session handling stays in the route
@@ -8,10 +9,6 @@ const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
-
-// CSRF nonce cookie shared between /api/auth/google-email (sets it) and
-// /api/auth/google-email/callback (verifies it against the state param).
-export const GOOGLE_OAUTH_NONCE_COOKIE = "google_email_oauth_nonce"
 
 function requireEnv(name: string): string {
   const value = process.env[name]
@@ -23,36 +20,10 @@ function getRedirectUri(): string {
   return `${siteBaseUrl()}/api/auth/google-email/callback`
 }
 
-export type GoogleOAuthState = { userId: string; returnUrl: string; nonce: string }
-
-export function encodeGoogleState(state: GoogleOAuthState): string {
-  return Buffer.from(JSON.stringify(state)).toString("base64url")
-}
-
-export function decodeGoogleState(encoded: string): GoogleOAuthState | null {
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"))
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof parsed.userId === "string" &&
-      typeof parsed.returnUrl === "string" &&
-      typeof parsed.nonce === "string"
-    ) {
-      return parsed as GoogleOAuthState
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-/** Builds the Google consent-screen URL. Caller generates the nonce and sets it as a
- *  short-lived httpOnly cookie before redirecting here (CSRF protection - verified
- *  against the same cookie on callback). */
-export function buildGoogleAuthUrl(userId: string, returnUrl: string, nonce: string): string {
+/** Builds the Google consent-screen URL. `state` is made and checked by
+ *  lib/server/mailbox-connect.ts; it never says whose mailbox this is. */
+export function buildGoogleAuthUrl(state: string): string {
   const clientId = requireEnv("GOOGLE_EMAIL_CLIENT_ID")
-  const state = encodeGoogleState({ userId, returnUrl, nonce })
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: getRedirectUri(),
@@ -86,6 +57,15 @@ export async function exchangeGoogleCode(code: string): Promise<GoogleTokenRespo
     throw new Error(payload?.error_description || payload?.error || "Failed to exchange authorization code")
   }
   return { access_token: payload.access_token, refresh_token: payload.refresh_token, expires_in: payload.expires_in }
+}
+
+export const GOOGLE_MAILBOX: MailboxProvider = {
+  provider: "google",
+  path: "/api/auth/google-email",
+  cookieName: "google_email_oauth_nonce",
+  scopes: GMAIL_READONLY_SCOPE,
+  authUrl: buildGoogleAuthUrl,
+  exchangeCode: exchangeGoogleCode,
 }
 
 export async function refreshGoogleToken(refreshToken: string): Promise<{ access_token: string; expires_in: number }> {
