@@ -4,7 +4,8 @@ import { useState, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
-import { signInMessage } from "@/lib/auth-copy"
+import { isUnconfirmed, signInMessage } from "@/lib/auth-copy"
+import { ResendConfirmation } from "@/components/resend-confirmation"
 import { journeyDestination, readJourney, withJourney } from "@/lib/auth-journey"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,6 +25,8 @@ function LoginContent() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The address that signed in with the right password but was never confirmed. */
+  const [unconfirmed, setUnconfirmed] = useState("")
 
   // What the person has typed so far goes with them to the next page.
   const carry = { ...journey, email: email.trim().toLowerCase() || journey.email }
@@ -32,6 +35,7 @@ function LoginContent() {
     e.preventDefault()
     setLoading(true)
     setError(null)
+    setUnconfirmed("")
 
     try {
       const supabase = createClient()
@@ -39,6 +43,7 @@ function LoginContent() {
 
       if (signInError) {
         setError(signInMessage(signInError))
+        if (isUnconfirmed(signInError)) setUnconfirmed(email.trim().toLowerCase())
         setLoading(false)
         return
       }
@@ -164,6 +169,11 @@ function LoginContent() {
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </form>
+          {unconfirmed && (
+            <div className="mt-4">
+              <ResendConfirmation journey={journey} email={unconfirmed} />
+            </div>
+          )}
 
           <div className="mt-6 text-center">
             <p className="text-sm text-foreground-muted">

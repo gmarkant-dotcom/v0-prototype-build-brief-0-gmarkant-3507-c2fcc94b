@@ -39,6 +39,8 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     { name: "portals", testMatch: /portals\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel } },
+    // Needs no run and no session: the authentication service is answered inside the test.
+    { name: "sign-up", testMatch: /sign-up\.spec\.ts/ },
     // Pictures to look at: pnpm scenario:browser --project look. See look.spec.ts.
     { name: "look", testMatch: /look\.spec\.ts/, dependencies: ["setup"] },
   ],

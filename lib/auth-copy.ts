@@ -27,6 +27,28 @@ export function signInMessage(error: AuthFailure): string {
   return common(error) ?? "We could not sign you in. Nothing was changed. Please try again."
 }
 
+export type SignUpField = "email" | "password" | "form"
+
+/** What to say when an account could not be made, and beside which field. */
+export function signUpProblem(error: AuthFailure): { field: SignUpField; text: string } {
+  if (is(error, "user_already_exists", /already registered|already exists/i) || error?.code === "email_exists") return { field: "email", text: ALREADY_HAS_ACCOUNT }
+  if (is(error, "email_address_invalid", /email.*invalid|invalid.*email|unable to validate email/i))
+    return { field: "email", text: "This email address does not look right. Check it for a typing mistake." }
+  if (is(error, "weak_password", /password should|weak password/i)) return { field: "password", text: "This password is too easy to guess. Choose a longer one, with letters and numbers." }
+  return { field: "form", text: common(error) ?? "Your account was not created. What you typed is still here. Please try again." }
+}
+
+export const ALREADY_HAS_ACCOUNT = "This address already has an account."
+
+/**
+ * Null when the page should say that the email is on its way. A refusal that only a real, unconfirmed
+ * address can get (asked twice within a minute) is not told apart, so the answer never shows who has an account.
+ */
+export function resendMessage(error: AuthFailure): string | null {
+  if (!error) return null
+  return common(error) === OFFLINE ? OFFLINE.replace("Nothing was changed.", "The email was not sent.") : null
+}
+
 export function newPasswordMessage(error: AuthFailure): string {
   if (is(error, "same_password", /different from the old/i)) return "This is already your password. Choose a new one, or go back and sign in with it."
   if (is(error, "weak_password", /weak|at least|should contain/i)) return "This password is too easy to guess. Choose a longer one, with letters and numbers."

@@ -4,7 +4,9 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
+import { ALREADY_HAS_ACCOUNT, signUpProblem } from "@/lib/auth-copy"
 import { readJourney, withJourney } from "@/lib/auth-journey"
+import { confirmationWasSent } from "@/components/resend-confirmation"
 import { companyNameForSignup, normalizeCompanyName } from "@/lib/company-identity"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +17,23 @@ import { Eye, EyeOff, ArrowRight, Building2, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 type UserRole = "agency" | "partner"
+type Field = "fullName" | "companyName" | "companyLinkedin" | "email" | "password" | "terms" | "form"
+
+const FIELD_ORDER: Field[] = ["fullName", "companyName", "companyLinkedin", "email", "password", "terms", "form"]
+const LABEL = "block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2"
+const INPUT = "bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
+
+/** People leave out "https://". Null when it is not a web address at all. */
+function webAddress(typed: string): string | null {
+  const text = typed.trim()
+  if (!text) return ""
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`)
+    return url.hostname.includes(".") ? url.toString() : null
+  } catch {
+    return null
+  }
+}
 
 export default function SignUpPage() {
   return (
@@ -51,13 +70,12 @@ function SignUpContent() {
   const [role, setRole] = useState<UserRole | null>(null)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
   const [fullName, setFullName] = useState("")
   const [companyName, setCompanyName] = useState("")
   const [companyLinkedin, setCompanyLinkedin] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false)
   // The invitation goes along whichever way the person turns.
@@ -108,57 +126,70 @@ function SignUpContent() {
   const inviteBannerText = useMemo(() => {
     if (!hasInviteContext) return ""
     if (hasPartnershipInviteContext) {
-      return "A lead agency has invited you to join their vendor network on Ligament."
+      return "An agency has invited you to join its vendors on Ligament."
     }
     if (agencyName && scopeName) {
-      return `${agencyName} has invited you to respond to an RFP for ${scopeName} on Ligament.`
+      return `${agencyName} is asking for your bid on ${scopeName}.`
     }
-    return "You've been invited to respond to an RFP on Ligament."
+    return "An agency is asking for your bid."
   }, [agencyName, hasInviteContext, hasPartnershipInviteContext, scopeName])
+
+  /** Shows each problem beside its field and takes the person to the first one. What they typed stays. */
+  const show = (found: Partial<Record<Field, string>>) => {
+    setErrors(found)
+    const first = FIELD_ORDER.find((f) => found[f])
+    if (first) document.getElementById(`signup-${first}`)?.focus()
+  }
+  const clear = (field: Field) => setErrors((now) => (now[field] || now.form ? { ...now, [field]: undefined, form: undefined } : now))
+  const describe = (field: Field) => ({
+    id: `signup-${field}`,
+    "aria-invalid": Boolean(errors[field]),
+    "aria-describedby": errors[field] ? `signup-${field}-error` : undefined,
+  })
+  const problem = (field: Field) =>
+    errors[field] ? (
+      <p id={`signup-${field}-error`} role="alert" className="mt-1.5 text-sm text-red-400">
+        {errors[field]}
+        {errors[field] === ALREADY_HAS_ACCOUNT && (
+          <>
+            {" "}
+            <Link href={signInHref} className="underline text-accent">
+              Sign in instead
+            </Link>
+          </>
+        )}
+      </p>
+    ) : null
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
-    
-    if (!acceptedTerms || !acceptedPrivacy) {
-      setError("You must accept the Terms of Service and Privacy Policy to create an account")
-      return
-    }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match")
-      return
-    }
-
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters")
-      return
-    }
-
+    if (loading) return
+    const found: Partial<Record<Field, string>> = {}
     // WHITESPACE DEFEATS HTML `required`. A single space in the company field satisfies the
     // browser and then normalises to null, which is the exact input that sends
     // handle_new_user() down its fallback chain to the email local part - the mechanism
     // behind the live organization named "icloud". Checking the NORMALISED value is what
     // makes the attribute mean what it looks like it means.
-    if (!normalizeCompanyName(companyName)) {
-      setError("Enter your company name")
-      return
-    }
-    if (!normalizeCompanyName(fullName)) {
-      setError("Enter your full name")
-      return
-    }
+    if (!normalizeCompanyName(companyName)) found.companyName = "Enter the name of your company. If you work alone, your own name is fine."
+    if (!normalizeCompanyName(fullName)) found.fullName = "Enter your full name."
+    const linkedin = webAddress(companyLinkedin)
+    if (linkedin === null) found.companyLinkedin = "This is not a web address. Correct it, or leave it empty."
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) found.email = "Enter your email address, like you@company.com."
+    if (password.length < 8) found.password = "Use at least 8 characters."
+    if (!acceptedTerms || !acceptedPrivacy) found.terms = "Tick both boxes to create your account."
+    show(found)
+    if (Object.keys(found).length > 0) return
 
     setLoading(true)
-    setError(null)
 
     const supabase = createClient()
-    
+
     // Use the current origin for redirect - this ensures it always points to the live deployment
     // The whole journey goes into the link, because it may be opened in another browser or on a phone.
     const address = email.trim().toLowerCase()
     const redirectUrl = `${window.location.origin}${withJourney("/auth/callback", journey, { email: address, source: "" })}`
-    
-    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+
+    const asked = supabase.auth.signUp({
       email: address,
       password,
       options: {
@@ -192,7 +223,7 @@ function SignUpContent() {
           // trigger's email branch regardless. Only the trigger closes that. This closes
           // every account created through the product, which is where the live rows came from.
           company_name: companyNameForSignup({ companyName, fullName }),
-          company_linkedin_url: companyLinkedin,
+          company_linkedin_url: linkedin || null,
           role: (hasRfpInviteContext || hasPartnershipInviteContext) ? 'partner' : role,
           terms_accepted_at: new Date().toISOString(),
           privacy_accepted_at: new Date().toISOString(),
@@ -200,20 +231,27 @@ function SignUpContent() {
       },
     })
 
+    const { data: signUpData, error: signUpError } = await asked.catch((err: unknown) => ({
+      data: null,
+      error: { status: 0, message: err instanceof Error ? err.message : "" },
+    }))
     if (signUpError) {
-      setError(signUpError.message)
+      const { field, text } = signUpProblem(signUpError)
+      show({ [field]: text })
       setLoading(false)
       return
     }
 
-    // Supabase silently succeeds when email already exists — detect via empty identities
+    // The authentication service answers "made" for an address that already has an account, without identities.
     if (signUpData?.user && signUpData.user.identities?.length === 0) {
-      setError("An account with this email already exists. Please sign in instead.")
+      show({ email: ALREADY_HAS_ACCOUNT })
       setLoading(false)
       return
     }
 
-    router.push(withJourney("/auth/sign-up-success", journey, { email: address }))
+    confirmationWasSent()
+    const side = hasInviteContext ? "partner" : (role ?? "partner")
+    router.push(withJourney("/auth/sign-up-success", journey, { email: address, role: side }))
   }
 
   if (checkingExistingAccount) {
@@ -227,7 +265,7 @@ function SignUpContent() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center relative overflow-hidden">
       <HolographicBlobs />
-      
+
       <div className="w-full max-w-md mx-4 relative z-10">
         {/* Logo */}
         <div className="flex justify-center mb-8">
@@ -242,10 +280,10 @@ function SignUpContent() {
             <>
               <div className="text-center mb-8">
                 <h1 className="font-display font-black text-2xl text-foreground mb-2">
-                  Create Account
+                  Create your account
                 </h1>
                 <p className="text-foreground-muted text-sm">
-                  Choose your account type to get started
+                  Which one are you?
                 </p>
               </div>
 
@@ -266,10 +304,10 @@ function SignUpContent() {
                     </div>
                     <div>
                       <div className="font-display font-bold text-foreground mb-1">
-                        Lead Agency
+                        Agency
                       </div>
                       <p className="text-sm text-foreground-muted">
-                        I manage projects and orchestrate external vendors to deliver client work.
+                        We run client projects and hire vendors for parts of the work.
                       </p>
                     </div>
                   </div>
@@ -291,10 +329,10 @@ function SignUpContent() {
                     </div>
                     <div>
                       <div className="font-display font-bold text-foreground mb-1">
-                        Vendor / Freelancer
+                        Vendor or freelancer
                       </div>
                       <p className="text-sm text-foreground-muted">
-                        I provide services to agencies and respond to project opportunities.
+                        We do work for agencies and send them bids. Free.
                       </p>
                     </div>
                   </div>
@@ -307,18 +345,20 @@ function SignUpContent() {
                 <div className="flex items-center justify-center gap-2 mb-2">
                   <span className={cn(
                     "font-mono text-2xs px-2 py-0.5 rounded-full border capitalize",
-                    role === "agency" 
-                      ? "bg-accent/10 text-accent border-accent/30" 
+                    role === "agency"
+                      ? "bg-accent/10 text-accent border-accent/30"
                       : "bg-purple-500/10 text-purple-400 border-purple-500/30"
                   )}>
                     {role === "agency" ? "Agency" : "Vendor"}
                   </span>
                 </div>
                 <h1 className="font-display font-black text-2xl text-foreground mb-2">
-                  {isMagicLinkSource ? "Finish setting up your Ligament profile" : "Your Details"}
+                  {hasInviteContext || isMagicLinkSource ? "Create your free vendor account" : role === "agency" ? "Create your agency account" : "Create your free vendor account"}
                 </h1>
                 <p className="text-foreground-muted text-sm">
-                  Complete your account setup
+                  {role === "agency"
+                    ? "A person reviews each new agency, normally within one business day."
+                    : "It takes about a minute."}
                 </p>
               </div>
 
@@ -327,121 +367,143 @@ function SignUpContent() {
                   <p className="text-sm text-foreground">{inviteBannerText}</p>
                   {ndaRequired && (
                     <p className="mt-2 text-xs text-foreground-muted">
-                      This RFP requires a signed NDA. You&apos;ll be guided through the NDA process after creating your account.
+                      It is confidential: you will be asked for a signed non-disclosure agreement (NDA) before it opens.
                     </p>
                   )}
                 </div>
               )}
-              <form onSubmit={handleSignUp} className="space-y-4">
+              {/* noValidate: the page says what is wrong beside the field, in its own words. */}
+              <form onSubmit={handleSignUp} noValidate className="space-y-4">
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="signup-fullName" className={LABEL}>
                     Full Name
                   </label>
                   <Input
+                    {...describe("fullName")}
                     type="text"
+                    autoComplete="name"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setFullName(e.target.value)
+                      clear("fullName")
+                    }}
                     placeholder="Jane Smith"
-                    required
-                    className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
+                    className={INPUT}
                   />
+                  {problem("fullName")}
                 </div>
 
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="signup-companyName" className={LABEL}>
                     Company Name
                   </label>
                   <Input
+                    {...describe("companyName")}
                     type="text"
+                    autoComplete="organization"
                     value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="Your organization"
-                    required
-                    className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
+                    onChange={(e) => {
+                      setCompanyName(e.target.value)
+                      clear("companyName")
+                    }}
+                    placeholder="Your company"
+                    className={INPUT}
                   />
+                  {problem("companyName")}
                 </div>
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
-                    Company LinkedIn URL
+                  <label htmlFor="signup-companyLinkedin" className={LABEL}>
+                    Company LinkedIn page (optional)
                   </label>
                   <Input
-                    type="url"
+                    {...describe("companyLinkedin")}
+                    type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
                     value={companyLinkedin}
-                    onChange={(e) => setCompanyLinkedin(e.target.value)}
-                    placeholder="https://linkedin.com/company/your-company"
-                    required
-                    className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
+                    onChange={(e) => {
+                      setCompanyLinkedin(e.target.value)
+                      clear("companyLinkedin")
+                    }}
+                    placeholder="linkedin.com/company/your-company"
+                    className={INPUT}
                   />
+                  {problem("companyLinkedin")}
                 </div>
 
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="signup-email" className={LABEL}>
                     Email Address
                   </label>
                   <Input
+                    {...describe("email")}
                     type="email"
+                    autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      clear("email")
+                    }}
                     placeholder="you@company.com"
-                    required
-                    readOnly={Boolean(prefillEmail)}
-                    className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
+                    readOnly={Boolean(prefillEmail) && (hasInviteContext || isMagicLinkSource)}
+                    className={INPUT}
                   />
+                  {prefillEmail && (hasInviteContext || isMagicLinkSource) && (
+                    <p className="mt-1.5 text-xs text-foreground-muted">This is the address you were invited with.</p>
+                  )}
+                  {problem("email")}
                 </div>
 
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="signup-password" className={LABEL}>
                     Password
                   </label>
                   <div className="relative">
                     <Input
+                      {...describe("password")}
                       type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Min 8 characters"
-                      required
-                      className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50 pr-10"
+                      onChange={(e) => {
+                        setPassword(e.target.value)
+                        clear("password")
+                      }}
+                      placeholder="At least 8 characters"
+                      className={cn(INPUT, "pr-11")}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground/90 hover:text-foreground"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-foreground/90 hover:text-foreground"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                </div>
-
-                <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
-                    Confirm Password
-                  </label>
-                  <Input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm your password"
-                    required
-                    className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
-                  />
+                  {problem("password")}
                 </div>
 
                 {/* Legal Agreements */}
                 <div className="space-y-3 pt-2">
                   <div className="p-4 bg-white/5 rounded-lg border border-border/30">
                     <div className="font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-3">
-                      {role === "agency" ? "Lead Agency Agreement" : "Vendor Agreement"}
+                      Agreements
                     </div>
-                    
+
                     <div className="space-y-3">
                       <div className="flex items-start gap-3">
                         <Checkbox
-                          id="terms"
+                          id="signup-terms"
+                          aria-invalid={Boolean(errors.terms)}
+                          aria-describedby={errors.terms ? "signup-terms-error" : undefined}
                           checked={acceptedTerms}
-                          onCheckedChange={(checked) => setAcceptedTerms(checked === true)}
+                          onCheckedChange={(checked) => {
+                            setAcceptedTerms(checked === true)
+                            clear("terms")
+                          }}
                           className="mt-1 border-border/50 data-[state=checked]:bg-accent data-[state=checked]:border-accent"
                         />
-                        <label htmlFor="terms" className="text-sm text-foreground-secondary leading-relaxed cursor-pointer">
+                        <label htmlFor="signup-terms" className="text-sm text-foreground-secondary leading-relaxed cursor-pointer">
                           I have read and agree to the{" "}
                           <Link
                             href="/terms"
@@ -457,7 +519,7 @@ function SignUpContent() {
                             </span>
                           ) : (
                             <span className="text-foreground-muted">
-                              , including my responsibilities as an independent contractor, confidentiality obligations, 
+                              , including my responsibilities as an independent contractor, confidentiality obligations,
                               and delivery commitments.
                             </span>
                           )}
@@ -466,12 +528,15 @@ function SignUpContent() {
 
                       <div className="flex items-start gap-3">
                         <Checkbox
-                          id="privacy"
+                          id="signup-privacy"
                           checked={acceptedPrivacy}
-                          onCheckedChange={(checked) => setAcceptedPrivacy(checked === true)}
+                          onCheckedChange={(checked) => {
+                            setAcceptedPrivacy(checked === true)
+                            clear("terms")
+                          }}
                           className="mt-1 border-border/50 data-[state=checked]:bg-accent data-[state=checked]:border-accent"
                         />
-                        <label htmlFor="privacy" className="text-sm text-foreground-secondary leading-relaxed cursor-pointer">
+                        <label htmlFor="signup-privacy" className="text-sm text-foreground-secondary leading-relaxed cursor-pointer">
                           I have read and agree to the{" "}
                           <Link
                             href="/privacy"
@@ -487,52 +552,46 @@ function SignUpContent() {
                             </span>
                           ) : (
                             <span className="text-foreground-muted">
-                              , including how my profile, capabilities, and project data will be shared with 
+                              , including how my profile, capabilities, and project data will be shared with
                               Lead Agencies I engage with.
                             </span>
                           )}
                         </label>
                       </div>
                     </div>
+                    {problem("terms")}
                   </div>
 
                   <p className="text-2xs text-foreground-muted text-center leading-relaxed">
-                    By creating an account, you acknowledge that you are authorized to accept these terms 
+                    By creating an account, you acknowledge that you are authorized to accept these terms
                     on behalf of your organization.
                   </p>
                 </div>
 
-                {error && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
-                    {error.includes("already exists") ? (
-                      <>
-                        An account with this email already exists.{" "}
-                        <Link href={signInHref} className="underline text-accent">
-                          Sign in instead
-                        </Link>
-                        .
-                      </>
-                    ) : (
-                      error
-                    )}
+                {errors.form && (
+                  <div id="signup-form" tabIndex={-1} role="alert" className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
+                    {errors.form}
                   </div>
                 )}
 
                 <div className="flex gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setStep(1)}
-                    className="border-border/50 text-foreground hover:text-foreground"
-                  >
-                    Back
-                  </Button>
+                  {/* Somebody who was invited answers as a vendor, so there is nothing to choose again. */}
+                  {!hasInviteContext && !isMagicLinkSource && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setStep(1)}
+                      className="min-h-11 border-border/50 text-foreground hover:text-foreground"
+                    >
+                      Back
+                    </Button>
+                  )}
                   <Button
                     type="submit"
                     disabled={loading}
-                    className="flex-1 bg-accent text-accent-foreground hover:bg-accent/90 font-mono"
+                    className="flex-1 min-h-11 bg-accent text-accent-foreground hover:bg-accent/90 font-mono"
                   >
-                    {loading ? "Creating account..." : "Create Account"}
+                    {loading ? "Creating your account..." : "Create your account"}
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 </div>
