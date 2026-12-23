@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react"
-import { CONTACT_NOT_SENT } from "@/lib/contact-outcome"
+import { CONTACT_COMPANY_MAX, CONTACT_MESSAGE_MAX, CONTACT_NOT_SENT } from "@/lib/contact-outcome"
 
 function ContactFormContent() {
   const params = useSearchParams()
@@ -93,7 +93,7 @@ function ContactFormContent() {
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-success mt-0.5" />
               <div>
-                <p className="text-foreground font-medium">Message sent successfully.</p>
+                <p className="text-foreground font-medium">We received your message.</p>
                 <p className="text-sm text-foreground-muted mt-1">Thanks! We&apos;ll be in touch within 1 business day.</p>
               </div>
             </div>
@@ -123,6 +123,7 @@ function ContactFormContent() {
                 <Input
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
+                  maxLength={CONTACT_COMPANY_MAX}
                   required
                   className="bg-white border-gray-200 text-gray-900 placeholder:text-gray-500"
                 />
@@ -182,6 +183,7 @@ function ContactFormContent() {
                 <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
+                  maxLength={CONTACT_MESSAGE_MAX}
                   className="min-h-[120px] bg-white border-gray-200 text-gray-900 placeholder:text-gray-500"
                   placeholder="Optional details..."
                 />
