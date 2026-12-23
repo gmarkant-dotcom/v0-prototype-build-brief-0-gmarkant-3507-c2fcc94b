@@ -550,7 +550,9 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
               configuration. See components/notification-bell.tsx. */}
           <div className="flex items-start justify-between gap-3">
             <Link href="/">
-              <LigamentLogo size="md" variant="primary" />
+              {/* sm, not md: md is 220 wide and the row has 212, so it pushed the bell out of the
+                  sidebar and over the page title. */}
+              <LigamentLogo size="sm" variant="primary" />
             </Link>
             <NotificationBell variant="agency" />
           </div>
