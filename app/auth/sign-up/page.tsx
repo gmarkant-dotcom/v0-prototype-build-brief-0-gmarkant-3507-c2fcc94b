@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
-import { safeReturnPath } from "@/lib/safe-return-path"
+import { readJourney, withJourney } from "@/lib/auth-journey"
 import { companyNameForSignup, normalizeCompanyName } from "@/lib/company-identity"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,18 +33,14 @@ export default function SignUpPage() {
 function SignUpContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const inviteToken = (searchParams.get("invite") || "").trim()
-  const inviteType = (searchParams.get("invite_type") || "").trim().toLowerCase()
-  // Only a path inside this site. /auth/callback checks it again when it comes back.
-  const nextPath = safeReturnPath((searchParams.get("next") || "").trim(), "")
-  const prefillEmail = (searchParams.get("email") || "").trim().toLowerCase()
-  const ndaRequired = searchParams.get("nda") === "required"
-  const scopeName = (searchParams.get("scope") || "").trim()
-  const agencyName = (searchParams.get("agency") || "").trim()
+  const journey = readJourney(searchParams)
+  const { invite: inviteToken, email: prefillEmail, scope: scopeName, agency: agencyName } = journey
+  const inviteType = journey.invite_type.toLowerCase()
+  const ndaRequired = journey.nda === "required"
   // Both the guest-bid magic link and the pool "Send/Resend Invitation" email prefill an
   // email and always mean "this person is a partner" - same existing-account check and
   // role/step defaulting apply to either source.
-  const sourceParam = (searchParams.get("source") || "").trim().toLowerCase()
+  const sourceParam = journey.source.toLowerCase()
   const isMagicLinkSource = sourceParam === "magic_link" || sourceParam === "pool_resend"
   const hasRfpInviteContext = inviteToken.length > 0
   const hasPartnershipInviteContext = inviteType === "partnership"
@@ -64,6 +60,9 @@ function SignUpContent() {
   const [error, setError] = useState<string | null>(null)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false)
+  // The invitation goes along whichever way the person turns.
+  const signInWithPrefill = withJourney("/auth/login", journey)
+  const signInHref = withJourney("/auth/login", { ...journey, email: email.trim().toLowerCase() || journey.email })
 
   useEffect(() => {
     if (!hasInviteContext) return
@@ -92,7 +91,7 @@ function SignUpContent() {
         const res = await fetch(`/api/auth/check-email?email=${encodeURIComponent(prefillEmail)}`)
         const data = await res.json().catch(() => ({}))
         if (!cancelled && data?.exists) {
-          router.replace(`/auth/login?email=${encodeURIComponent(prefillEmail)}`)
+          router.replace(signInWithPrefill)
           return
         }
       } catch {
@@ -104,7 +103,7 @@ function SignUpContent() {
     return () => {
       cancelled = true
     }
-  }, [isMagicLinkSource, prefillEmail, router])
+  }, [isMagicLinkSource, prefillEmail, signInWithPrefill, router])
 
   const inviteBannerText = useMemo(() => {
     if (!hasInviteContext) return ""
@@ -155,23 +154,12 @@ function SignUpContent() {
     const supabase = createClient()
     
     // Use the current origin for redirect - this ensures it always points to the live deployment
-    const redirectUrlObj = new URL(`${window.location.origin}/auth/callback`)
-    if (inviteToken) {
-      redirectUrlObj.searchParams.set("invite", inviteToken)
-      if (ndaRequired) redirectUrlObj.searchParams.set("nda", "required")
-      if (scopeName) redirectUrlObj.searchParams.set("scope", scopeName)
-      if (agencyName) redirectUrlObj.searchParams.set("agency", agencyName)
-    }
-    if (hasPartnershipInviteContext) {
-      redirectUrlObj.searchParams.set("invite_type", "partnership")
-    }
-    if (nextPath) {
-      redirectUrlObj.searchParams.set("next", nextPath)
-    }
-    const redirectUrl = redirectUrlObj.toString()
+    // The whole journey goes into the link, because it may be opened in another browser or on a phone.
+    const address = email.trim().toLowerCase()
+    const redirectUrl = `${window.location.origin}${withJourney("/auth/callback", journey, { email: address, source: "" })}`
     
     const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-      email,
+      email: address,
       password,
       options: {
         emailRedirectTo: redirectUrl,
@@ -225,7 +213,7 @@ function SignUpContent() {
       return
     }
 
-    router.push("/auth/sign-up-success")
+    router.push(withJourney("/auth/sign-up-success", journey, { email: address }))
   }
 
   if (checkingExistingAccount) {
@@ -519,7 +507,7 @@ function SignUpContent() {
                     {error.includes("already exists") ? (
                       <>
                         An account with this email already exists.{" "}
-                        <Link href="/auth/login" className="underline text-accent">
+                        <Link href={signInHref} className="underline text-accent">
                           Sign in instead
                         </Link>
                         .
@@ -555,7 +543,7 @@ function SignUpContent() {
           <div className="mt-6 text-center">
             <p className="text-sm text-foreground-muted">
               Already have an account?{" "}
-              <Link href="/auth/login" className="text-accent hover:underline">
+              <Link href={signInHref} className="text-accent hover:underline">
                 Sign in
               </Link>
             </p>

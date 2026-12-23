@@ -1,7 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { Suspense, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import Link from "next/link"
+import { sendLinkMessage } from "@/lib/auth-copy"
+import { journeyDestination, readJourney, withJourney } from "@/lib/auth-journey"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,7 +13,23 @@ import { HolographicBlobs } from "@/components/holographic-blobs"
 import { ArrowRight, ArrowLeft, Mail, CheckCircle } from "lucide-react"
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("")
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="animate-pulse text-foreground-muted">Loading...</div>
+        </div>
+      }
+    >
+      <ForgotPasswordContent />
+    </Suspense>
+  )
+}
+
+function ForgotPasswordContent() {
+  const journey = readJourney(useSearchParams())
+  const [email, setEmail] = useState(journey.email)
+  const signInHref = withJourney("/auth/login", { ...journey, email: email.trim().toLowerCase() })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -23,19 +42,24 @@ export default function ForgotPasswordPage() {
     try {
       const supabase = createClient()
       
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/reset-password`,
+      // Somebody on their way to an invitation comes back through /auth/callback, the address that
+      // sign-up already uses with an invitation on it. Everybody else gets the link as before.
+      const address = email.trim().toLowerCase()
+      const onTheWay = journeyDestination(journey) !== ""
+      const back = withJourney("/auth/reset-password", { ...journey, email: address })
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, {
+        redirectTo: `${window.location.origin}${onTheWay ? `/auth/callback?${new URLSearchParams({ flow: "recovery", next: back })}` : "/auth/reset-password"}`,
       })
 
       if (resetError) {
-        setError(resetError.message)
+        setError(sendLinkMessage(resetError))
         setLoading(false)
         return
       }
 
       setSuccess(true)
     } catch (err) {
-      setError("An unexpected error occurred. Please try again.")
+      setError(sendLinkMessage({ message: err instanceof Error ? err.message : "" }))
     } finally {
       setLoading(false)
     }
@@ -65,8 +89,8 @@ export default function ForgotPasswordPage() {
                 Check Your Email
               </h1>
               <p className="text-foreground-muted text-sm mb-6">
-                We've sent a password reset link to <span className="text-foreground font-medium">{email}</span>. 
-                Click the link in the email to reset your password.
+                If <span className="text-foreground font-medium break-all">{email}</span> has an account, a link to choose a new password is on its way.
+                Open it in this browser.
               </p>
               <p className="text-foreground-muted/60 text-xs mb-6">
                 Didn't receive the email? Check your spam folder or try again.
@@ -82,7 +106,7 @@ export default function ForgotPasswordPage() {
                 >
                   Try a different email
                 </Button>
-                <Link href="/auth/login">
+                <Link href={signInHref}>
                   <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 font-mono">
                     <ArrowLeft className="w-4 h-4 mr-2" />
                     Back to sign in
@@ -105,18 +129,19 @@ export default function ForgotPasswordPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleResetRequest} className="space-y-4" autoComplete="off">
+              <form onSubmit={handleResetRequest} className="space-y-4">
                 <div>
-                  <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
+                  <label htmlFor="forgot-email" className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                     Email Address
                   </label>
                   <Input
+                    id="forgot-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
                     required
-                    autoComplete="off"
+                    autoComplete="email"
                     className="bg-white/5 border-border/30 text-foreground placeholder:text-foreground-muted/50"
                   />
                 </div>
@@ -139,7 +164,7 @@ export default function ForgotPasswordPage() {
 
               <div className="mt-6 text-center">
                 <Link 
-                  href="/auth/login" 
+                  href={signInHref}
                   className="inline-flex items-center text-sm text-foreground/90 hover:text-accent transition-colors"
                 >
                   <ArrowLeft className="w-4 h-4 mr-2" />

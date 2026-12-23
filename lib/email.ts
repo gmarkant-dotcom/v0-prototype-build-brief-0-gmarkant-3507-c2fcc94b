@@ -1,5 +1,6 @@
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { Resend } from "resend"
+import { invitationPath } from "@/lib/auth-journey"
 import { formatDateTime } from "@/lib/utils"
 import type { OrgId } from "@/lib/entitlements"
 
@@ -193,6 +194,41 @@ export function buildVendorInvitationEmail(opts: {
     html: buildBrandedEmailHtml({ title: subject, recipientName, body, ctaText, ctaUrl }),
     text: buildBrandedEmailText({ title: subject, recipientName, body, ctaText, ctaUrl }),
   }
+}
+
+/**
+ * A request sent to somebody by address (broadcast, and the same invitation sent again).
+ *
+ * ONE TEXT FOR EVERYBODY. The sender must not learn whether the address has an account, and the button
+ * leads to a page that finds out when it is opened (app/invitation/[token]), so nothing here depends
+ * on it. All requests of one email open from the one link: opening any of them links the rest.
+ */
+export function buildRequestInvitationEmail(opts: {
+  agencyName: string
+  recipientName?: string | null
+  requests: { name: string; requiresNda: boolean }[]
+  token: string
+  /** The same invitation, sent again. */
+  again?: boolean
+}): EmailPayload {
+  const { agencyName, requests } = opts
+  const one = requests.length === 1
+  const anyNda = requests.some((r) => r.requiresNda)
+  const what = one ? `a request for proposal (RFP): ${requests[0].name}` : `${requests.length} requests for proposal (RFPs)`
+  const subject = `${opts.again ? "Reminder: " : ""}${agencyName} is asking for your bid${one ? `: ${requests[0].name}` : ` on ${requests.length} requests`}`
+  const list = one ? "" : `\n\n${requests.map((r) => `- ${r.name}${r.requiresNda ? " (needs a signed non-disclosure agreement)" : ""}`).join("\n")}`
+  const nda = anyNda
+    ? `\n\n${one ? "It is confidential: you will be asked for" : "Confidential requests need"} a signed non-disclosure agreement (NDA) before the brief opens.`
+    : ""
+  const body = `${agencyName} has sent you ${what} on Ligament, where agencies and their vendors work together.${list}${nda}\n\nOpen it to read the brief and send your bid. You can sign in or create a free vendor account on the way.\n\nThis invitation is for you and works for 30 days.`
+  const mail = {
+    title: one ? "You are invited to bid" : `You are invited to bid on ${requests.length} requests`,
+    recipientName: resolveGreetingName(opts.recipientName),
+    body,
+    ctaText: one ? "Open the request" : "Open the requests",
+    ctaUrl: `${siteBaseUrl()}${invitationPath(opts.token)}`,
+  }
+  return { subject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
 }
 
 /**

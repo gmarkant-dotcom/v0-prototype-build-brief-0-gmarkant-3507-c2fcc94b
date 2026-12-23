@@ -51,6 +51,16 @@ export async function middleware(request: NextRequest) {
   const isDemo = isDemoRequest(request)
   const pathname = request.nextUrl.pathname
   
+  // An invitation opens for anybody holding its link, and reads the session while it renders. A page
+  // cannot save a renewed session, so it is renewed here first or the visitor would be signed out.
+  if (pathname.startsWith('/invitation/')) {
+    try {
+      return (await createMiddlewareClient(request)).supabaseResponse
+    } catch {
+      return NextResponse.next()
+    }
+  }
+
   // Allow public paths without auth
   if (isPublicPath(pathname)) {
     return NextResponse.next()
@@ -99,6 +109,15 @@ export async function middleware(request: NextRequest) {
 
   try {
     const { user, supabase, supabaseResponse } = await createMiddlewareClient(request)
+
+    // Invitation emails sent before /invitation existed point at the request list.
+    const invite = pathname === '/partner/rfps' ? request.nextUrl.searchParams.get('invite') : null
+    if (invite && /^[\w-]{8,100}$/.test(invite)) {
+      const url = request.nextUrl.clone()
+      url.pathname = `/invitation/${invite}`
+      url.search = ''
+      return NextResponse.redirect(url)
+    }
 
     if (!user) {
       const url = buildAuthRedirect(request, "/auth/login")

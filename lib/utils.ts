@@ -42,6 +42,11 @@ export function formatSubmittedAt(iso: string | null | undefined): string | null
   return `${datePart} at ${timePart}`
 }
 
+/** "Jul 16, 2026", for a date whose time of day does not matter. */
+export function formatDate(iso: string | null | undefined): string {
+  return formatSubmittedAt(iso)?.split(" at ")[0] ?? "not set"
+}
+
 /** "2h ago" / "3d ago" style relative timestamp for activity feeds - falls back to
  *  formatDateTime past 30 days, since "47d ago" is less useful than an actual date. */
 export function formatRelativeTime(iso: string | null | undefined): string {

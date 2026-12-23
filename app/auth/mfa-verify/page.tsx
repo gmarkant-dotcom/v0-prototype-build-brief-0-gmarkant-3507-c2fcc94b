@@ -4,7 +4,8 @@ import { useState, Suspense, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
-import { safeReturnPath } from "@/lib/safe-return-path"
+import { codeMessage } from "@/lib/auth-copy"
+import { journeyDestination, readJourney, withJourney } from "@/lib/auth-journey"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LigamentLogo } from "@/components/ligament-logo"
@@ -14,9 +15,10 @@ import { Shield, ArrowRight, Loader2 } from "lucide-react"
 function MfaVerifyContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  // Only a path inside this site; anything else falls back to the person's own portal.
-  const redirect = safeReturnPath(searchParams.get("redirect"), "")
-  
+  const journey = readJourney(searchParams)
+  const redirect = journeyDestination(journey)
+  const signInAgain = withJourney("/auth/login", journey)
+
   const [code, setCode] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -32,13 +34,13 @@ function MfaVerifyContent() {
       
       if (factorsError || !factors?.totp || factors.totp.length === 0) {
         // No MFA factors, redirect to login
-        router.push("/auth/login")
+        router.push(signInAgain)
         return
       }
       
       const verifiedFactor = factors.totp.find(f => f.status === "verified")
       if (!verifiedFactor) {
-        router.push("/auth/login")
+        router.push(signInAgain)
         return
       }
       
@@ -47,7 +49,7 @@ function MfaVerifyContent() {
     }
     
     checkMfaStatus()
-  }, [router])
+  }, [router, signInAgain])
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -65,7 +67,7 @@ function MfaVerifyContent() {
       })
       
       if (challengeError) {
-        setError(challengeError.message)
+        setError(codeMessage(challengeError))
         setLoading(false)
         return
       }
@@ -78,7 +80,7 @@ function MfaVerifyContent() {
       })
       
       if (verifyError) {
-        setError("Invalid verification code. Please try again.")
+        setError(codeMessage(verifyError))
         setCode("")
         setLoading(false)
         return
@@ -158,6 +160,8 @@ function MfaVerifyContent() {
             <div>
               <Input
                 type="text"
+                aria-label="6-digit code"
+                autoComplete="one-time-code"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 maxLength={6}
@@ -198,7 +202,7 @@ function MfaVerifyContent() {
           <div className="mt-6 text-center">
             <p className="text-sm text-foreground-muted">
               Having trouble?{" "}
-              <Link href="/auth/login" className="text-accent hover:underline">
+              <Link href={signInAgain} className="text-accent hover:underline">
                 Try signing in again
               </Link>
             </p>

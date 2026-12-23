@@ -15,6 +15,7 @@ import {
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
 import { VENDOR_INBOX_LIST_COLUMNS } from "@/lib/rfp-vendor-copy"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
+import { claimRequestsForEmail, confirmedEmail } from "@/lib/server/request-invitation"
 
 function getServiceSupabase() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -189,6 +190,10 @@ export async function GET() {
     // project_assignments would otherwise need to already know about a not-yet-linked row).
     const service = getServiceSupabase()
     if (service && vendorWriteOrgId) {
+      // Every request emailed to this person's confirmed address, whichever agency sent it and
+      // whether or not they came through its link. Never fails the list.
+      const ownAddress = confirmedEmail(user)
+      if (ownAddress) await claimRequestsForEmail(service, { email: ownAddress, orgId: vendorWriteOrgId })
       // 079: the ghost row is claimed BY THE ORGANISATION, so pass its id.
       await claimAwardedGhostPartnershipsByEmail(service, {
         partnerId: vendorWriteOrgId,

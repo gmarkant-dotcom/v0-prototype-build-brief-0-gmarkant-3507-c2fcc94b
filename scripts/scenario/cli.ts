@@ -5,13 +5,14 @@
  *   pnpm scenario:create --stage <stage>       build a project up to a stage
  *   pnpm scenario:trace  [--stage <stage>]     the same run, printing what each stage wrote
  *   pnpm scenario:smoke  [--stage <stage>]     the same run with assertions; exit 1 on any failure
+ *   pnpm scenario:smoke  --only <group>        one group of checks on a fresh draft, about a minute
  *   pnpm scenario:clean  [--run <id>]          remove one run's data, by its recorded ids
  *   pnpm scenario:count                        read-only: how many rows every table holds
  *   pnpm scenario:show                         no network: the runs still on staging and who to sign in as
  *
  * The target gate (safety.ts) runs first in every command that uses the network, before the first call.
  */
-import { STAGES, type StageName } from "./scenario"
+import { ONLY_GROUPS, STAGES, type StageName } from "./scenario"
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -40,7 +41,12 @@ async function main(): Promise<number> {
         return 2
       }
       const { runScenario, printSummary } = await import("./runner")
-      const outcome = await runScenario(command, (stageArg as StageName) || "delivery")
+      const only = arg("only")
+      if (only && (command !== "smoke" || !ONLY_GROUPS[only])) {
+        console.error(`--only goes with smoke and must be one of: ${Object.keys(ONLY_GROUPS).join(", ")}`)
+        return 2
+      }
+      const outcome = await runScenario(command, (stageArg as StageName) || (only ? "draft" : "delivery"), only)
       printSummary(outcome, command)
       if (command === "smoke") return outcome.failed ? 1 : 0
       return outcome.stoppedAt ? 1 : 0

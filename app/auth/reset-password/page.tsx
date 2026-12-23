@@ -4,6 +4,8 @@ import { useState, useEffect, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
+import { newPasswordMessage } from "@/lib/auth-copy"
+import { readJourney, withJourney } from "@/lib/auth-journey"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LigamentLogo } from "@/components/ligament-logo"
@@ -13,6 +15,8 @@ import { Eye, EyeOff, ArrowRight, Lock, CheckCircle, AlertCircle } from "lucide-
 function ResetPasswordContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const signInHref = withJourney("/auth/login", readJourney(searchParams))
+  const askAgainHref = withJourney("/auth/forgot-password", readJourney(searchParams))
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -130,7 +134,7 @@ function ResetPasswordContent() {
       })
 
       if (updateError) {
-        setError(updateError.message)
+        setError(newPasswordMessage(updateError))
         setLoading(false)
         return
       }
@@ -138,10 +142,10 @@ function ResetPasswordContent() {
       setSuccess(true)
       
       setTimeout(() => {
-        router.push("/auth/login")
+        router.push(signInHref)
       }, 3000)
-    } catch {
-      setError("An unexpected error occurred. Please try again.")
+    } catch (err) {
+      setError(newPasswordMessage({ message: err instanceof Error ? err.message : "" }))
     } finally {
       setLoading(false)
     }
@@ -178,9 +182,9 @@ function ResetPasswordContent() {
                 Link Expired
               </h1>
               <p className="text-foreground-muted text-sm mb-6">
-                This password reset link has expired or is invalid. Please request a new one.
+                This link has expired, has been used, or was opened in another browser than the one you asked from. Ask for a new one and open it in this browser.
               </p>
-              <Link href="/auth/forgot-password">
+              <Link href={askAgainHref}>
                 <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 font-mono">
                   Request new link
                   <ArrowRight className="w-4 h-4 ml-2" />
@@ -232,7 +236,7 @@ function ResetPasswordContent() {
               <p className="text-foreground-muted text-sm mb-6">
                 Your password has been successfully reset. You'll be redirected to sign in shortly.
               </p>
-              <Link href="/auth/login">
+              <Link href={signInHref}>
                 <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 font-mono">
                   Sign in now
                   <ArrowRight className="w-4 h-4 ml-2" />

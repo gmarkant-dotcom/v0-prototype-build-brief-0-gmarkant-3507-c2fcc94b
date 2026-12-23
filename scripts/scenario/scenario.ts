@@ -14,6 +14,7 @@ import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
 import { IDENTITY_CHECKS } from "./identity-checks"
+import { INVITATION_CHECKS } from "./invitation-checks"
 import { SECURITY_CHECKS } from "./security-checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
@@ -108,7 +109,7 @@ export type Ctx = {
   note(text: string): void
   repair(text: string): void
   /** Emails captured for this run, or null when capture is not available (remote target). */
-  emails(): { subject: string | null; recipients: { field: string; address: string; decision: string }[] }[] | null
+  emails(): { subject: string | null; html?: string | null; recipients: { field: string; address: string; decision: string }[] }[] | null
   /** An address for one more fictional person of this run. Throws when the recipient list does not allow it. */
   testAddress(suffix: string): string
   /** One more fictional vendor, with its own company, signed in. Recorded, so clean removes it. */
@@ -1478,9 +1479,13 @@ export const SCENARIO: Stage[] = [
       // Last: they add people, emails and requests, which the counts above must not see.
       ...IDENTITY_CHECKS,
       ...SECURITY_CHECKS,
+      ...INVITATION_CHECKS,
     ],
   },
 ]
+
+/** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
+export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS }
 
 export function stagesUpTo(stage: StageName): Stage[] {
   const idx = STAGES.indexOf(stage)

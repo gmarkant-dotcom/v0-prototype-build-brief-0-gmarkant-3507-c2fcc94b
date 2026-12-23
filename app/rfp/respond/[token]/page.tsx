@@ -15,6 +15,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { HolographicBlobs } from "@/components/holographic-blobs"
 import { formatSubmittedAt, cn } from "@/lib/utils"
 import { buildBidTimeline } from "@/lib/bid-timeline"
+import { SwitchAccountButton } from "@/components/switch-account-button"
+import { readJourney, withJourney } from "@/lib/auth-journey"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
 import { isVercelBlobStorageUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
 import { formatBudgetForDisplay, formatTimelineForDisplay, parseBudgetProposal, currencySymbolFor, BUDGET_CURRENCY_OPTIONS } from "@/lib/rfp-response-fields"
@@ -358,20 +360,14 @@ export default function GuestRfpRespondPage() {
         }
         const { data: profile } = await supabase
           .from("profiles")
-          .select("email, company_name, full_name, display_name")
+          .select("email")
           .eq("id", user.id)
           .maybeSingle()
         const accountEmail = (profile?.email || user.email || "").trim().toLowerCase()
         const inviteEmail = (payload.token.vendor_email || "").trim().toLowerCase()
         if (!accountEmail || !inviteEmail || accountEmail !== inviteEmail) {
           if (!cancelled) {
-            setCurrentAccountLabel(
-              profile?.company_name?.trim() ||
-                profile?.full_name?.trim() ||
-                profile?.display_name?.trim() ||
-                accountEmail ||
-                "your account"
-            )
+            setCurrentAccountLabel(accountEmail || "another account")
             setAccountState("mismatch")
           }
           return
@@ -727,24 +723,16 @@ export default function GuestRfpRespondPage() {
   if (accountState === "mismatch") {
     return (
       <CenteredCard>
-        <h1 className="font-display font-black text-2xl text-foreground mb-3">Sent to a different account</h1>
+        <h1 className="font-display font-black text-2xl text-foreground mb-3">This request is for another address</h1>
         <p className="text-foreground-muted text-sm leading-relaxed">
-          This invitation was sent to {payload.token.vendor_email}. Sign out to accept it, or continue as{" "}
-          {currentAccountLabel}.
+          It was sent to <strong className="text-foreground break-all">{payload.token.vendor_email}</strong>. You are signed in as{" "}
+          <strong className="text-foreground break-all">{currentAccountLabel}</strong>. You can sign out and answer with the invited
+          address, or open the request here without linking it to your account.
         </p>
         <div className="mt-5 flex flex-col gap-2">
-          <Button
-            onClick={async () => {
-              const { createClient } = await import("@/lib/supabase/client")
-              await createClient().auth.signOut()
-              window.location.reload()
-            }}
-            className="bg-accent text-accent-foreground hover:bg-accent/90"
-          >
-            Sign out to accept it
-          </Button>
-          <Button variant="outline" onClick={() => setAccountState("guest")}>
-            Continue as {currentAccountLabel}
+          <SwitchAccountButton returnTo={`/rfp/respond/${token}`} label="Sign out and continue" />
+          <Button variant="outline" className="min-h-11 whitespace-normal" onClick={() => setAccountState("guest")}>
+            Open it without my account
           </Button>
         </div>
       </CenteredCard>
@@ -838,7 +826,11 @@ export default function GuestRfpRespondPage() {
   const preflightParts = [hasBudgetCategories ? "a proposal, a budget by category, and a timeline" : "a proposal, budget, and timeline"]
   if (termsRequired) preflightParts.push("term disclosures")
   if (hasCriteriaTierData || hasRequiredCriteriaForBid) preflightParts.push("certification details for designations you claim")
-  const preflightLine = `This bid needs ${joinWithOxfordComma(preflightParts)}.`
+  // Back to this page once they are signed in: it links the request to the account and opens it there.
+  const guestJourney = readJourney(
+    new URLSearchParams({ email: tokenRow.vendor_email, source: "magic_link", next: `/rfp/respond/${token}` })
+  )
+  const preflightLine =`This bid needs ${joinWithOxfordComma(preflightParts)}.`
 
   return (
     <div className="min-h-screen bg-background px-4 py-12">
@@ -880,7 +872,7 @@ export default function GuestRfpRespondPage() {
                   You already have a Ligament account. Sign in to view this bid in your portal.
                 </p>
                 <Button asChild variant="outline" className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10 shrink-0">
-                  <a href="/auth/login">Sign in</a>
+                  <a href={withJourney("/auth/login", guestJourney)}>Sign in</a>
                 </Button>
               </>
             ) : (
@@ -895,7 +887,7 @@ export default function GuestRfpRespondPage() {
                   className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10 shrink-0"
                 >
                   <a
-                href={`/auth/sign-up?email=${encodeURIComponent(tokenRow.vendor_email)}&source=magic_link&next=${encodeURIComponent("/partner/rfps")}`}
+                href={withJourney("/auth/sign-up", guestJourney)}
               >
                     Create profile
                   </a>
@@ -914,7 +906,7 @@ export default function GuestRfpRespondPage() {
               className="border-teal-400/40 text-teal-200 hover:bg-teal-400/10 shrink-0"
             >
               <a
-                href={`/auth/sign-up?email=${encodeURIComponent(tokenRow.vendor_email)}&source=magic_link&next=${encodeURIComponent("/partner/rfps")}`}
+                href={withJourney("/auth/sign-up", guestJourney)}
               >
                 Create profile
               </a>

@@ -16,9 +16,8 @@
  *   5. Bid awarded                                    -> /partner/rfps
  *   6. app/auth/callback/route.ts                     partner default destination
  *
- * The `?invite=`, `?invite_status=` and `?nda=` parameters are read inside the surface
- * component and still are: the auto-claim effect that fires on `invite` did not move, it
- * only changed file. Splitting the nav added a route, it did not rename one.
+ * `?invite=` is sent on to app/invitation/[token] by middleware.ts: emails written since then
+ * point there directly. Splitting the nav added a route, it did not rename one.
  *
  * ---------------------------------------------------------------------------
  * WHAT A VENDOR SEES DIFFERENTLY. This page no longer carries the OPEN RFPS / MY BIDS /

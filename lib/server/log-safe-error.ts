@@ -15,6 +15,8 @@ export function logSafeError(error: unknown): { name: string; message: string } 
 export function withoutGuestToken(text: string): string {
   return text
     .replace(/(rfp-guest-uploads(?:\/|%2F))[^/%?#\s"'<>]+/gi, "$1[removed]")
-    .replace(/(\/rfp\/(?:guest\/)?)(?!guest\b|upload\b|file\b)[^/?#\s"'<>]+/gi, "$1[removed]")
-    .replace(/([?&]token=)[^&#\s"'<>]+/gi, "$1[removed]")
+    // A link can also be the encoded `next` of a sign-in address, so each slash has two spellings.
+    .replace(/((?:\/|%2F)rfp(?:\/|%2F)(?:(?:guest|respond)(?:\/|%2F))?)(?!guest\b|respond\b|upload\b|file\b)[^/%?&#\s"'<>]+/gi, "$1[removed]")
+    .replace(/((?:\/|%2F)invitation(?:\/|%2F))[^/%?&#\s"'<>]+/gi, "$1[removed]")
+    .replace(/((?:[?&]|%3F|%26)(?:token|invite)(?:=|%3D))[^&#%\s"'<>]+/gi, "$1[removed]")
 }

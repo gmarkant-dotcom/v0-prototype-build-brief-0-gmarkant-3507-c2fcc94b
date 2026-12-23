@@ -18,7 +18,7 @@ import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
 import { addIds, loadManifest, loadSecrets, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
 import { checkBlobStore, checkTarget } from "./safety"
-import { ACTORS, fixtures, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
+import { ACTORS, fixtures, ONLY_GROUPS, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
 import { diffReadings, printDiff, readAll, TABLES, type Reading } from "./trace"
 
@@ -100,7 +100,7 @@ function serviceClient(cfg: ScenarioConfig): SupabaseClient {
 
 class StopRun extends Error {}
 
-type Captured = { subject: string | null; recipients: { field: string; address: string; decision: string }[]; decision?: string }
+type Captured = { subject: string | null; html?: string | null; recipients: { field: string; address: string; decision: string }[]; decision?: string }
 
 function readCaptured(dir: string | null, runId: string): Captured[] | null {
   if (!dir) return null
@@ -168,7 +168,8 @@ async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: M
 
 export type RunOutcome = { runId: string; results: CheckResult[]; failed: boolean; stoppedAt: string | null; error: string | null }
 
-export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutcome> {
+/** `only` runs one group of checks after the stage's steps, and none of the stage's own. */
+export async function runScenario(mode: Mode, stage: StageName, only?: string): Promise<RunOutcome> {
   const cfg = loadConfig()
   const pre = preflight(cfg)
   for (const n of pre.notes) console.log(`note: ${n}`)
@@ -302,8 +303,11 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
         }
       }
       // Expectations only read, so they run together. Checks attack and repair, so they run in order.
-      const expected = await Promise.all(s.expect.map(evaluate))
-      for (const [n, x] of [...s.expect, ...s.checks].entries()) {
+      const expect = only ? [] : s.expect
+      const checks = only ? (s.name === stage ? ONLY_GROUPS[only] : []) : s.checks
+      // A group run with --only is written so that its checks do not touch each other: at the same time.
+      const expected = await Promise.all((only ? checks : expect).map(evaluate))
+      for (const [n, x] of [...expect, ...checks].entries()) {
         const r = n < expected.length ? expected[n] : await evaluate(x)
         results.push({ id: x.id, stage: s.name, title: x.says, ...r, knownBug: x.knownBug })
         console.log(`  ${r.status.padEnd(7)} ${x.id}: ${x.says}${r.detail ? ` (${r.detail})` : ""}`)

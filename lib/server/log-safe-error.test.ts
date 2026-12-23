@@ -17,6 +17,11 @@ for (const text of [
   `see /api/rfp/guest/${TOKEN}`,
   `see /api/rfp/guest/${TOKEN}/attach-existing-account`,
   `see /api/rfp/guest/file?token=${TOKEN}&url=a`,
+  `see /rfp/respond/${TOKEN}`,
+  `see /auth/sign-up?next=%2Frfp%2Frespond%2F${TOKEN}&source=a`,
+  `see /invitation/${TOKEN}`,
+  `see /auth/login?invite=${TOKEN}&email=a`,
+  `see /auth/login?next=%2Finvitation%2F${TOKEN}`,
 ]) {
   check(`no token left in: ${text}`, withoutGuestToken(text).includes(TOKEN), false)
   check(`marked as removed: ${text}`, withoutGuestToken(text).includes("[removed]"), true)

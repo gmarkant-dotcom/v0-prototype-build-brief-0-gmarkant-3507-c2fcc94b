@@ -9,7 +9,7 @@ import {
   resolveOrgContact,
   type OrgEmbed,
 } from "@/lib/org-contact"
-import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildBrandedEmailHtml, buildRequestInvitationEmail, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { cuePartnershipInvitations, type CueTarget } from "@/lib/broadcast-partnership-cue"
@@ -271,15 +271,15 @@ export async function POST(request: NextRequest) {
     const notEmailed = new Set<string>()
     const seenRecipientKeys = new Set<string>()
     const manualRecipientNotifications: {
+      inboxId: string
       recipientEmail: string
-      subject: string
       recipientName: string
-      heading: string
-      paragraphs: string[]
-      ctaLabel: string
-      ctaUrl: string
+      scopeName: string
+      requiresNda: boolean
+      token: string
     }[] = []
     const existingPartnerNotifications: {
+      inboxId: string
       partnerEmail: string
       partnerName: string
       scopeName: string
@@ -360,7 +360,10 @@ export async function POST(request: NextRequest) {
         if (seenRecipientKeys.has(partnerScopeKey)) continue
         seenRecipientKeys.add(partnerScopeKey)
 
+        // Chosen here so the email can lead to this very request.
+        const inboxId = crypto.randomUUID()
         const row = {
+          id: inboxId,
           lead_org_id: writeOrgId,
           vendor_org_id: partnerId,
           recipient_email: null,
@@ -412,6 +415,7 @@ export async function POST(request: NextRequest) {
         const requiresNdaForExistingPartner = ndaRequired && ndaLink.length > 0 && !partnership?.nda_confirmed_at
         if (partnerEmail.trim()) {
           existingPartnerNotifications.push({
+            inboxId,
             partnerEmail,
             partnerName,
             scopeName: scopeItemName,
@@ -508,7 +512,10 @@ export async function POST(request: NextRequest) {
         const ndaGateEnforced = Boolean(nr.requireNda === true && ndaLinkPresent && !ndaAlreadySigned)
         const claimedAt = isExistingUser ? new Date().toISOString() : null
 
+        const inboxId = crypto.randomUUID()
         rows.push({
+          // In every row or in none: a batch insert writes null where one row lacks a column.
+          id: inboxId,
           lead_org_id: writeOrgId,
           vendor_org_id: existingProfileOrgId,
           recipient_email: email,
@@ -546,70 +553,13 @@ export async function POST(request: NextRequest) {
           email,
         })
 
-        const recipientName = nr?.name?.trim?.() || email
-        const signUpInviteUrl = new URL("/auth/sign-up", baseUrl)
-        signUpInviteUrl.searchParams.set("invite", inviteToken)
-        signUpInviteUrl.searchParams.set("email", email)
-        signUpInviteUrl.searchParams.set("scope", scopeItemName)
-        signUpInviteUrl.searchParams.set("agency", agencyDisplay)
-        const existingInviteUrl = new URL("/partner/rfps", baseUrl)
-        existingInviteUrl.searchParams.set("invite", inviteToken)
-
-        if (!isExistingUser) {
-          const newUserSubject = ndaGateEnforced
-            ? `${agencyDisplay} invited you to respond to a confidential RFP on Ligament`
-            : `${agencyDisplay} invited you to respond to an RFP on Ligament`
-          if (ndaGateEnforced) {
-            signUpInviteUrl.searchParams.set("nda", "required")
-          }
-          manualRecipientNotifications.push({
-            recipientEmail: email,
-            recipientName,
-            subject: newUserSubject,
-            heading: ndaGateEnforced ? "Confidential RFP invite" : "You are invited to an RFP",
-            paragraphs: ndaGateEnforced
-              ? [
-                  `${agencyDisplay} has sent you a confidential RFP for ${scopeItemName}.`,
-                  "Create your account and complete the NDA to unlock access to the brief. Your invitation expires in 30 days.",
-                ]
-              : [
-                  `${agencyDisplay} has sent you an RFP for ${scopeItemName} and invited you to join Ligament to respond.`,
-                  "Create your free account to view the full brief and submit your bid. Your invitation expires in 30 days.",
-                ],
-            ctaLabel: ndaGateEnforced ? "Create Account & Sign NDA" : "Create Account & View RFP",
-            ctaUrl: signUpInviteUrl.toString(),
-          })
-          continue
-        }
-
-        if (ndaGateEnforced) {
-          existingInviteUrl.searchParams.set("nda", "required")
-          manualRecipientNotifications.push({
-            recipientEmail: email,
-            recipientName,
-            subject: `${agencyDisplay} requires an NDA to share this RFP with you`,
-            heading: "NDA required before access",
-            paragraphs: [
-              `${agencyDisplay} has a confidential RFP for ${scopeItemName} ready for you on Ligament, but requires a signed NDA first.`,
-              "Log in and complete the NDA to unlock access.",
-            ],
-            ctaLabel: "Sign NDA & View RFP",
-            ctaUrl: existingInviteUrl.toString(),
-          })
-          continue
-        }
-
         manualRecipientNotifications.push({
+          inboxId,
           recipientEmail: email,
-          recipientName,
-          subject: `New RFP from ${agencyDisplay}: ${scopeItemName}`,
-          heading: "New RFP in your vendor inbox",
-          paragraphs: [
-            `${agencyDisplay} has sent you an RFP for ${scopeItemName} on Ligament.`,
-            "Review the scope, timeline, and budget details, then submit your bid directly through the platform.",
-          ],
-          ctaLabel: "View RFP",
-          ctaUrl: `${baseUrl}/partner/rfps`,
+          recipientName: nr?.name?.trim?.() || "there",
+          scopeName: scopeItemName,
+          requiresNda: ndaGateEnforced,
+          token: inviteToken,
         })
       }
     }
@@ -800,7 +750,8 @@ export async function POST(request: NextRequest) {
       try {
         const first = notifications[0]
         const anyNda = notifications.some(n => n.requiresNda)
-        const ctaUrl = anyNda ? `${baseUrl}/partner/rfps?nda=required` : `${baseUrl}/partner/rfps`
+        // The request itself. The others in the same email are one click away, in the list behind it.
+        const ctaUrl = `${baseUrl}/partner/rfps/${first.inboxId}${first.requiresNda ? "?nda=required" : ""}`
         const subject = notifications.length === 1
           ? (anyNda ? `${agencyDisplay} requires an NDA to share this RFP with you` : `New RFP from ${agencyDisplay}: ${first.scopeName}`)
           : `${agencyDisplay} has sent you ${notifications.length} RFPs on Ligament`
@@ -843,31 +794,13 @@ export async function POST(request: NextRequest) {
     for (const [, notifications] of manualByEmail) {
       let sent = false
       try {
-        const first = notifications[0]
-        const anyNda = notifications.some(n => n.subject.includes("NDA") || n.heading.includes("NDA"))
-        const subject = notifications.length === 1
-          ? first.subject
-          : `${agencyDisplay} has sent you ${notifications.length} RFPs on Ligament`
-        const scopeLines = notifications.map(n => {
-          const scopeMatch = n.paragraphs[0]?.match(/for (.+?) (?:ready|on Ligament|and invited)/)
-          const scopeName = scopeMatch ? scopeMatch[1] : ""
-          return scopeName ? (n.subject.includes("NDA") ? `- ${scopeName} (NDA required)` : `- ${scopeName}`) : null
-        }).filter(Boolean).join("\n")
-        const body = notifications.length === 1
-          ? first.paragraphs.join("\n\n")
-          : `${agencyDisplay} has sent you the following RFPs on Ligament:\n\n${scopeLines}${anyNda ? "\n\nOne or more RFPs require a signed NDA before access." : ""}\n\nLog in to review each brief and submit your bids.`
-        const ctaUrl = anyNda ? first.ctaUrl : `${baseUrl}/partner/rfps`
-        sent = await sendTransactionalEmail({
-          to: first.recipientEmail,
-          subject,
-          html: buildBrandedEmailHtml({
-            title: notifications.length === 1 ? first.heading : (anyNda ? "NDA required before access" : "New RFPs in your vendor inbox"),
-            recipientName: first.recipientName,
-            body,
-            ctaText: anyNda ? "Sign NDA & View RFPs" : "View RFPs",
-            ctaUrl,
-          }),
+        const mail = buildRequestInvitationEmail({
+          agencyName: agencyDisplay,
+          recipientName: notifications[0].recipientName,
+          requests: notifications.map((n) => ({ name: n.scopeName, requiresNda: n.requiresNda })),
+          token: notifications[0].token,
         })
+        sent = await sendTransactionalEmail({ to: notifications[0].recipientEmail, ...mail })
       } catch (error) {
         console.error("[broadcast-rfp] failed manual recipient batched notification", {
           error: error instanceof Error ? error.message : String(error),
