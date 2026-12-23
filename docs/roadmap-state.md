@@ -1,6 +1,11 @@
-# CURRENT STATE, 2026-12-22 (read this instead of every banner below)
+# CURRENT STATE, 2026-12-23 (read this instead of every banner below)
 
-> **UPDATED 2026-12-22 (fix/numbers-and-bugs). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **UPDATED 2026-12-23 (feat/129-vendor-invoices). THIS BANNER SUPERSEDES THE ONES BELOW.**
+> **Migration 128 is applied to production and staging, on 2026-12-23 (164 public policies). Everything
+> from 071 to 128 is applied except 073 and 101, which must never be. 129 (vendor invoices, phase 2 of the
+> actuals feeder) is AUTHORED, NOT APPLIED: `docs/129-vendor-invoices-report.md`. Next free number: 130.**
+
+> **UPDATED 2026-12-22 (fix/numbers-and-bugs). SUPERSEDED BY THE BANNER ABOVE.**
 > **Migrations 122, 123, 124, 125, 126 and 127 are ALL applied to production, on 2026-12-22. With them,
 > everything from 071 to 127 is applied except 073 and 101, which must never be. Next free number: 128.**
 > - 122: vendor write guards, pass 2. 123: the actuals feeder, phase 1. 124: the vendor write rules 122

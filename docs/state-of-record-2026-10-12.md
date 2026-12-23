@@ -1,6 +1,11 @@
-# CURRENT STATE, 2026-12-22 (read this instead of every banner below)
+# CURRENT STATE, 2026-12-23 (read this instead of every banner below)
 
-> **UPDATED 2026-12-22 (fix/numbers-and-bugs). SUPERSEDES THE BANNERS BELOW. MIGRATIONS 122, 123, 124,
+> **UPDATED 2026-12-23 (feat/129-vendor-invoices). SUPERSEDES THE BANNERS BELOW. MIGRATION 128 IS APPLIED TO
+> PRODUCTION AND STAGING, ON 2026-12-23 (164 public policies). Everything from 071 to 128 is applied except
+> 073 and 101, which must never be. 129 (vendor invoices) IS AUTHORED, NOT APPLIED. NEXT FREE MIGRATION
+> NUMBER: 130.** One row per migration, with its report: the migration log in `LIGAMENT_CONTEXT.md`.
+
+> **UPDATED 2026-12-22 (fix/numbers-and-bugs). SUPERSEDED BY THE BANNER ABOVE. MIGRATIONS 122, 123, 124,
 > 125, 126 AND 127 ARE ALL APPLIED TO PRODUCTION, ON 2026-12-22. Everything from 071 to 127 is applied
 > except 073 and 101, which must never be. NEXT FREE MIGRATION NUMBER: 128.** One row per migration, with
 > its report: the migration log in `LIGAMENT_CONTEXT.md`. Where a section below says 122 is reserved or
