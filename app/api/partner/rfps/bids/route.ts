@@ -10,6 +10,7 @@ import {
 } from "@/lib/magic-token-attach"
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 function getServiceSupabase() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -35,7 +36,7 @@ async function backfillGuestResponseLinkage(vendorEmail: string, partnerId: OrgI
     const first = await service
       .from("rfp_magic_tokens")
       .select(MAGIC_TOKEN_ATTACH_COLUMNS)
-      .ilike("vendor_email", vendorEmail)
+      .ilike("vendor_email", exactEmailIlike(vendorEmail))
       .not("response_id", "is", null)
     tokens = first.data as unknown as MagicTokenForAttach[] | null
     let tokensErr: { message: string; code?: string } | null = first.error
@@ -43,7 +44,7 @@ async function backfillGuestResponseLinkage(vendorEmail: string, partnerId: OrgI
       const retry = await service
         .from("rfp_magic_tokens")
         .select(MAGIC_TOKEN_ATTACH_COLUMNS_NO_DEADLINE)
-        .ilike("vendor_email", vendorEmail)
+        .ilike("vendor_email", exactEmailIlike(vendorEmail))
         .not("response_id", "is", null)
       tokens = retry.data as unknown as MagicTokenForAttach[] | null
       tokensErr = retry.error
@@ -53,7 +54,9 @@ async function backfillGuestResponseLinkage(vendorEmail: string, partnerId: OrgI
       return
     }
     for (const tokenRow of tokens || []) {
-      const result = await attachMagicTokenToPartnerInbox(service, { tokenRow, partnerId })
+      // The read only narrows; this decides. The attach step asks the same question again.
+      if (!sameEmail(tokenRow.vendor_email, vendorEmail)) continue
+      const result = await attachMagicTokenToPartnerInbox(service, { tokenRow, partnerId, vendorEmail })
       if (!result.attached) {
         console.error("[partner/rfps/bids] linkage backfill: attach failed", {
           partnerId,

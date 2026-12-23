@@ -4,6 +4,7 @@ import { mapResponseStatusToInboxStatus } from "@/lib/bid-status"
 import type { OrgId } from "@/lib/entitlements"
 import { ORG_CONTACT_SELECT, resolveOrgContact, logOrgContactGap, type OrgEmbed } from "@/lib/org-contact"
 import { pickVendorCopy } from "@/lib/rfp-vendor-copy"
+import { sameEmail } from "@/lib/email-match"
 
 /** Fields this module actually reads off a rfp_magic_tokens row - callers pass whatever
  *  shape they already have (select("*") or a narrower select), this just documents the
@@ -175,16 +176,25 @@ async function discardLosingRow(supabase: SupabaseClient, loserId: string, winne
  * agency's per-RFP toggle keeps current). No budget: this vendor-triggered path does not read the
  * agency's record, so the released budget is not known here, and a vendor sees less, never more.
  *
- * Callers are responsible for having already verified vendorEmail matches the target
- * profile's email (this function trusts partnerId, it does not re-derive it) - the one
- * thing it does re-check itself is expiry, since "attach an expired invitation" is never
- * correct regardless of which caller reached here. Every caller passes the service role.
+ * TWO THINGS ARE CHECKED HERE WHATEVER THE CALLER CHECKED. The invitation must be addressed to
+ * `vendorEmail`, exactly, ignoring only capital letters and outer spaces: rows found by an email
+ * lookup are never taken on trust. And an expired, unanswered invitation is refused.
+ *
+ * `vendorEmail` is the address of the ACCOUNT the invitation is attached for: the signed-in
+ * vendor's own, or the matched account's at send time. Never copy it from the token row, which
+ * would compare the row with itself. `partnerId` is trusted: the caller resolves that account's
+ * organization. Every caller passes the service role.
  */
 export async function attachMagicTokenToPartnerInbox(
   supabase: SupabaseClient,
-  params: { tokenRow: MagicTokenForAttach; partnerId: OrgId }
+  params: { tokenRow: MagicTokenForAttach; partnerId: OrgId; vendorEmail: string | null }
 ): Promise<AttachResult> {
-  const { tokenRow, partnerId } = params
+  const { tokenRow, partnerId, vendorEmail } = params
+
+  // First, before any read or write: another person's invitation is never attached.
+  if (!sameEmail(tokenRow.vendor_email, vendorEmail)) {
+    return { attached: false, reason: "the invitation is addressed to a different email" }
+  }
 
   // H3: an expired token still needs attaching (and its response backfilled below) once it
   // already has a submitted bid - the invite link's 72-hour window is about how long it

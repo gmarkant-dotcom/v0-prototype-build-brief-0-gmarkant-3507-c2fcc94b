@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { OrgId } from "@/lib/entitlements"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 /**
  * H3 retroactive fix: claims and activates any partnerships row matching this vendor's email
@@ -32,12 +33,15 @@ export async function claimAwardedGhostPartnershipsByEmail(
   if (!normalizedEmail) return
 
   try {
-    const { data: ghostRows, error: ghostErr } = await supabase
+    const { data: candidateRows, error: ghostErr } = await supabase
       .from("partnerships")
-      .select("id, status")
+      .select("id, status, partner_email")
       .is("vendor_org_id", null)
-      .ilike("partner_email", normalizedEmail)
-    if (ghostErr || !ghostRows || ghostRows.length === 0) return
+      .ilike("partner_email", exactEmailIlike(normalizedEmail))
+    if (ghostErr) return
+    // The read only narrows. A row is claimed for this vendor only when its address is theirs.
+    const ghostRows = (candidateRows ?? []).filter((r) => sameEmail(r.partner_email as string | null, normalizedEmail))
+    if (ghostRows.length === 0) return
 
     const ghostIds = ghostRows.map((r) => r.id as string)
     // Owner decision C: a removed vendor rejoins only by accepting. Their account is linked, so the work

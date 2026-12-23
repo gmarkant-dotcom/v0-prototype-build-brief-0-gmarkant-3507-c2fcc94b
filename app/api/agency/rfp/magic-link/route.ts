@@ -17,7 +17,7 @@ import {
 import { isResendRequest, planMagicLinkResend, type ResendExistingToken } from "@/lib/magic-link-resend"
 import { recordMilestones, type MilestoneEvent } from "@/lib/milestone-events"
 import { defaultResponseDeadlineIso } from "@/lib/rfp-response-deadline"
-import { exactEmailIlike } from "@/lib/server/account-existence"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { vendorTokenReferenceMaterials } from "@/lib/rfp-vendor-copy"
 import {
   checkVendorText,
@@ -213,12 +213,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 })
     }
 
-    const { data: matchedProfile } = await service
+    const { data: profileRow } = await service
       .from("profiles")
-      .select("id")
+      .select("id, email")
       .ilike("email", exactEmailIlike(vendorEmail))
       .limit(1)
       .maybeSingle()
+    const matchedProfile = sameEmail(profileRow?.email as string | null | undefined, vendorEmail) ? profileRow : null
     // Internal only: chooses the portal attach and the email copy. Not returned (2026-10-12).
     const is_existing_partner = Boolean(matchedProfile?.id)
 
@@ -256,6 +257,7 @@ export async function POST(request: NextRequest) {
         vendorEmail,
         vendorName,
         matchedProfileId: (matchedProfile?.id as string | undefined) ?? null,
+        matchedProfileEmail: (matchedProfile?.email as string | undefined) ?? null,
       })
     }
 
@@ -510,6 +512,7 @@ export async function POST(request: NextRequest) {
       const attachResult = await attachMagicTokenToPartnerInbox(service, {
         tokenRow: tokenRow as unknown as MagicTokenForAttach,
         partnerId: matchedVendorOrgId,
+        vendorEmail: (matchedProfile?.email as string | undefined) ?? null,
       })
       if (attachResult.attached) {
         attached = true
@@ -760,6 +763,8 @@ async function resendInvitation(ctx: {
   vendorEmail: string
   vendorName: string | null
   matchedProfileId: string | null
+  /** The matched account's own address, for the attach step's exact comparison. */
+  matchedProfileEmail: string | null
 }) {
   const { route, service, callerOrgIds, project, vendorEmail } = ctx
   const readExisting = (columns: string) =>
@@ -821,7 +826,11 @@ async function resendInvitation(ctx: {
   const matchedVendorOrgId = ctx.matchedProfileId ? await resolveOrgIdForUser(ctx.matchedProfileId, service) : null
   let attached = false
   if (matchedVendorOrgId) {
-    const attachResult = await attachMagicTokenToPartnerInbox(service, { tokenRow, partnerId: matchedVendorOrgId })
+    const attachResult = await attachMagicTokenToPartnerInbox(service, {
+      tokenRow,
+      partnerId: matchedVendorOrgId,
+      vendorEmail: ctx.matchedProfileEmail,
+    })
     if (attachResult.attached) attached = true
     else console.error("[api] rfp/magic-link: resend portal attach failed", { route, reason: attachResult.reason })
   }
