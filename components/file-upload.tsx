@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { Button } from "@/components/ui/button"
 import { Upload, X, FileText, Loader2, CheckCircle, AlertCircle } from "lucide-react"
 
@@ -18,10 +19,6 @@ interface FileUploadProps {
   onUploadComplete?: (file: UploadedFile) => void
   onUploadError?: (error: string) => void
   folder?: string
-  accept?: string
-  maxSize?: number // in MB
-  maxSizeMB?: number
-  allowedTypes?: string[]
   className?: string
   variant?: "default" | "compact" | "dropzone"
   label?: string
@@ -33,14 +30,10 @@ export function FileUpload({
   onUploadComplete,
   onUploadError,
   folder = "documents",
-  accept = ".pdf,.docx,.pptx",
-  maxSize = 10,
-  maxSizeMB,
-  allowedTypes,
   className,
   variant = "default",
   label = "Upload File",
-  description = "Drag and drop or click to browse",
+  description = uploadHint("document"),
 }: FileUploadProps) {
   void currentUrl
   const [isDragging, setIsDragging] = useState(false)
@@ -49,20 +42,6 @@ export function FileUpload({
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const effectiveMaxSizeMB = maxSizeMB ?? maxSize
-
-  const formatAllowedTypesLabel = (types: string[]) => {
-    const labels = types.map((type) => {
-      if (type === "image/jpeg") return "JPEG"
-      if (type === "image/png") return "PNG"
-      if (type === "image/webp") return "WebP"
-      if (type === "image/gif") return "GIF"
-      return type
-    })
-    if (labels.length <= 1) return labels[0] || "specified file types"
-    if (labels.length === 2) return `${labels[0]} or ${labels[1]}`
-    return `${labels.slice(0, -1).join(", ")}, or ${labels[labels.length - 1]}`
-  }
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
@@ -91,51 +70,16 @@ export function FileUpload({
   }
 
   const handleFile = async (file: File) => {
-    if (Array.isArray(allowedTypes) && allowedTypes.length > 0) {
-      const isAllowed = allowedTypes.includes(file.type)
-      if (!isAllowed) {
-        const msg =
-          allowedTypes.every((type) => type.startsWith("image/"))
-            ? `Only ${formatAllowedTypesLabel(allowedTypes)} images are allowed`
-            : `Only ${formatAllowedTypesLabel(allowedTypes)} files are allowed`
-        setErrorMessage(msg)
-        setUploadProgress("error")
-        onUploadError?.(msg)
-        return
-      }
-    }
-
-    // Validate file size
-    if (file.size > effectiveMaxSizeMB * 1024 * 1024) {
-      setErrorMessage(`File size must be less than ${effectiveMaxSizeMB}MB`)
-      setUploadProgress("error")
-      onUploadError?.(`File size must be less than ${effectiveMaxSizeMB}MB`)
-      return
-    }
-
     setIsUploading(true)
     setUploadProgress("uploading")
     setUploadedFileName(file.name)
     setErrorMessage(null)
 
     try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("folder", folder)
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}))
-        throw new Error(payload?.error || "Upload failed")
-      }
-
-      const result = await response.json()
+      const sent = await sendUpload<UploadedFile>("/api/upload", file, "document", { folder })
+      if (!sent.ok) throw new Error(sent.message)
       setUploadProgress("success")
-      onUploadComplete?.(result)
+      onUploadComplete?.(sent.data)
       
       // Reset after success
       setTimeout(() => {
@@ -169,7 +113,7 @@ export function FileUpload({
         <input
           ref={inputRef}
           type="file"
-          accept={accept}
+          accept={uploadAccept("document")}
           onChange={handleFileSelect}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
           disabled={isUploading}
@@ -214,7 +158,7 @@ export function FileUpload({
       <input
         ref={inputRef}
         type="file"
-        accept={accept}
+        accept={uploadAccept("document")}
         onChange={handleFileSelect}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
         disabled={isUploading}
@@ -227,10 +171,7 @@ export function FileUpload({
               <Upload className="w-6 h-6 text-accent" />
             </div>
             <div className="font-display font-bold text-foreground mb-1">{label}</div>
-            <div className="font-mono text-xs text-foreground-muted mb-2">{description}</div>
-            <div className="font-mono text-2xs text-foreground-muted">
-              Max {effectiveMaxSizeMB}MB
-            </div>
+            <div className="font-mono text-xs text-foreground-muted">{description}</div>
           </>
         )}
 
@@ -279,84 +220,5 @@ export function FileUpload({
         )}
       </div>
     </div>
-  )
-}
-
-// Simple inline upload for lists
-export function InlineFileUpload({
-  onUploadComplete,
-  folder = "documents",
-  accept = ".pdf,.docx,.pptx",
-  className,
-}: {
-  onUploadComplete?: (file: UploadedFile) => void
-  folder?: string
-  accept?: string
-  className?: string
-}) {
-  const [isUploading, setIsUploading] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
-
-    setIsUploading(true)
-    const file = files[0]
-
-    try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("folder", folder)
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}))
-        throw new Error(payload?.error || "Upload failed")
-      }
-
-      const result = await response.json()
-      onUploadComplete?.(result)
-    } catch (error) {
-      console.error("Upload error:", error)
-    } finally {
-      setIsUploading(false)
-      if (inputRef.current) inputRef.current.value = ""
-    }
-  }
-
-  return (
-    <label className={cn("relative cursor-pointer", className)}>
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        onChange={handleFileSelect}
-        className="sr-only"
-        disabled={isUploading}
-      />
-      <span className={cn(
-        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-xs transition-colors",
-        isUploading 
-          ? "bg-accent/20 text-accent" 
-          : "bg-white/5 text-foreground/90 hover:text-foreground hover:bg-white/10"
-      )}>
-        {isUploading ? (
-          <>
-            <Loader2 className="w-3 h-3 animate-spin" />
-            Uploading...
-          </>
-        ) : (
-          <>
-            <Upload className="w-3 h-3" />
-            Upload
-          </>
-        )}
-      </span>
-    </label>
   )
 }

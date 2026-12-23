@@ -697,11 +697,9 @@ export default function DocumentsPage() {
                 
                 <FileUpload
                   folder="agency-documents"
-                  maxSize={50}
                   onUploadComplete={handleUploadComplete}
                   onUploadError={(error) => console.error(error)}
                   label="Drop file here or click to browse"
-                  description="PDF, DOCX, PPTX up to 50MB"
                 />
                 
                 <div className="text-center font-mono text-2xs text-foreground-muted">or</div>

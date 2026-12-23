@@ -3,6 +3,7 @@ import mammoth from "mammoth"
 import { createClient } from "@/lib/supabase/server"
 import { extractPdfTextFromBuffer } from "@/lib/extract-pdf-text"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { uploadProblem } from "@/lib/upload-rules"
 
 export const runtime = "nodejs"
 
@@ -38,6 +39,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 })
     }
 
+    const problem = uploadProblem(file, "text")
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 })
+
     const buffer = Buffer.from(await file.arrayBuffer())
     const lower = file.name.toLowerCase()
     let text = ""
@@ -49,14 +53,8 @@ export async function POST(req: Request) {
       } else if (lower.endsWith(".docx")) {
         const result = await mammoth.extractRawText({ buffer })
         text = result.value
-      } else if (lower.endsWith(".doc")) {
-        warning = "Legacy .doc is not directly readable. Please upload .docx or paste text."
       } else if (lower.endsWith(".pdf")) {
         text = await extractPdfTextFromBuffer(buffer, file.name)
-      } else if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
-        warning = "PowerPoint text extraction is limited. Please paste relevant text manually."
-      } else {
-        warning = "Unsupported type for text extraction. Please paste the content manually."
       }
     } catch (parseError) {
       console.error("extract-text parse warning:", parseError)

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint, uploadProblem } from "@/lib/upload-rules"
 
 export type ReferenceMaterial = {
   type: "link" | "file"
@@ -16,8 +17,6 @@ export type ReferenceMaterial = {
 }
 
 type InternalItem = ReferenceMaterial & { id: string; uploading?: boolean }
-
-const MAX_UPLOAD_SIZE_BYTES = 20 * 1024 * 1024
 
 function toPublicMaterial({ id, uploading, ...rest }: InternalItem): ReferenceMaterial {
   void id
@@ -128,8 +127,9 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
 
     setUploadError(null)
 
-    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-      setUploadError("File is too large. Maximum size is 20MB.")
+    const problem = uploadProblem(file, "document")
+    if (problem) {
+      setUploadError(problem)
       return
     }
 
@@ -139,17 +139,14 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
       { id, type: "file", label: file.name, url: "", created_at: new Date().toISOString(), uploading: true },
     ])
 
-    try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("folder", `reference-materials/${agencyId}${projectId ? `/${projectId}` : ""}`)
-      const res = await fetch("/api/upload", { method: "POST", body: formData })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || "Upload failed")
-      commit((prev) => prev.map((item) => (item.id === id ? { ...item, url: data.url, uploading: false } : item)))
-    } catch (err) {
+    const sent = await sendUpload<{ url: string }>("/api/upload", file, "document", {
+      folder: `reference-materials/${agencyId}${projectId ? `/${projectId}` : ""}`,
+    })
+    if (sent.ok) {
+      commit((prev) => prev.map((item) => (item.id === id ? { ...item, url: sent.data.url, uploading: false } : item)))
+    } else {
       commit((prev) => prev.filter((item) => item.id !== id))
-      setUploadError(err instanceof Error ? err.message : "Upload failed")
+      setUploadError(sent.message)
     }
   }
 
@@ -198,14 +195,15 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
           Upload File
           <input
             type="file"
-            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,image/jpeg,image/png"
+            accept={uploadAccept("document")}
             className="hidden"
             onChange={handleFileSelect}
           />
         </label>
       </div>
 
-      {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+      <p className="font-mono text-2xs text-foreground-muted">{uploadHint("document")}</p>
+      {uploadError && <p role="alert" className="text-xs text-red-400">{uploadError}</p>}
 
       {items.length > 0 && (
         <div className="space-y-2">

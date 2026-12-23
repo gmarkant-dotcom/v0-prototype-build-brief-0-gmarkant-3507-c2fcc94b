@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -179,20 +180,9 @@ export default function PartnerLegalPage() {
 
     let url = ""
     try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("docId", "coi")
-
-      const response = await fetch("/api/partner/documents/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      const payload = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(payload?.error || "Upload failed")
-      }
-      url = String(payload?.url || "")
+      const sent = await sendUpload<{ url?: string }>("/api/partner/documents/upload", file, "document", { docId: "coi" })
+      if (!sent.ok) throw new Error(sent.message)
+      url = String(sent.data.url || "")
       if (!url) {
         throw new Error("Upload succeeded but no file URL was returned")
       }
@@ -389,6 +379,7 @@ export default function PartnerLegalPage() {
                   ? "Your certificate is saved. Only you can open it here; agencies see that you have one."
                   : "Upload the certificate your insurance broker issued. Only you can open it here; agencies see that you have one."}
               </p>
+              <p className="text-xs text-vendor-muted mt-1">{uploadHint("document")}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {coiSaved && <span className="text-xs font-medium text-success">Saved</span>}
@@ -405,7 +396,7 @@ export default function PartnerLegalPage() {
                   e.target.value = ""
                   if (file) handleCoiUpload(file)
                 }}
-                accept=".pdf,.docx,.pptx"
+                accept={uploadAccept("document")}
                 className="sr-only"
                 tabIndex={-1}
                 aria-label="Certificate of insurance file"

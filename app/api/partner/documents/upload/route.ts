@@ -123,8 +123,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("[api] failure", { route, method: "POST", code: 500, message })
-    // Surface the real failure reason (e.g. a put() error) instead of a generic string that
-    // hides what actually broke - this is what made the original bug hard to diagnose.
-    return NextResponse.json({ error: message || "Upload failed" }, { status: 500 })
+    // The reason is in the log above, and is not for the person uploading.
+    return NextResponse.json({ error: "Upload failed" }, { status: 500 })
   }
 }

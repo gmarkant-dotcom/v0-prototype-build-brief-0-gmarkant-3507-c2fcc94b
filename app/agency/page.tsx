@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { isActivePartnership, isPendingPoolColumn, partnershipPoolColumn } from "@/lib/partnership-state"
 import { usePaidUser } from "@/contexts/paid-user-context"
@@ -381,11 +382,8 @@ function AgencyRFPContent() {
   const [briefFileName, setBriefFileName] = useState("")
   const [briefSourceText, setBriefSourceText] = useState("")
   const [selectedRfpTemplate, setSelectedRfpTemplate] = useState<string | null>(null)
-  const [selectedSowTemplate, setSelectedSowTemplate] = useState<string | null>(null)
   const [uploadedRfpTemplate, setUploadedRfpTemplate] = useState<{ name: string; url: string } | null>(null)
-  const [uploadedSowTemplate, setUploadedSowTemplate] = useState<{ name: string; url: string } | null>(null)
   const [isUploadingRfpTemplate, setIsUploadingRfpTemplate] = useState(false)
-  const [isUploadingSowTemplate, setIsUploadingSowTemplate] = useState(false)
   /** Extracted text from uploaded RFP output template (drives AI structure) */
   const [templateSourceText, setTemplateSourceText] = useState("")
   const [briefUploadError, setBriefUploadError] = useState<string | null>(null)
@@ -727,6 +725,7 @@ function AgencyRFPContent() {
   // Handle client brief file: server-side text extraction only (no blob preview — private store URLs are not iframe-safe)
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ""
     if (!file) return
     if (!checkFeatureAccess("file uploads")) return
     setBriefUploadError(null)
@@ -736,15 +735,9 @@ function AgencyRFPContent() {
     setBriefSourceText("")
     setIsExtractingBrief(true)
     try {
-      const extractForm = new FormData()
-      extractForm.append("file", file)
-
-      const extractRes = await fetch("/api/documents/extract-text", { method: "POST", body: extractForm })
-
-      const payload = await extractRes.json().catch(() => ({}))
-      if (!extractRes.ok) {
-        throw new Error(payload?.error || "Could not read this file")
-      }
+      const read = await sendUpload<{ text?: string; warning?: string | null }>("/api/documents/extract-text", file, "text")
+      if (!read.ok) throw new Error(read.message)
+      const payload = read.data
       setBriefExtractWarning(typeof payload?.warning === "string" ? payload.warning : null)
       setBriefSourceText((payload.text || "").toString())
     } catch (err) {
@@ -801,16 +794,9 @@ function AgencyRFPContent() {
     setRfpTemplateExtractWarning(null)
     setIsUploadingRfpTemplate(true)
     try {
-      const extractFd = new FormData()
-      extractFd.append("file", file)
-      const extractRes = await fetch("/api/documents/extract-text", {
-        method: "POST",
-        body: extractFd,
-      })
-      const extractPayload = await extractRes.json().catch(() => ({}))
-      if (!extractRes.ok) {
-        throw new Error(extractPayload?.error || "Could not read template text")
-      }
+      const read = await sendUpload<{ text?: string; warning?: string | null }>("/api/documents/extract-text", file, "text")
+      if (!read.ok) throw new Error(read.message)
+      const extractPayload = read.data
 
       setUploadedRfpTemplate({ name: file.name, url: "" })
       const warning = typeof extractPayload?.warning === "string" ? extractPayload.warning : null
@@ -1444,11 +1430,8 @@ function AgencyRFPContent() {
     setBriefSourceText("")
     setTemplateSourceText("")
     setSelectedRfpTemplate(null)
-    setSelectedSowTemplate(null)
     setUploadedRfpTemplate(null)
-    setUploadedSowTemplate(null)
     setIsUploadingRfpTemplate(false)
-    setIsUploadingSowTemplate(false)
     setRfpTemplateUploadError(null)
     setBriefUploadError(null)
     setUploadMethod(null)
@@ -1838,7 +1821,7 @@ function AgencyRFPContent() {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.pages,.key"
+                        accept={uploadAccept("text")}
                         onChange={handleFileChange}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
@@ -1848,7 +1831,7 @@ function AgencyRFPContent() {
                       <div className="font-display font-bold text-foreground mb-1">
                         Drop your file here
                       </div>
-                      <div className="font-mono text-2xs text-foreground-muted">PDF, Word, PowerPoint, or text - click to browse (max 50MB)</div>
+                      <div className="font-mono text-2xs text-foreground-muted">{uploadHint("text")} Click to browse.</div>
                     </label>
                   )}
                   
@@ -2026,7 +2009,7 @@ function AgencyRFPContent() {
               audience="request"
             />
 
-            {/* Output format template + SOW (RFP format drives Generate Master RFP) */}
+            {/* Output format template (drives Generate Master RFP) */}
             <GlassCard>
               <GlassCardHeader
                 label="Step 1b"
@@ -2034,7 +2017,7 @@ function AgencyRFPContent() {
                 description="Upload a Word/PDF structure, or generate a layout with AI. The Master RFP step maps your client brief into this format (sections, headings, tone)."
               />
 
-              <div className="grid grid-cols-2 gap-6 mt-4">
+              <div className="mt-4">
                 <div>
                   <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
                     RFP output template
@@ -2070,89 +2053,6 @@ function AgencyRFPContent() {
                     generatedTemplateText={templateSourceText}
                     isTemplateReady={aiTemplateGenerated}
                   />
-                </div>
-
-                <div>
-                  <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
-                    SOW Template
-                  </label>
-                  <div className="space-y-2">
-                    {(isDemoMode() ? demoTemplates : []).filter(t => t.type === "sow").map((template) => (
-                      <button
-                        key={template.id}
-                        onClick={() => setSelectedSowTemplate(template.id === selectedSowTemplate ? null : template.id)}
-                        className={cn(
-                          "w-full text-left p-3 rounded-lg border transition-colors flex items-center gap-3",
-                          selectedSowTemplate === template.id
-                            ? "border-accent bg-accent/10"
-                            : "border-border hover:border-white/30"
-                        )}
-                      >
-                        <FileText className="w-5 h-5 text-blue-400" />
-                        <div className="flex-1">
-                          <div className="font-display font-bold text-sm text-foreground">{template.name}</div>
-                          <div className="font-mono text-2xs text-foreground-muted">From Documents Library</div>
-                        </div>
-                        {selectedSowTemplate === template.id && <Check className="w-4 h-4 text-accent" />}
-                      </button>
-                    ))}
-                    {/* Uploaded SOW Template */}
-                    {uploadedSowTemplate && (
-                      <button
-                        onClick={() => {
-                          setSelectedSowTemplate('uploaded')
-                        }}
-                        className={cn(
-                          "w-full text-left p-3 rounded-lg border transition-colors flex items-center gap-3",
-                          selectedSowTemplate === 'uploaded'
-                            ? "border-accent bg-accent/10"
-                            : "border-border hover:border-white/30"
-                        )}
-                      >
-                        <FileText className="w-5 h-5 text-success" />
-                        <div className="flex-1">
-                          <div className="font-display font-bold text-sm text-foreground">{uploadedSowTemplate.name}</div>
-                          <div className="font-mono text-2xs text-foreground-muted">Uploaded Template</div>
-                        </div>
-                        {selectedSowTemplate === 'uploaded' && <Check className="w-4 h-4 text-accent" />}
-                      </button>
-                    )}
-                    <label className="w-full text-left p-3 rounded-lg border border-dashed border-border hover:border-accent/50 transition-colors flex items-center gap-3 cursor-pointer">
-                      <input
-                        type="file"
-                        accept=".pdf,.doc,.docx,.pptx"
-                        className="sr-only"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0]
-                          if (!file) return
-                          if (!checkFeatureAccess("file uploads")) return
-                          setIsUploadingSowTemplate(true)
-                          try {
-                            // Keep this page resilient by storing selected template locally.
-                            // Stage 01 only needs the chosen format metadata at this point.
-                            setUploadedSowTemplate({ name: file.name, url: "" })
-                            setSelectedSowTemplate('uploaded')
-                          } catch (error) {
-                            console.error('Upload error:', error)
-                          } finally {
-                            e.target.value = ""
-                            setIsUploadingSowTemplate(false)
-                          }
-                        }}
-                      />
-                      {isUploadingSowTemplate ? (
-                        <>
-                          <Loader2 className="w-5 h-5 text-accent animate-spin" />
-                          <span className="font-mono text-xs text-accent">Reading...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-5 h-5 text-foreground-muted" />
-                          <span className="font-mono text-xs text-foreground-muted">Upload New Template</span>
-                        </>
-                      )}
-                    </label>
-                  </div>
                 </div>
               </div>
             </GlassCard>

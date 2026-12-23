@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { cn, normalizeMeetingUrlForHref, formatSubmittedAt, formatRelativeTime } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
 import { buildBidTimeline } from "@/lib/bid-timeline"
 import { displayFilenameFromBlobUrl, isVercelBlobStorageUrl } from "@/lib/vercel-blob-url"
@@ -1213,12 +1214,9 @@ export default function PartnerRfpDetailPage() {
     setUploadingId(draftId)
     setSubmitError(null)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      fd.append("inboxId", id)
-      const res = await fetch("/api/partner/rfp-bid/upload", { method: "POST", body: fd })
-      const result = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error((result?.error as string) || "Upload failed")
+      const sent = await sendUpload<{ url: string; filename?: string }>("/api/partner/rfp-bid/upload", file, "document", { inboxId: id })
+      if (!sent.ok) throw new Error(sent.message)
+      const result = sent.data
       updateDraft(draftId, {
         storedUrl: result.url as string,
         fileName: (result.filename as string) || file.name,
@@ -2186,7 +2184,7 @@ export default function PartnerRfpDetailPage() {
                             fileRefs.current[d.id] = el
                           }}
                           type="file"
-                          accept=".pdf,.pptx,.docx"
+                          accept={uploadAccept("document")}
                           className="sr-only"
                           onChange={(e) => void onFileForDraft(d.id, e)}
                         />
@@ -2213,8 +2211,9 @@ export default function PartnerRfpDetailPage() {
                             </>
                           )}
                         </Button>
+                        <p className="mt-1.5 text-xs text-vendor-muted">{uploadHint("document")}</p>
                         {d.storedUrl && d.source === "file" && (
-                          <span className="ml-3 inline-flex items-center gap-2 text-sm text-success">
+                          <span className="mt-1.5 inline-flex items-center gap-2 text-sm text-success">
                             <CheckCircle className="w-4 h-4 shrink-0 text-success" aria-hidden />
                             <span>
                               <span className="font-medium text-vendor-foreground">{d.fileName || "Uploaded file"}</span>

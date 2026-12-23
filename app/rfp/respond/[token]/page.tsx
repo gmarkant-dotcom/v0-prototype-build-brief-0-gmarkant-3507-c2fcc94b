@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { HolographicBlobs } from "@/components/holographic-blobs"
 import { formatSubmittedAt, cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { buildBidTimeline } from "@/lib/bid-timeline"
 import { SwitchAccountButton } from "@/components/switch-account-button"
 import { readJourney, withJourney } from "@/lib/auth-journey"
@@ -399,15 +400,9 @@ export default function GuestRfpRespondPage() {
       setUploadError(null)
       setUploading(true)
       try {
-        const formData = new FormData()
-        formData.append("file", file)
-        formData.append("token", token)
-        const res = await fetch("/api/rfp/guest/upload", { method: "POST", body: formData })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(data?.error || "Upload failed")
-        setAttachments((prev) => [...prev, { type: "file", url: data.url, label: data.filename }])
-      } catch (err) {
-        setUploadError(err instanceof Error ? err.message : "Upload failed")
+        const sent = await sendUpload<{ url: string; filename: string }>("/api/rfp/guest/upload", file, "document", { token })
+        if (sent.ok) setAttachments((prev) => [...prev, { type: "file", url: sent.data.url, label: sent.data.filename }])
+        else setUploadError(sent.message)
       } finally {
         setUploading(false)
       }
@@ -1247,13 +1242,14 @@ export default function GuestRfpRespondPage() {
                       {uploading ? "Uploading…" : "Attach Files"}
                       <input
                         type="file"
-                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,image/jpeg,image/png"
+                        accept={uploadAccept("document")}
                         className="hidden"
                         onChange={handleFileSelect}
                       />
                     </label>
                 </div>
-                {uploadError && <p className="text-xs text-red-400 mt-2">{uploadError}</p>}
+                <p className="text-xs text-foreground-muted mt-2">{uploadHint("document")}</p>
+                {uploadError && <p role="alert" className="text-xs text-red-400 mt-2">{uploadError}</p>}
 
                 {attachments.length > 0 && (
                     <div className="mt-3 space-y-2">

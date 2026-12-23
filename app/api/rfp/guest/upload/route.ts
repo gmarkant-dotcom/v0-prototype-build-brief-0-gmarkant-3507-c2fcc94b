@@ -2,51 +2,9 @@ import { put } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { logSafeError } from "@/lib/server/log-safe-error"
+import { uploadProblem } from "@/lib/upload-rules"
 
 export const dynamic = "force-dynamic"
-
-const ALLOWED_GUEST_UPLOAD_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-])
-
-const EXTENSION_TO_MIME: Record<string, string> = {
-  ".pdf": "application/pdf",
-  ".doc": "application/msword",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-}
-
-const MAX_GUEST_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024
-
-function validateGuestUploadFile(file: File): { ok: true } | { ok: false; message: string } {
-  if (!file) return { ok: false, message: "No file provided." }
-  if (file.size > MAX_GUEST_UPLOAD_SIZE_BYTES) {
-    return { ok: false, message: "File is too large. Maximum size is 10MB." }
-  }
-  let effectiveType = file.type
-  if (!effectiveType || !ALLOWED_GUEST_UPLOAD_MIME_TYPES.has(effectiveType)) {
-    const lower = file.name.toLowerCase()
-    const ext = Object.keys(EXTENSION_TO_MIME).find((e) => lower.endsWith(e))
-    if (ext) effectiveType = EXTENSION_TO_MIME[ext]
-  }
-  if (!effectiveType || !ALLOWED_GUEST_UPLOAD_MIME_TYPES.has(effectiveType)) {
-    return {
-      ok: false,
-      message: "Only PDF, DOC, DOCX, JPEG, PNG, GIF, or WebP files up to 10MB are allowed.",
-    }
-  }
-  return { ok: true }
-}
 
 /** Strips path separators so a guest-supplied filename can't escape the token's blob prefix. */
 function sanitizeFilename(name: string): string {
@@ -91,12 +49,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid or expired invitation link" }, { status: 400 })
     }
 
-    const validation = validateGuestUploadFile(file)
-    if (!validation.ok) {
-      return NextResponse.json({ error: validation.message }, { status: 400 })
+    const problem = uploadProblem(file, "document")
+    if (problem) {
+      return NextResponse.json({ error: problem }, { status: 400 })
     }
 
-    const filename = sanitizeFilename(file.name)
+    // Numbered, so a second file with the same name does not collide with the first.
+    const filename = `${Date.now()}-${sanitizeFilename(file.name)}`
     const blob = await put(`rfp-guest-uploads/${token}/${filename}`, file, { access: "private" })
 
     // The stored path contains the link's token, so it is not logged.

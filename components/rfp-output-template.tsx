@@ -5,6 +5,7 @@ import { Upload, Sparkles, FileText, Plus, Loader2, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
+import { uploadAccept } from "@/lib/upload-rules"
 
 export type OutputTemplateMode = "upload" | "ai"
 export type TemplateStyle = "formal" | "lean" | "creative"
@@ -113,7 +114,7 @@ export function RfpOutputTemplate({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+        accept={uploadAccept("text")}
         className="sr-only"
         onChange={(e) => {
           const file = e.target.files?.[0]

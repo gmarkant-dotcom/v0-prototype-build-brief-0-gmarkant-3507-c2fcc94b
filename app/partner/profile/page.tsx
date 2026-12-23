@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { Camera, Loader2, Zap } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
@@ -469,13 +470,9 @@ export default function PartnerProfilePage() {
     setUploadingLogo(true)
     setUploadError(null)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      fd.append("folder", "partner-logos")
-      const res = await fetch("/api/upload", { method: "POST", body: fd })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || "Failed to upload logo")
-      setCompanyLogoUrl(payload.url || "")
+      const sent = await sendUpload<{ url?: string }>("/api/upload", file, "image", { folder: "partner-logos" })
+      if (!sent.ok) throw new Error(sent.message)
+      setCompanyLogoUrl(sent.data.url || "")
       if (typeof window !== "undefined" && (window as any).__ligamentRefreshAvatar) {
         ;(window as any).__ligamentRefreshAvatar()
       }
@@ -798,9 +795,10 @@ export default function PartnerProfilePage() {
                 type="file"
                 ref={fileRef}
                 className="sr-only"
-                accept=".png,.jpg,.jpeg,.webp"
+                accept={uploadAccept("image")}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
+                  e.target.value = ""
                   if (file) uploadLogo(file)
                 }}
               />
@@ -813,7 +811,7 @@ export default function PartnerProfilePage() {
                 {uploadingLogo ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Camera className="w-4 h-4 mr-2" />}
                 Upload logo
               </Button>
-              <p className="text-xs text-vendor-muted">PNG, JPG, or WebP. Shown in your sidebar and on your public profile.</p>
+              <p className="text-xs text-vendor-muted">{uploadHint("image")} Agencies see it next to your name.</p>
             </div>
           </div>
 

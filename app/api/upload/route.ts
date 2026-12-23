@@ -77,7 +77,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid folder' }, { status: 400 })
     }
 
-    const validation = validateUploadFile(file)
+    // A logo goes to a bucket anyone can read, so nothing but an image may go there.
+    const validation = validateUploadFile(file, routing.storage === 'supabase-avatar' ? 'image' : 'document')
     if (!validation.ok) {
       return NextResponse.json({ error: validation.message }, { status: 400 })
     }

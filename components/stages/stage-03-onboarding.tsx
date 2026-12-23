@@ -1072,12 +1072,9 @@ export function Stage03Onboarding() {
             <div className="mt-4">
               <FileUpload
                 folder="agency-onboarding"
-                maxSize={25}
-                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
                 onUploadComplete={handleUploadComplete}
                 onUploadError={(error) => console.error(error)}
                 label="Drop file here or click to browse"
-                description="PDF, DOC, or image files up to 25MB"
               />
             </div>
             <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-border">

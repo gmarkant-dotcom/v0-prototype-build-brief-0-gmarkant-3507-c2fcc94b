@@ -25,6 +25,7 @@ import { isDemoMode } from "@/lib/demo-data"
 import { lightningNotEmailed } from "@/lib/email-outcome-copy"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { AlertTriangle, Zap, Plus, Trash2, Check, X, FolderOpen, Copy, Send, ChevronDown, ChevronUp, Upload, Sparkles } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -359,11 +360,9 @@ function MagicRfpContent() {
     setBriefUploadError(null)
     setIsUploadingBrief(true)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      const res = await fetch("/api/documents/extract-text", { method: "POST", body: fd })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || "Could not read brief text")
+      const read = await sendUpload<{ text?: string }>("/api/documents/extract-text", file, "text")
+      if (!read.ok) throw new Error(read.message)
+      const payload = read.data
       setBrief((prev) => ({ ...prev, scopeDescription: (payload.text || "").toString() }))
       setBriefImportedMessage(true)
     } catch (err) {
@@ -445,11 +444,9 @@ function MagicRfpContent() {
     setTemplateExtractWarning(null)
     setIsUploadingTemplate(true)
     try {
-      const extractFd = new FormData()
-      extractFd.append("file", file)
-      const extractRes = await fetch("/api/documents/extract-text", { method: "POST", body: extractFd })
-      const extractPayload = await extractRes.json().catch(() => ({}))
-      if (!extractRes.ok) throw new Error(extractPayload?.error || "Could not read template text")
+      const read = await sendUpload<{ text?: string; warning?: string | null }>("/api/documents/extract-text", file, "text")
+      if (!read.ok) throw new Error(read.message)
+      const extractPayload = read.data
 
       setUploadedTemplate({ name: file.name, url: "" })
       const warning = typeof extractPayload?.warning === "string" ? extractPayload.warning : null
@@ -915,13 +912,13 @@ function MagicRfpContent() {
                       <div>
                         <div className="font-display font-bold text-sm text-foreground">Client Brief</div>
                         <p className="font-mono text-2xs text-foreground-muted mt-0.5 mb-3">
-                          Help structure your brief
+                          Help structure your brief. {uploadHint("text")}
                         </p>
 
                         <input
                           ref={briefFileInputRef}
                           type="file"
-                          accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                          accept={uploadAccept("text")}
                           className="sr-only"
                           onChange={(e) => {
                             const file = e.target.files?.[0]

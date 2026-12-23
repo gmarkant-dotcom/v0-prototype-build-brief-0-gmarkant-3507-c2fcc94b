@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { createClient } from "@/lib/supabase/client"
 import { useSelectedProject } from "@/contexts/selected-project-context"
 import { InlineProjectSelector } from "@/components/agency-project-selector"
@@ -385,11 +386,9 @@ function BriefInterpretationContent() {
     setBriefSourceText("")
     setIsExtractingBrief(true)
     try {
-      const form = new FormData()
-      form.append("file", file)
-      const res = await fetch("/api/documents/extract-text", { method: "POST", body: form })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || "Could not read this file")
+      const read = await sendUpload<{ text?: string; warning?: string | null }>("/api/documents/extract-text", file, "text")
+      if (!read.ok) throw new Error(read.message)
+      const payload = read.data
       setBriefExtractWarning(typeof payload?.warning === "string" ? payload.warning : null)
       setBriefSourceText((payload.text || "").toString())
     } catch (err) {
@@ -597,7 +596,7 @@ function BriefInterpretationContent() {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                        accept={uploadAccept("text")}
                         onChange={handleFileChange}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
@@ -605,7 +604,7 @@ function BriefInterpretationContent() {
                         <Upload className="w-8 h-8 text-accent" />
                       </div>
                       <div className="font-display font-bold text-foreground mb-1">Drop your file here</div>
-                      <div className="font-mono text-2xs text-foreground-muted">PDF, Word, PowerPoint, or text - click to browse (max 50MB)</div>
+                      <div className="font-mono text-2xs text-foreground-muted">{uploadHint("text")} Click to browse.</div>
                     </label>
                     {briefUploadError && (
                       <div className="mt-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-300">

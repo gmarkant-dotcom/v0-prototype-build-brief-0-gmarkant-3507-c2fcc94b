@@ -7,6 +7,7 @@ import { Loader2, Upload, ExternalLink, Trash2, FileText } from "lucide-react"
 import { MOMENTARY_ACTION_DARK } from "@/lib/interactive-styles"
 import { CLIENT_DOCUMENT_SECTION, DEFAULT_LIBRARY_KIND } from "@/lib/library-documents"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 
 export type ClientDocument = {
   id: string
@@ -127,15 +128,12 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
     setBusy(true)
     setError(null)
     try {
-      const form = new FormData()
-      form.append("file", file)
-      form.append("folder", "agency-library")
-      const upload = await fetch("/api/upload", { method: "POST", body: form, credentials: "same-origin" })
-      const uploaded = await upload.json().catch(() => ({}))
-      if (!upload.ok || !uploaded?.url) {
-        setError((uploaded?.error as string) || "Upload failed.")
+      const sent = await sendUpload<{ url: string; pathname?: string }>("/api/upload", file, "document", { folder: "agency-library" })
+      if (!sent.ok) {
+        setError(sent.message)
         return
       }
+      const uploaded = sent.data
       // NOTE (reported, not fixed here): the blob is written before this row is. A rejected
       // insert therefore leaves the uploaded object in storage with no row pointing at it.
       // Every failed save before this fix did exactly that. Deleting orphans is out of scope for
@@ -261,6 +259,7 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
         <input
           ref={fileRef}
           type="file"
+          accept={uploadAccept("document")}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0]
@@ -270,7 +269,8 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
         />
       </div>
 
-      {error && <p className="font-mono text-2xs text-destructive">{error}</p>}
+      <p className="font-mono text-2xs text-foreground-muted">{uploadHint("document")}</p>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { Loader2, Upload, ExternalLink, Trash2 } from "lucide-react"
 import { isClientScopedDocument } from "@/lib/library-documents"
 import { BidFormCollapsibleSection } from "@/components/bid-form-collapsible-section"
 import { cn } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { LIBRARY_CLIENT_DOCS_EMPTY } from "@/lib/agency-empty-copy"
 
 type LibraryRow = {
@@ -158,12 +159,14 @@ export function AgencyDocumentLibraryManager() {
     setPendingKind(key)
     setError(null)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      fd.append("folder", "agency-library")
-      const up = await fetch("/api/upload", { method: "POST", body: fd, credentials: "same-origin" })
-      const upData = await up.json().catch(() => ({}))
-      if (!up.ok) throw new Error(upData?.error || "Upload failed")
+      const sent = await sendUpload<{ url: string; pathname: string; filename: string; contentType: string; size: number }>(
+        "/api/upload",
+        file,
+        "document",
+        { folder: "agency-library" }
+      )
+      if (!sent.ok) throw new Error(sent.message)
+      const upData = sent.data
 
       const label = forms[key]?.label?.trim() || file.name
       const res = await fetch("/api/agency/library-documents", {
@@ -286,10 +289,10 @@ export function AgencyDocumentLibraryManager() {
           <div className="flex flex-wrap gap-2 items-center">
             <label className="inline-flex items-center gap-2 text-xs text-foreground/90 cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
-              <span>PDF / DOCX</span>
+              <span>Upload a file</span>
               <input
                 type="file"
-                accept=".pdf,.docx"
+                accept={uploadAccept("document")}
                 className="sr-only"
                 disabled={busy}
                 onChange={(e) => {
@@ -299,6 +302,7 @@ export function AgencyDocumentLibraryManager() {
                 }}
               />
             </label>
+            <span className="text-2xs text-foreground-muted">{uploadHint("document")}</span>
           </div>
           <div className="flex gap-2">
             <Input

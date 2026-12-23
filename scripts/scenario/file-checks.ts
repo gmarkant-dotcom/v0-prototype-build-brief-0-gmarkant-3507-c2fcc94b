@@ -5,6 +5,7 @@
  * The vendors made here are companies of the new kind: their company id is not a person's id.
  */
 import { attachmentHref } from "../../lib/bid-shared"
+import { MAX_UPLOAD_BYTES, UPLOAD_LIMIT_TEXT } from "../../lib/upload-rules"
 import type { Actor } from "./actors"
 import type { Check, Ctx } from "./scenario"
 import { fail, notRun, pass } from "./checks"
@@ -226,4 +227,40 @@ const libraryAndInsurance: Check = {
   },
 }
 
-export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance]
+const refusedInWords: Check = {
+  id: "files.refused-in-words",
+  says: "A file that is too large, empty or of the wrong type is refused in words, on every upload; two files with one name both arrive",
+  check: async (c) => {
+    const { token } = await guestInvite(c, "file-limit", "Costume fitting")
+    const inboxId = c.ids.inboxV1
+    const routes: [name: string, who: Who, path: string, fields: Record<string, string>][] = [
+      ["guest", null, "/api/rfp/guest/upload", { token }],
+      ["library", "agencyAdmin", "/api/upload", { folder: "agency-library" }],
+      ["logo", "agencyAdmin", "/api/upload", { folder: "agency-logos" }],
+      ["certificate", c.actors.vendor1, "/api/partner/documents/upload", { docId: "coi" }],
+      ["brief", "agencyAdmin", "/api/documents/extract-text", {}],
+    ]
+    if (inboxId) routes.push(["bid", c.actors.vendor1, "/api/partner/rfp-bid/upload", { inboxId }])
+    const bad: [name: string, file: Blob, as: string, words: RegExp][] = [
+      ["too large", new Blob([new Uint8Array(MAX_UPLOAD_BYTES + 1)]), "large.pdf", new RegExp(`limit is ${UPLOAD_LIMIT_TEXT}|not a type`)],
+      ["empty", new Blob([]), "empty.pdf", /is empty/],
+      ["a program", new Blob(["MZ"]), "setup.exe", /not a type we can take/],
+    ]
+    const problems: string[] = []
+    for (const [name, who, path, fields] of routes) {
+      for (const [what, blob, as, words] of bad) {
+        const form = new FormData()
+        for (const [k, v] of Object.entries(fields)) form.append(k, v)
+        form.append("file", blob, as)
+        const res = await c.attemptAs(actorOf(c, who), "POST", path, form)
+        if (res.json?.url) c.manifest.blobUrls.push(res.json.url)
+        if (res.status !== 400 || !words.test(String(res.json?.error))) problems.push(`${name}, ${what}: ${res.status} ${String(res.json?.error ?? "").slice(0, 60)}`)
+      }
+    }
+    const twice = [await store(c, null, "/api/rfp/guest/upload", pdf(c, "same", { token })), await store(c, null, "/api/rfp/guest/upload", pdf(c, "same", { token }))]
+    if (twice[0] === twice[1]) problems.push("two files with one name became one")
+    return problems.length ? fail(problems.join("; ")) : pass(`${routes.length * bad.length} files refused`)
+  },
+}
+
+export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance, refusedInWords]

@@ -23,6 +23,7 @@ import { usePaidUser } from "@/contexts/paid-user-context"
 import { EmptyState } from "@/components/empty-state"
 import { createClient } from "@/lib/supabase/client"
 import { cn, normalizeMeetingUrlForHref } from "@/lib/utils"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { Loader2, Send, Link2, Upload, Plus, Trash2, CheckCircle } from "lucide-react"
 
@@ -316,21 +317,9 @@ export function Stage03OnboardingWorkflow() {
     setUploadingAttach(localId)
     setError(null)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      fd.append("folder", "onboarding-project")
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: fd,
-        credentials: "same-origin",
-      })
-      const data = (await res.json().catch(() => ({}))) as { error?: string; url?: string }
-      if (!res.ok) {
-        throw new Error(data?.error || `Upload failed (${res.status})`)
-      }
-      if (!data.url) {
-        throw new Error("Upload succeeded but no file URL was returned")
-      }
+      const sent = await sendUpload<{ url: string }>("/api/upload", file, "document", { folder: "onboarding-project" })
+      if (!sent.ok) throw new Error(sent.message)
+      const data = sent.data
       setProjectItems((prev) =>
         prev.map((p) =>
           p.localId === localId
@@ -904,7 +893,7 @@ export function Stage03OnboardingWorkflow() {
                           attachFileInputRefs.current[p.localId] = el
                         }}
                         type="file"
-                        accept=".pdf,.docx"
+                        accept={uploadAccept("document")}
                         className="sr-only"
                         aria-label="Choose project document file"
                         disabled={uploadingAttach === p.localId}
@@ -937,6 +926,7 @@ export function Stage03OnboardingWorkflow() {
                           Uploaded
                         </span>
                       )}
+                      <p className="basis-full text-2xs text-foreground-muted">{uploadHint("document")}</p>
                     </div>
                   )}
                 </div>

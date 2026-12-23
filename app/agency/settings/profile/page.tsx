@@ -21,6 +21,7 @@ import {
   withBusinessCriteriaDefaults,
 } from "@/lib/business-criteria"
 import { HelpTerm } from "@/components/help-term"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 
 const disciplines = [
   "Video Production",
@@ -313,13 +314,9 @@ export default function AgencyProfileSettingsPage() {
     setUploadingLogo(true)
     setMessage(null)
     try {
-      const fd = new FormData()
-      fd.append("file", file)
-      fd.append("folder", "agency-logos")
-      const res = await fetch("/api/upload", { method: "POST", body: fd })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload?.error || "Failed to upload logo")
-      setForm((prev) => ({ ...prev, company_logo_url: payload.url || prev.company_logo_url }))
+      const sent = await sendUpload<{ url?: string }>("/api/upload", file, "image", { folder: "agency-logos" })
+      if (!sent.ok) throw new Error(sent.message)
+      setForm((prev) => ({ ...prev, company_logo_url: sent.data.url || prev.company_logo_url }))
       setMessage("Logo uploaded.")
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Failed to upload logo.")
@@ -407,9 +404,10 @@ export default function AgencyProfileSettingsPage() {
                 type="file"
                 ref={fileRef}
                 className="sr-only"
-                accept=".png,.jpg,.jpeg,.webp"
+                accept={uploadAccept("image")}
                 onChange={(e) => {
                   const file = e.target.files?.[0]
+                  e.target.value = ""
                   if (file) uploadLogo(file)
                 }}
               />
@@ -417,6 +415,7 @@ export default function AgencyProfileSettingsPage() {
                 {uploadingLogo ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Camera className="w-4 h-4 mr-2" />}
                 Upload logo
               </Button>
+              <p className="text-xs text-foreground-muted">{uploadHint("image")}</p>
             </div>
           </div>
         </div>
