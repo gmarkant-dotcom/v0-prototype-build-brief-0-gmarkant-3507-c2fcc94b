@@ -11,6 +11,7 @@ import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { recordMilestone } from "@/lib/milestone-events"
 import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
 import { readTokenAttachedInboxId, resolveRecordForResponse } from "@/lib/server/rfp-record"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 export const dynamic = "force-dynamic"
 
@@ -470,7 +471,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             console.error("[api] bid award: G1-synthesized inbox lookup failed", {
               route,
               responseId: id,
-              token: tokenRow.token,
               message: synthErr.message,
               code: synthErr.code,
             })
@@ -670,11 +670,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
               })
             }
             const vendorIdentityClient = identityClient ?? supabase
-            const { data: matchedProfile, error: matchedProfileErr } = await vendorIdentityClient
+            const { data: profileRow, error: matchedProfileErr } = await vendorIdentityClient
               .from("profiles")
-              .select("id")
-              .ilike("email", vendorEmail)
+              .select("id, email")
+              .ilike("email", exactEmailIlike(vendorEmail))
               .maybeSingle()
+            const matchedProfile = sameEmail(profileRow?.email as string | null | undefined, vendorEmail) ? profileRow : null
             if (matchedProfileErr) {
               // Includes PGRST116 when two profiles share an address - visible now that the
               // read is not silently narrowed to one row by RLS. Non-fatal: the award falls

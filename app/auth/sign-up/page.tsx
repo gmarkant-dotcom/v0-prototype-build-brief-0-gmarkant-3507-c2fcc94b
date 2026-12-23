@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
+import { safeReturnPath } from "@/lib/safe-return-path"
 import { companyNameForSignup, normalizeCompanyName } from "@/lib/company-identity"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,7 +35,8 @@ function SignUpContent() {
   const searchParams = useSearchParams()
   const inviteToken = (searchParams.get("invite") || "").trim()
   const inviteType = (searchParams.get("invite_type") || "").trim().toLowerCase()
-  const nextPath = (searchParams.get("next") || "").trim()
+  // Only a path inside this site. /auth/callback checks it again when it comes back.
+  const nextPath = safeReturnPath((searchParams.get("next") || "").trim(), "")
   const prefillEmail = (searchParams.get("email") || "").trim().toLowerCase()
   const ndaRequired = searchParams.get("nda") === "required"
   const scopeName = (searchParams.get("scope") || "").trim()

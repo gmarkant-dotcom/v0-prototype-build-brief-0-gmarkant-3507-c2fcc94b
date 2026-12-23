@@ -4,6 +4,7 @@ import { useState, Suspense, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
+import { safeReturnPath } from "@/lib/safe-return-path"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LigamentLogo } from "@/components/ligament-logo"
@@ -13,7 +14,8 @@ import { Shield, ArrowRight, Loader2 } from "lucide-react"
 function MfaVerifyContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirect = searchParams.get("redirect") || ""
+  // Only a path inside this site; anything else falls back to the person's own portal.
+  const redirect = safeReturnPath(searchParams.get("redirect"), "")
   
   const [code, setCode] = useState("")
   const [loading, setLoading] = useState(false)

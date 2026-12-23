@@ -14,6 +14,7 @@ import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { INVOICE_CHECKS } from "./invoice-checks"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
+import { SECURITY_CHECKS } from "./security-checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 
@@ -110,9 +111,15 @@ export type Ctx = {
   repair(text: string): void
   /** Emails captured for this run, or null when capture is not available (remote target). */
   emails(): { subject: string | null; recipients: { field: string; address: string; decision: string }[] }[] | null
+  /** An address for one more fictional person of this run. Throws when the recipient list does not allow it. */
+  testAddress(suffix: string): string
+  /** One more fictional vendor, with its own company, signed in. Recorded, so clean removes it. */
+  addVendor(suffix: string, fullName: string, company: string): Promise<Actor>
+  /** `attempt` for a person who is not one of the five, or for nobody (null). */
+  attemptAs(actor: Actor | null, method: string, path: string, body?: unknown, opts?: { extraCookies?: string[]; logPath?: string }): Promise<ApiResult>
 }
 
-export type Step = { id: string; actor: ActorKey | "tool"; does: string; run: (c: Ctx) => Promise<void> }
+export type Step= { id: string; actor: ActorKey | "tool"; does: string; run: (c: Ctx) => Promise<void> }
 
 export type Expectation = {
   id: string
@@ -1510,6 +1517,8 @@ export const SCENARIO: Stage[] = [
       COMPANY_WIDE_MAIL,
       noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),
+      // Last: they add two people and send agency B more bids, which the counts above must not see.
+      ...SECURITY_CHECKS,
     ],
   },
 ]

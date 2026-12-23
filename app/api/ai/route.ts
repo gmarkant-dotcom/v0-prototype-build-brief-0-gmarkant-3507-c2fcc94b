@@ -2,6 +2,7 @@ import { streamText, convertToModelMessages, UIMessage } from 'ai'
 import { anthropic } from '@ai-sdk/anthropic'
 import { createClient } from '@/lib/supabase/server'
 import { agencyGateResponse } from '@/lib/api-auth'
+import { AI_CHAT_MAX_OUTPUT_TOKENS, checkAiChatMessages } from '@/lib/ai-chat-limits'
 
 export const maxDuration = 60
 
@@ -174,14 +175,24 @@ export async function POST(req: Request) {
   const refused = await agencyGateResponse(user.id, supabase)
   if (refused) return refused
 
-  const { messages, tool }: { messages: UIMessage[]; tool: keyof typeof SYSTEM_PROMPTS } = await req.json()
-  
-  const systemPrompt = SYSTEM_PROMPTS[tool] || SYSTEM_PROMPTS.rfp
-  
+  const body = (await req.json().catch(() => null)) as { messages?: unknown; tool?: unknown } | null
+  const checked = checkAiChatMessages(body?.messages)
+  if (!checked.ok) {
+    return Response.json({ error: checked.message }, { status: checked.status })
+  }
+  const messages = body?.messages as UIMessage[]
+  const tool = body?.tool
+
+  const systemPrompt =
+    typeof tool === 'string' && Object.hasOwn(SYSTEM_PROMPTS, tool)
+      ? SYSTEM_PROMPTS[tool as keyof typeof SYSTEM_PROMPTS]
+      : SYSTEM_PROMPTS.rfp
+
   const result = streamText({
     model: anthropic('claude-sonnet-4-6'),
     system: systemPrompt,
     messages: await convertToModelMessages(messages),
+    maxOutputTokens: AI_CHAT_MAX_OUTPUT_TOKENS,
     abortSignal: req.signal,
   })
 

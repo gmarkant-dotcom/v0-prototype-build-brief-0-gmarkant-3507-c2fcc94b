@@ -10,6 +10,7 @@ import {
   type OrgEmbed,
 } from "@/lib/org-contact"
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { cuePartnershipInvitations, type CueTarget } from "@/lib/broadcast-partnership-cue"
 import { resolveVendorOrgId } from "@/lib/server/vendor-org"
@@ -445,11 +446,12 @@ export async function POST(request: NextRequest) {
         }
         seenRecipientKeys.add(manualScopeKey)
 
-        const { data: existingProfile, error: existingProfileError } = await supabase
+        const { data: profileRow, error: existingProfileError } = await supabase
           .from("profiles")
           .select("id, email")
-          .ilike("email", email)
+          .ilike("email", exactEmailIlike(email))
           .maybeSingle<{ id: string; email: string | null }>()
+        const existingProfile = sameEmail(profileRow?.email, email) ? profileRow : null
 
         if (existingProfileError) {
           console.error("[broadcast-rfp] failed profile lookup for manual recipient", {

@@ -21,7 +21,8 @@ and the Supabase project is on your staging allow-list; production (`jtoyptxaqjc
 Agency A (an admin and a colleague who joins through the invitation flow), agency B, vendor 1 and
 vendor 2. All fictional: Harbor Pine Creative, Lantern Hill Studio, Copperline Production, Bluebird
 Post; client Larkspur Home Goods. Each run makes five new accounts whose organization id differs
-from their user id.
+from their user id. A smoke run that reaches `delivery` makes two more vendors, for the check on
+look-alike addresses.
 
 ## The stages
 
@@ -68,7 +69,14 @@ expected rows, notifications, activity events and captured emails exist, and tha
   once make one ledger entry, and nobody else can send, read, accept or change it (migration 129,
   `scripts/scenario/invoice-checks.ts`; NOT RUN before it is applied);
 - a document cannot be downloaded or deleted by someone outside its project (NOT RUN without a
-  staging Blob store; the check on the document row itself always runs).
+  staging Blob store; the check on the document row itself always runs);
+- at the last stage (`security-checks.ts`): two extra vendors whose addresses differ at one character,
+  one with an underscore, each see only their own request and bid; a mailbox connection is accepted
+  only from the person and browser that started it; a sign-in link only leads to a page of this site;
+  and each vendor on a shared project opens only files shared with its company or uploaded by it;
+- a company that has not paid cannot create a partnership directly in the database (migration 130).
+  NOT RUN until 130 is on staging. After that, run with `SCENARIO_EXPECT_130=yes`, so that a missing
+  or broken 130 is a FAIL instead.
 
 It exits 1 on any failure. Failures caused by a known, unfixed defect stay failing on purpose and
 are listed separately with the finding they come from. Where an attack succeeds, the tool repairs

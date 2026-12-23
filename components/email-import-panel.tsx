@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { Mail, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -10,6 +11,7 @@ import { cn, formatDateTime } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
 import { useUsageLimitModal } from "@/contexts/usage-limit-modal-context"
 import { PoolReviewRow, ReviewBadge } from "@/components/pool-review-row"
+import { mailboxConnectErrorMessage } from "@/lib/mailbox-connect-messages"
 
 type Provider = "google" | "microsoft"
 
@@ -190,6 +192,8 @@ interface EmailImportPanelProps {
 
 export function EmailImportPanel({ active, onDone, onImported }: EmailImportPanelProps) {
   const { guardAction, handleUsageLimitError } = useUsageLimitModal()
+  // Set by the mailbox connection when it did not finish.
+  const connectError = mailboxConnectErrorMessage(useSearchParams().get("email_error"))
   const [view, setView] = useState<View>("loading")
   const [connections, setConnections] = useState<Connections>(EMPTY_CONNECTIONS)
   const [scanResults, setScanResults] = useState<ScanResults>(null)
@@ -595,6 +599,12 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
       {view === "loading" && (
         <div className="flex items-center justify-center py-16">
           <Spinner className="w-6 h-6 text-accent" />
+        </div>
+      )}
+
+      {connectError && view !== "loading" && (
+        <div role="alert" className="mx-4 mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+          <p className="text-sm text-foreground">{connectError}</p>
         </div>
       )}
 

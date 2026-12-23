@@ -1,9 +1,12 @@
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
+import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
-import { displayFilenameFromBlobUrl, parseProjectBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { displayFilenameFromBlobUrl } from "@/lib/vercel-blob-url"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
+import { vendorFileDecision } from "@/lib/server/vendor-file-access"
+import { logSafeError } from "@/lib/server/log-safe-error"
 
 export const dynamic = "force-dynamic"
 
@@ -12,6 +15,10 @@ function safeDispositionFilename(name: string): string {
   return cleaned || "download"
 }
 
+/**
+ * Stream a stored file to a vendor: one that was shared with its company, or one it uploaded.
+ * Query: ?url=<encodeURIComponent(blobUrl)>. The rule is lib/server/vendor-file-access.ts.
+ */
 export async function GET(request: NextRequest) {
   try {
     const raw = request.nextUrl.searchParams.get("url")
@@ -32,11 +39,6 @@ export async function GET(request: NextRequest) {
     }
     blobUrl = ref.target
 
-    const parsedProject = parseProjectBlobPathFromUrl(blobUrl)
-    if (!parsedProject) {
-      return NextResponse.json({ error: "Unrecognized blob path" }, { status: 400 })
-    }
-
     const supabase = await createClient()
     const {
       data: { user },
@@ -48,26 +50,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Vendor only" }, { status: 403 })
     }
 
-    // 079: an organization column is not a user id. Reads scope to the caller's memberships.
-    const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
-
-    const { data: partnerships } = await supabase
-      .from("partnerships")
-      .select("id")
-      .in("vendor_org_id", callerOrgIds)
-    const partnershipIds = (partnerships || []).map((p) => p.id)
-    if (partnershipIds.length === 0) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json({ error: "Missing Supabase service configuration" }, { status: 500 })
     }
+    const service = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
 
-    const { data: assignment } = await supabase
-      .from("project_assignments")
-      .select("id")
-      .eq("project_id", parsedProject.projectId)
-      .in("partnership_id", partnershipIds)
-      .maybeSingle()
-
-    if (!assignment) {
+    // 079: an organization column is not a user id. Reads scope to the caller's memberships.
+    const orgIds = await resolveCallerOrgIds(user.id, supabase)
+    const decision = await vendorFileDecision({ session: supabase, service, userId: user.id, orgIds }, ref)
+    if (decision === "unknown_kind") {
+      return NextResponse.json({ error: "Unrecognized blob path" }, { status: 400 })
+    }
+    // 404, not 403, so the answer says nothing about what exists.
+    if (decision !== "allowed") {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
@@ -96,7 +91,7 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch (e) {
-    console.error("[partner/blob-download]", e)
+    console.error("[partner/blob-download]", logSafeError(e))
     return NextResponse.json({ error: "Failed to download" }, { status: 500 })
   }
 }

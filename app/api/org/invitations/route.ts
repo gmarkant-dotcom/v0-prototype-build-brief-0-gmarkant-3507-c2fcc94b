@@ -4,6 +4,7 @@ import { colleagueInvitationsEnabled } from "@/lib/feature-flags"
 import { resolveActingOrgId } from "@/lib/acting-org"
 import { loadOrgRole } from "@/lib/capabilities"
 import { hasLigamentAccount } from "@/lib/server/account-existence"
+import { exactEmailIlike } from "@/lib/email-match"
 import { buildColleagueInvitationEmail, sendTransactionalEmail } from "@/lib/email"
 import {
   INVITATION_TTL_DAYS,
@@ -217,7 +218,7 @@ export async function POST(request: NextRequest) {
       .update({ status: "expired", updated_at: nowIso })
       .eq("org_id", orgId)
       .eq("status", "pending")
-      .ilike("email", rawEmail)
+      .ilike("email", exactEmailIlike(rawEmail))
       .lte("expires_at", nowIso)
 
     if (sweepErr) {

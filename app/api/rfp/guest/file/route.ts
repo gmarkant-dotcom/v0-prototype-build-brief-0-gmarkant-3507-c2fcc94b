@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { displayFilenameFromBlobUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
+import { logSafeError } from "@/lib/server/log-safe-error"
 
 export const dynamic = "force-dynamic"
 
@@ -88,7 +89,7 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch (e) {
-    console.error("[rfp/guest/file]", e)
+    console.error("[rfp/guest/file]", logSafeError(e))
     return NextResponse.json({ error: "Failed to download" }, { status: 500 })
   }
 }

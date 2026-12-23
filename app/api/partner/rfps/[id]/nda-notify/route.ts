@@ -4,10 +4,7 @@ import { NextResponse } from "next/server"
 import { buildBrandedEmailHtml, lookupOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from "@/lib/email"
 import { NDA_NOTIFY_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { requirePartnerRole } from "@/lib/api-auth"
-
-function isSameEmail(a: string | null | undefined, b: string | null | undefined) {
-  return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase()
-}
+import { sameEmail } from "@/lib/email-match"
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -52,7 +49,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     if (!inbox) return NextResponse.json({ error: "RFP not found" }, { status: 404 })
 
     const ownsByPartnerId = callerOwnsOrg(callerOrgIds, inbox.vendor_org_id)
-    const ownsByEmail = isSameEmail(inbox.recipient_email, profile?.email || user.email)
+    const ownsByEmail = sameEmail(inbox.recipient_email, profile?.email || user.email)
     if (!ownsByPartnerId && !ownsByEmail) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 })
     }

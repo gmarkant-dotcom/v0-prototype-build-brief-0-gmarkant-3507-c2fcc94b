@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import * as Sentry from "@sentry/nextjs"
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js"
 import { generateGrantAccessToken } from "@/lib/grant-access-token"
+import { sharedSecretMatches } from "@/lib/server/shared-secret"
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 
 // The single address this route falls back to when the admin lookup returns
@@ -64,9 +65,7 @@ async function resolveRecipients(supabase: SupabaseClient | null): Promise<strin
 // caller cannot mint a signed grant-access token for an arbitrary user id.
 export async function POST(req: Request) {
   try {
-    const expectedSecret = process.env.WEBHOOK_SECRET
-    const providedSecret = req.headers.get("x-webhook-secret")
-    if (!expectedSecret || providedSecret !== expectedSecret) {
+    if (!sharedSecretMatches(req.headers.get("x-webhook-secret"), process.env.WEBHOOK_SECRET)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

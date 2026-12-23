@@ -7,6 +7,7 @@ import {
   type AccumulatorEntry,
   type RawEmailContact,
 } from "@/lib/google-email"
+import type { MailboxProvider } from "@/lib/server/mailbox-connect"
 
 // Microsoft OAuth (email import, Phase 2). Standalone functions only - same pattern as
 // lib/google-email.ts: no class, no side effects beyond network calls; cookie/session
@@ -19,10 +20,6 @@ const MICROSOFT_AUTH_URL = "https://login.microsoftonline.com/common/oauth2/v2.0
 const MICROSOFT_TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
 const MICROSOFT_MAIL_SCOPE = "Mail.Read offline_access"
 
-// CSRF nonce cookie shared between /api/auth/microsoft-email (sets it) and
-// /api/auth/microsoft-email/callback (verifies it against the state param).
-export const MICROSOFT_OAUTH_NONCE_COOKIE = "microsoft_email_oauth_nonce"
-
 function requireEnv(name: string): string {
   const value = process.env[name]
   if (!value) throw new Error(`${name} is not set`)
@@ -33,36 +30,10 @@ function getRedirectUri(): string {
   return `${siteBaseUrl()}/api/auth/microsoft-email/callback`
 }
 
-export type MicrosoftOAuthState = { userId: string; returnUrl: string; nonce: string }
-
-export function encodeMicrosoftState(state: MicrosoftOAuthState): string {
-  return Buffer.from(JSON.stringify(state)).toString("base64url")
-}
-
-export function decodeMicrosoftState(encoded: string): MicrosoftOAuthState | null {
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"))
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      typeof parsed.userId === "string" &&
-      typeof parsed.returnUrl === "string" &&
-      typeof parsed.nonce === "string"
-    ) {
-      return parsed as MicrosoftOAuthState
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-/** Builds the Microsoft consent-screen URL. Caller generates the nonce and sets it as a
- *  short-lived httpOnly cookie before redirecting here (CSRF protection - verified
- *  against the same cookie on callback). */
-export function buildMicrosoftAuthUrl(userId: string, returnUrl: string, nonce: string): string {
+/** Builds the Microsoft consent-screen URL. `state` is made and checked by
+ *  lib/server/mailbox-connect.ts; it never says whose mailbox this is. */
+export function buildMicrosoftAuthUrl(state: string): string {
   const clientId = requireEnv("MICROSOFT_EMAIL_CLIENT_ID")
-  const state = encodeMicrosoftState({ userId, returnUrl, nonce })
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: getRedirectUri(),
@@ -96,6 +67,15 @@ export async function exchangeMicrosoftCode(code: string, redirectUri: string): 
     throw new Error(payload?.error_description || payload?.error || "Failed to exchange authorization code")
   }
   return { access_token: payload.access_token, refresh_token: payload.refresh_token, expires_in: payload.expires_in }
+}
+
+export const MICROSOFT_MAILBOX: MailboxProvider = {
+  provider: "microsoft",
+  path: "/api/auth/microsoft-email",
+  cookieName: "microsoft_email_oauth_nonce",
+  scopes: MICROSOFT_MAIL_SCOPE,
+  authUrl: buildMicrosoftAuthUrl,
+  exchangeCode: (code) => exchangeMicrosoftCode(code, getRedirectUri()),
 }
 
 export async function refreshMicrosoftToken(refreshToken: string): Promise<{ access_token: string; expires_in: number }> {

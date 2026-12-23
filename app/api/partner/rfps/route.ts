@@ -14,6 +14,7 @@ import {
 } from "@/lib/magic-token-attach"
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
 import { VENDOR_INBOX_LIST_COLUMNS } from "@/lib/rfp-vendor-copy"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 function getServiceSupabase() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -51,7 +52,7 @@ async function sweepOutstandingMagicTokens(vendorEmail: string, partnerId: OrgId
     const first = await service
       .from("rfp_magic_tokens")
       .select(MAGIC_TOKEN_ATTACH_COLUMNS)
-      .ilike("vendor_email", vendorEmail)
+      .ilike("vendor_email", exactEmailIlike(vendorEmail))
       .or(tokenFilter)
     outstandingTokens = first.data as unknown as MagicTokenForAttach[] | null
     tokensErr = first.error
@@ -60,7 +61,7 @@ async function sweepOutstandingMagicTokens(vendorEmail: string, partnerId: OrgId
       const retry = await service
         .from("rfp_magic_tokens")
         .select(MAGIC_TOKEN_ATTACH_COLUMNS_NO_DEADLINE)
-        .ilike("vendor_email", vendorEmail)
+        .ilike("vendor_email", exactEmailIlike(vendorEmail))
         .or(tokenFilter)
       outstandingTokens = retry.data as unknown as MagicTokenForAttach[] | null
       tokensErr = retry.error
@@ -70,11 +71,13 @@ async function sweepOutstandingMagicTokens(vendorEmail: string, partnerId: OrgId
       return
     }
     for (const tokenRow of outstandingTokens || []) {
-      const result = await attachMagicTokenToPartnerInbox(service, { tokenRow, partnerId })
+      // The read only narrows; this decides. The attach step asks the same question again.
+      if (!sameEmail(tokenRow.vendor_email, vendorEmail)) continue
+      const result = await attachMagicTokenToPartnerInbox(service, { tokenRow, partnerId, vendorEmail })
       if (!result.attached) {
         console.error("[partner/rfps] on-login sweep: attach failed", {
           partnerId,
-          token: tokenRow.token,
+          projectId: tokenRow.project_id,
           reason: result.reason,
         })
       }

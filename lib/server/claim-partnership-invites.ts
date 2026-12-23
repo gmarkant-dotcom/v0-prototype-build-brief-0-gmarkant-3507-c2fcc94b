@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { OrgId } from "@/lib/entitlements"
+import { escapeLikePattern, normalizeEmail } from "@/lib/email-match"
 
 /**
  * Links the unclaimed partnership invitations addressed to ONE email to ONE organization.
@@ -32,17 +33,8 @@ import type { OrgId } from "@/lib/entitlements"
  * the design.
  */
 
-/** lower(btrim(x)): the comparison 093's claim policy and 087's org_has_member_with_email use. */
-export function normalizeEmail(value: string | null | undefined): string {
-  return typeof value === "string" ? value.trim().toLowerCase() : ""
-}
-
-/** Escapes LIKE metacharacters so an address is matched as text. An address may legally contain
- *  "_" or "%", and an unescaped "_" matches any one character and "%" any run: the wildcard hole
- *  093 closed for the claim policy, and which the ilike this replaces had. */
-export function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, "\\$&")
-}
+// Both live in lib/email-match.ts; the callers that already import them from here still do.
+export { escapeLikePattern, normalizeEmail }
 
 // A person with more unclaimed invitations than this is not a person; the remainder is claimed
 // by the next call. Bounds the read and the single UPDATE.

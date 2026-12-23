@@ -77,13 +77,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ token:
     const result = await attachMagicTokenToPartnerInbox(service, {
       tokenRow: tokenRow as unknown as MagicTokenForAttach,
       partnerId: vendorWriteOrgId,
+      vendorEmail: accountEmail,
     })
     if (!result.attached) {
       console.error("[api] failure", { route, method: "POST", code: 500, message: result.reason })
       return NextResponse.json({ error: "Failed to attach invitation" }, { status: 500 })
     }
 
-    console.log("[api] success", { route, method: "POST", userId: user.id, token, created: result.created })
+    console.log("[api] success", { route, method: "POST", userId: user.id, inboxId: result.inboxId, created: result.created })
     return NextResponse.json({ inboxId: result.inboxId })
   } catch (error) {
     console.error("[api] failure", {
