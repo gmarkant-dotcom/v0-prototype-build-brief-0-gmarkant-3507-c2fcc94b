@@ -5,6 +5,7 @@ import { agencyGateResponse } from "@/lib/api-auth"
 import { parseBudgetProposal, parseTimelineProposal } from "@/lib/rfp-response-fields"
 import { normalizeBusinessCriteriaRequired } from "@/lib/business-criteria"
 import { isRfpClosureStatus as isClosedInboxStatus } from "@/lib/rfp-closure"
+import { requestSendState } from "@/lib/invitation-resend"
 import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbedRow } from "@/lib/org-contact"
 import { readCompanyContact } from "@/lib/server/company-contact"
@@ -217,12 +218,15 @@ export async function GET(request: Request) {
     let inboxQuery = supabase
       .from("partner_rfp_inbox")
       .select(
-        "id, project_id, partnership_id, scope_item_name, scope_item_description, created_at, updated_at, response_deadline, partner_intent, intent_set_at, master_rfp_json, status, vendor_org_id, recipient_email, invite_token_expires_at, claimed_at, nda_gate_enforced, nda_confirmed_at"
+        "id, project_id, partnership_id, scope_item_name, scope_item_description, created_at, updated_at, response_deadline, partner_intent, intent_set_at, master_rfp_json, status, vendor_org_id, recipient_email, invite_token, invite_token_expires_at, claimed_at, nda_gate_enforced, nda_confirmed_at"
       )
       .in("lead_org_id", callerOrgIds)
       .order("created_at", { ascending: false })
     if (projectIdParam) inboxQuery = inboxQuery.eq("project_id", projectIdParam)
-    const { data: allInboxes, error: allInboxErr } = await inboxQuery
+    const { data: inboxesWithLinks, error: allInboxErr } = await inboxQuery
+    // The link opens the request, so it stays here. The screen gets when it was last sent instead.
+    const sendStateByInboxId = new Map((inboxesWithLinks || []).map((i) => [i.id as string, requestSendState(i)]))
+    const allInboxes = inboxesWithLinks?.map(({ invite_token: _link, ...rest }) => rest)
     if (allInboxErr) {
       console.error("[agency/rfp-responses] partner_rfp_inbox list select error", {
         route,
@@ -541,6 +545,7 @@ export async function GET(request: Request) {
           created_at: i.created_at,
           updated_at: i.updated_at || i.created_at,
           inbox: i,
+          invitation: isClosedInboxStatus(i.status) ? { kind: "none" } : sendStateByInboxId.get(i.id as string) ?? { kind: "none" },
           versions: [],
           rfp_record_id: recordViews.get(inboxLineIds.get(i.id as string) ?? "")?.recordId ?? null,
         }

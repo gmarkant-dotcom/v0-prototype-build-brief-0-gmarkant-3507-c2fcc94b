@@ -32,6 +32,7 @@ import {
 import { compositeScoreColorClass } from "@/lib/bid-scoring"
 import type { RfpClosureUnit } from "@/lib/rfp-closure"
 import { HelpTerm } from "@/components/help-term"
+import { InvitationSendLine } from "@/components/invitation-send-line"
 import { AiMarkdown } from "@/components/ai-markdown"
 import {
   Search, Filter, ChevronDown, ChevronRight,
@@ -234,6 +235,23 @@ function BidCard({
             </>
           )}
         </div>
+        <InvitationSendLine
+          state={row.invitation}
+          send={async () => {
+            try {
+              const res = await fetch("/api/agency/broadcast-rfp/resend-invite", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ inboxItemId: row.inbox_item_id }),
+              })
+              const data = (await res.json().catch(() => ({}))) as { error?: string }
+              void mutate(RFP_RESPONSES_URL)
+              return res.ok ? { ok: true } : { ok: false, error: data.error || "The invitation was not sent. Please try again." }
+            } catch {
+              return { ok: false, error: "We could not reach Ligament, so nothing was sent. Check your connection and try again." }
+            }
+          }}
+        />
         {submittedAt && (
           <div className="font-mono text-2xs text-foreground-muted/70 mt-1">
             Submitted {submittedAt}

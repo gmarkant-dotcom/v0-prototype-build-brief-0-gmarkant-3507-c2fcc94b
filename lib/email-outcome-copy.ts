@@ -21,7 +21,7 @@ export const NDA_NOTIFY_NOT_EMAILED =
 
 /** Beside the recipients a broadcast saved an RFP for but could not email. */
 export const BROADCAST_NOT_EMAILED =
-  "The RFP is saved for these vendors, but the email did not go out. Contact them directly and ask them to sign in to Ligament, or sign up with the address you entered, to see it. Broadcasting again would add a second copy."
+  "The request is saved for these vendors, but the email did not go out. Open Bid Management and choose Try again beside the vendor. Sending the whole request again would add a second copy."
 
 /** A Lightning send whose email failed. The link itself works, and Copy all links is on the same screen. */
 export function lightningNotEmailed(attached: boolean): string {

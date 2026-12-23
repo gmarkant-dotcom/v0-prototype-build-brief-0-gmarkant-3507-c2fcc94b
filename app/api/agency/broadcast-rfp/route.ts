@@ -745,6 +745,20 @@ export async function POST(request: NextRequest) {
       existingByEmail.get(key)!.push(n)
     }
     let emailsSent = 0
+    /**
+     * A link with no end date is one that was never emailed (lib/invitation-resend.ts): the vendor's
+     * row then says so and offers to try again. A vendor in the pool has no link until this moment.
+     */
+    const rememberNotEmailed = async (inboxIds: string[], needsLink: boolean) => {
+      for (const id of inboxIds) {
+        const { error } = await supabase
+          .from("partner_rfp_inbox")
+          .update({ invite_token_expires_at: null, ...(needsLink ? { invite_token: crypto.randomUUID() } : {}) })
+          .eq("id", id)
+          .in("lead_org_id", callerOrgIds)
+        if (error) console.error("[broadcast-rfp] could not mark a request as not emailed", { code: error.code })
+      }
+    }
     for (const [, notifications] of existingByEmail) {
       let sent = false
       try {
@@ -781,7 +795,10 @@ export async function POST(request: NextRequest) {
         })
       }
       if (sent) emailsSent += 1
-      else notEmailed.add(notifications[0].partnerName)
+      else {
+        notEmailed.add(notifications[0].partnerName)
+        await rememberNotEmailed(notifications.map((n) => n.inboxId), true)
+      }
     }
 
     // Batch manual recipient notifications - one email per recipient listing all scope items
@@ -807,7 +824,10 @@ export async function POST(request: NextRequest) {
         })
       }
       if (sent) emailsSent += 1
-      else notEmailed.add(notifications[0].recipientEmail)
+      else {
+        notEmailed.add(notifications[0].recipientEmail)
+        await rememberNotEmailed(notifications.map((n) => n.inboxId), false)
+      }
     }
 
     return NextResponse.json({

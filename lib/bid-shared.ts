@@ -1,5 +1,6 @@
 import { isVercelBlobStorageUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
 import { formatBudgetForDisplay } from "@/lib/rfp-response-fields"
+import type { SendState } from "@/lib/invitation-resend"
 import { withTermsDisclosureDefaults, formatTermsDisclosureSummary } from "@/lib/terms-disclosure"
 
 // ── Types shared across the bids pipeline, the deep-dive sheet, and compare mode ──
@@ -56,6 +57,8 @@ export type BidRow = {
     project_id?: string | null
     created_at?: string | null
   } | null
+  /** On a request nobody has answered yet: when its invitation was last emailed (lib/invitation-resend.ts). */
+  invitation?: SendState
   versions?: { budget?: string | null; budget_currency?: string | null }[]
   ai_summary_short?: string | null
   ai_summary_detailed?: string | null

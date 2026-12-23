@@ -1,5 +1,7 @@
 "use client"
 
+import { InvitationSendLine } from "@/components/invitation-send-line"
+import { sendStateFrom } from "@/lib/invitation-resend"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { useState, useEffect, useMemo, Suspense } from "react"
 import Link from "next/link"
@@ -700,12 +702,9 @@ function PartnerPoolPageInner() {
     }
   }
 
-  /** Sends the invitation email for a Discovered or Invited pool row - the same endpoint
-   *  covers both "Send Invitation" (first touch) and "Resend Invitation" (repeat); either
-   *  way, a successful send stamps invitation_sent_at and the row lands in Invited. */
-  const handleSendOrResendInvitation = async (row: Partnership) => {
-    setResendMsg(null)
-    setResendingEmail(row.partnerEmail)
+  /** Emails the invitation to a vendor in the pool, the first time or again. A send stamps
+   *  invitation_sent_at, which is what puts the row under Invited. */
+  const sendPoolInvitation = async (row: Partnership): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       const res = await fetch('/api/agency/pool/resend-invitation', {
         method: 'POST',
@@ -713,15 +712,21 @@ function PartnerPoolPageInner() {
         body: JSON.stringify({ vendorEmail: row.partnerEmail, vendorName: row.vendorName }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || 'Failed to send invitation')
-      setResendMsg(`Invitation sent to ${row.partnerEmail}.`)
+      if (!res.ok) return { ok: false, error: data?.error || 'The invitation was not sent. Please try again.' }
       await loadPartnerships()
-    } catch (error) {
-      setResendMsg(error instanceof Error ? error.message : 'Failed to send invitation.')
-    } finally {
-      setResendingEmail(null)
-      setTimeout(() => setResendMsg(null), 4000)
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'We could not reach Ligament, so nothing was sent. Check your connection and try again.' }
     }
+  }
+
+  const handleSendInvitation = async (row: Partnership) => {
+    setResendMsg(null)
+    setResendingEmail(row.partnerEmail)
+    const result = await sendPoolInvitation(row)
+    setResendMsg(result.ok ? `Invitation sent to ${row.partnerEmail}.` : result.error)
+    setResendingEmail(null)
+    setTimeout(() => setResendMsg(null), 8000)
   }
 
   /** Discovered-section "Remove" action - sets status='removed' instead of deleting, so the
@@ -2503,8 +2508,8 @@ function PartnerPoolPageInner() {
                         </div>
                         <div className="font-mono text-2xs text-foreground-muted mt-1 truncate">
                           {row.partnerEmail}
-                          {row.invitationSentAt && <span> · Invited {formatDateTime(row.invitationSentAt)}</span>}
                         </div>
+                        <InvitationSendLine state={sendStateFrom(row.invitationSentAt)} send={() => sendPoolInvitation(row)} />
                         {renderExpertiseLine(row.id, row.partnerCompany || row.partnerName || row.vendorName || row.partnerEmail)}
                       </div>
                       {/* A claimed contact now stays in this column until they accept, so the
@@ -2519,16 +2524,6 @@ function PartnerPoolPageInner() {
                           <ChevronRight className="w-3 h-3" />
                         </Link>
                       )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={resendingEmail === row.partnerEmail}
-                        onClick={() => handleSendOrResendInvitation(row)}
-                        className="border-border text-foreground hover:bg-white/5 shrink-0"
-                      >
-                        {resendingEmail === row.partnerEmail ? "Sending..." : "Resend Invitation"}
-                      </Button>
                     </div>
                   ))
               )}
@@ -2610,7 +2605,7 @@ function PartnerPoolPageInner() {
                           type="button"
                           size="sm"
                           disabled={resendingEmail === row.partnerEmail}
-                          onClick={() => handleSendOrResendInvitation(row)}
+                          onClick={() => handleSendInvitation(row)}
                           className="bg-accent text-accent-foreground hover:bg-accent/90"
                         >
                           {resendingEmail === row.partnerEmail ? "Sending..." : "Send Invitation"}

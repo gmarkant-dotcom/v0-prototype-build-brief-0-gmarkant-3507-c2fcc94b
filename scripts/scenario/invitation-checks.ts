@@ -175,4 +175,107 @@ const saysWhyNot: Check = {
   },
 }
 
-export const INVITATION_CHECKS: Check[] = [strangerLandsOnSignUp, knownAddressSignsIn, everyInvitationIsThere, wrongAccount, saysWhyNot]
+const HOUR = 60 * 60 * 1000
+const mailsTo = (c: Ctx, address: string) => (c.emails() ?? []).filter((e) => e.recipients.some((r) => r.address === address))
+
+const sendAgain: Check = {
+  id: "invitation.send-again",
+  says: "A request's invitation can be sent again after a day, once however often it is clicked, to the same address, and the first link still works",
+  check: async (c) => {
+    if (!c.emails()) return notRun(NO_CAPTURE)
+    const email = c.testAddress("inv-again")
+    const [inboxId] = await ask(c, "agencyAdmin", email, ["Set dressing"])
+    const first = buttonOf(c, email)
+    const problems: string[] = []
+    const resend = (who: "agencyAdmin" | "agencyB") => c.attempt(who, "POST", "/api/agency/broadcast-rfp/resend-invite", { inboxItemId: inboxId })
+    const row = async () => {
+      const list = await c.attempt("agencyAdmin", "GET", "/api/agency/rfp-responses")
+      if (/invite_token"/.test(list.text)) problems.push("the list hands out the link itself")
+      return ((list.json?.responses as { inbox_item_id: string; invitation?: { kind: string; nextSendAt?: string } }[]) ?? []).find((r) => r.inbox_item_id === inboxId)?.invitation
+    }
+
+    const soon = await resend("agencyAdmin")
+    if (soon.status !== 429 || !/again from/.test(soon.json?.error ?? "")) problems.push(`the same day it answers ${soon.status}`)
+    if ((await row())?.kind !== "sent") problems.push("the list does not say when it was sent")
+    if ((await resend("agencyB")).status !== 404) problems.push("another agency was not refused")
+
+    // Time cannot be moved, so the end of the 30 days is: this one was sent 25 hours ago.
+    const { error } = await c.service.from("partner_rfp_inbox").update({ invite_token_expires_at: new Date(Date.now() + 30 * 24 * HOUR - 25 * HOUR).toISOString() }).eq("id", inboxId)
+    if (error) throw new Error(`could not age the invitation (${error.code})`)
+    c.repair("partner_rfp_inbox: one invitation of this run was aged by 25 hours, to send it again")
+    const answers = (await Promise.all([resend("agencyAdmin"), resend("agencyAdmin")])).map((r) => r.status).sort()
+    if (answers[0] !== 200 || answers[1] === 200) problems.push(`two clicks at once answered ${answers.join(" and ")}`)
+    const mails = mailsTo(c, email)
+    if (mails.length !== 2) problems.push(`${mails.length} emails were sent instead of 2`)
+    if (buttonOf(c, email) !== first) problems.push("the new email has another link")
+    if (new URL((await open(c, null, first!)).path, "http://site.invalid").pathname !== "/auth/sign-up") problems.push("the first link stopped working")
+    if ((await resend("agencyAdmin")).status !== 429) problems.push("it can be sent a third time at once")
+
+    const person = await c.addVendor("inv-again", "Jules Marr", "Marr Interiors (test)")
+    await open(c, person, first!)
+    if ((await resend("agencyAdmin")).status !== 409) problems.push("it can still be sent after it was opened")
+    if ((await row())?.kind !== "none") problems.push("the button is still shown after it was opened")
+    return problems.length ? fail(problems.join("; ")) : pass()
+  },
+}
+
+const poolInvitationAgain: Check = {
+  id: "invitation.pool-again",
+  says: "An invitation to join an agency's vendors waits a day, never speaks of a bid nobody sent, and goes only to an address in the pool",
+  check: async (c) => {
+    if (!c.emails()) return notRun(NO_CAPTURE)
+    const email = c.testAddress("pool-again")
+    const made = await c.attempt("agencyAdmin", "POST", "/api/partnerships", { partnerEmail: email })
+    if (!made.ok) return fail(`inviting answered ${made.status}: ${made.json?.error ?? ""}`)
+    const problems: string[] = []
+    const send = (vendorEmail: string) => c.attempt("agencyAdmin", "POST", "/api/agency/pool/resend-invitation", { vendorEmail })
+    if ((await send(email)).status !== 429) problems.push("the same day it is sent again")
+    const { error } = await c.service.from("partnerships").update({ invitation_sent_at: new Date(Date.now() - 25 * HOUR).toISOString() }).eq("partner_email", email)
+    if (error) throw new Error(`could not age the invitation (${error.code})`)
+    c.repair("partnerships: one invitation of this run was aged by 25 hours, to send it again")
+    const answers = (await Promise.all([send(email), send(email)])).map((r) => r.status).sort()
+    if (answers[0] !== 200 || answers[1] === 200) problems.push(`two clicks at once answered ${answers.join(" and ")}`)
+    const mails = mailsTo(c, email)
+    if (mails.length !== 2) problems.push(`${mails.length} emails were sent instead of 2`)
+    if (/bid you submitted|bid from you/i.test(mails.at(-1)?.html ?? "")) problems.push("it speaks of a bid nobody sent")
+    if (!mails.at(-1)?.html?.includes(AGENCY_A)) problems.push("the agency is not named")
+    const stranger = c.testAddress("pool-nobody")
+    if ((await send(stranger)).status !== 404 || mailsTo(c, stranger).length > 0) problems.push("an address outside the pool was emailed")
+    return problems.length ? fail(problems.join("; ")) : pass()
+  },
+}
+
+const emailRefused: Check = {
+  id: "invitation.email-refused",
+  says: "When the email service refuses an invitation, the vendor's row says so and offers to try again at once",
+  check: async (c) => {
+    if (!c.emails()) return notRun(NO_CAPTURE)
+    const email = c.testAddress("inv-refused")
+    const [inboxId] = await ask(c, "agencyAdmin", email, ["Wardrobe"])
+    const state = async () => {
+      const list = await c.attempt("agencyAdmin", "GET", "/api/agency/rfp-responses")
+      return ((list.json?.responses as { inbox_item_id: string; invitation?: { kind: string } }[]) ?? []).find((r) => r.inbox_item_id === inboxId)?.invitation?.kind
+    }
+    const problems: string[] = []
+    if ((await state()) !== "not-sent") problems.push(`the row says ${await state()}`)
+    const retry = await c.attempt("agencyAdmin", "POST", "/api/agency/broadcast-rfp/resend-invite", { inboxItemId: inboxId })
+    if (retry.status !== 502 || !/did not go out/.test(retry.json?.error ?? "")) problems.push(`trying again answered ${retry.status}`)
+    if ((await state()) !== "not-sent") problems.push("after a second refusal it no longer offers to try again")
+    // The agency may tell them in person: the request is there once they have an account.
+    const person = await c.addVendor("inv-refused", "Noa Birch", "Birch Wardrobe (test)")
+    const list = await c.attemptAs(person, "GET", "/api/partner/rfps")
+    if (!((list.json?.rfps as { id: string }[]) ?? []).some((r) => r.id === inboxId)) problems.push("the request is not in their account")
+    return problems.length ? fail(problems.join("; ")) : pass()
+  },
+}
+
+export const INVITATION_CHECKS: Check[] = [
+  strangerLandsOnSignUp,
+  knownAddressSignsIn,
+  everyInvitationIsThere,
+  wrongAccount,
+  saysWhyNot,
+  sendAgain,
+  poolInvitationAgain,
+  emailRefused,
+]

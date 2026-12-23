@@ -127,6 +127,14 @@ async function handleResend(realFetch, input, init) {
     return json(422, { name: "scenario_blocked", message: "Blocked by the scenario tool: recipient not on the test allow-list." })
   }
 
+  // A test address ending in "-refused" plays an address the email service will not accept, so the
+  // checks can see what the sender is told. Nothing is sent, in either mode.
+  if (recipients.some((r) => /-refused@/.test(r.address))) {
+    record.decision = "refused"
+    append("emails.jsonl", record)
+    return json(422, { name: "validation_error", message: "Refused by the scenario tool, as the email service would." })
+  }
+
   if (MODE !== "send") {
     record.decision = "captured"
     append("emails.jsonl", record)

@@ -65,7 +65,8 @@ export async function readRequestInvitation(service: SupabaseClient, token: stri
     ? await service.from("organizations").select("name").eq("id", row.lead_org_id).maybeSingle<{ name: string | null }>()
     : { data: null }
   const claimed = Boolean(row.vendor_org_id || row.claimed_at)
-  const lapsed = !row.invite_token_expires_at || new Date(row.invite_token_expires_at).getTime() <= Date.now()
+  // No end date: the email never went out (lib/invitation-resend.ts), so its 30 days never began.
+  const lapsed = Boolean(row.invite_token_expires_at) && new Date(row.invite_token_expires_at!).getTime() <= Date.now()
   return {
     inboxId: row.id,
     leadOrgId: row.lead_org_id,
@@ -101,7 +102,7 @@ export async function claimRequestsForEmail(service: SupabaseClient, params: { e
     .is("vendor_org_id", null)
     .is("claimed_at", null)
     .not("invite_token", "is", null)
-    .gt("invite_token_expires_at", new Date().toISOString())
+    .or(`invite_token_expires_at.is.null,invite_token_expires_at.gt.${new Date().toISOString()}`)
     .ilike("recipient_email", exactEmailIlike(email))
     .limit(200)
   if (error) {
