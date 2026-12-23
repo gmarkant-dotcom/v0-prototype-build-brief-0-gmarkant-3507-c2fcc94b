@@ -77,7 +77,7 @@ async function sweepOutstandingMagicTokens(vendorEmail: string, partnerId: OrgId
       if (!result.attached) {
         console.error("[partner/rfps] on-login sweep: attach failed", {
           partnerId,
-          token: tokenRow.token,
+          projectId: tokenRow.project_id,
           reason: result.reason,
         })
       }

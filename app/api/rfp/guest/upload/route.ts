@@ -1,6 +1,7 @@
 import { put } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
+import { logSafeError } from "@/lib/server/log-safe-error"
 
 export const dynamic = "force-dynamic"
 
@@ -98,17 +99,12 @@ export async function POST(request: NextRequest) {
     const filename = sanitizeFilename(file.name)
     const blob = await put(`rfp-guest-uploads/${token}/${filename}`, file, { access: "private" })
 
-    console.log("[api] success", { route, method: "POST", pathname: blob.pathname })
+    // The stored path contains the link's token, so it is not logged.
+    console.log("[api] success", { route, method: "POST", size: file.size })
     return NextResponse.json({ url: blob.url, filename: file.name, size: file.size })
   } catch (error) {
-    console.error('[guest/upload] error:', error)
-    console.error("[api] failure", {
-      route,
-      method: "POST",
-      code: 500,
-      message: error instanceof Error ? error.message : String(error),
-    })
-    // A fixed message: the raw storage error is logged above and is not for an unauthenticated caller.
+    console.error("[api] failure", { route, method: "POST", code: 500, ...logSafeError(error) })
+    // A fixed message: the storage error is logged above and is not for an unauthenticated caller.
     return NextResponse.json({ error: "Upload failed" }, { status: 500 })
   }
 }

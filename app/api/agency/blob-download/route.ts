@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
+import { logSafeError } from "@/lib/server/log-safe-error"
 import {
   parsePartnerRfpBlobPathFromUrl,
   parseProjectBlobPathFromUrl,
@@ -148,7 +149,8 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch (e) {
-    console.error("[agency/blob-download]", e)
+    // A guest's file address contains the guest link's token.
+    console.error("[agency/blob-download]", logSafeError(e))
     return NextResponse.json({ error: "Failed to download" }, { status: 500 })
   }
 }

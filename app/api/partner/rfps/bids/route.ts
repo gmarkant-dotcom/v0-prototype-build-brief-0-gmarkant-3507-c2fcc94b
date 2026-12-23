@@ -60,7 +60,7 @@ async function backfillGuestResponseLinkage(vendorEmail: string, partnerId: OrgI
       if (!result.attached) {
         console.error("[partner/rfps/bids] linkage backfill: attach failed", {
           partnerId,
-          token: tokenRow.token,
+          projectId: tokenRow.project_id,
           reason: result.reason,
         })
       }

@@ -443,7 +443,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
         .limit(1)
         .maybeSingle()
       const is_existing_partner = Boolean(matchedProfile?.id) && sameEmail(matchedProfile?.email as string | null | undefined, vendorEmail)
-      console.log("[api] success", { route, method: "GET", token, status: "submitted" })
+      console.log("[api] success", { route, method: "GET", projectId: tokenRow.project_id, responseId: tokenRow.response_id, status: "submitted" })
       return NextResponse.json({
         status: "submitted",
         token: guestTokenView(tokenRow),
@@ -464,7 +464,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       })
     }
 
-    console.log("[api] success", { route, method: "GET", token, status: "active" })
+    console.log("[api] success", { route, method: "GET", projectId: tokenRow.project_id, status: "active" })
     return NextResponse.json({
       status: "active",
       token: guestTokenView(tokenRow),
@@ -743,7 +743,7 @@ export async function POST(req: Request) {
         })
       }
 
-      console.log("[api] success", { route, method: "POST", token, is_existing_partner, is_edit: true })
+      console.log("[api] success", { route, method: "POST", responseId: tokenRow.response_id, is_existing_partner, is_edit: true })
       return NextResponse.json({ success: true, is_existing_partner, is_edit: true })
     }
 
@@ -805,25 +805,24 @@ export async function POST(req: Request) {
       if (poolStatusErr) {
         console.error("[api] partner-pool classification: failed to persist pool_status", {
           route,
-          token,
+          responseId: saved.id,
           vendorEmail,
+          // Not `details`: the database can quote the whole row there, the link's token included.
           code: poolStatusErr.code,
           message: poolStatusErr.message,
-          details: poolStatusErr.details,
           hint: poolStatusErr.hint,
         })
       }
     } catch (classifyErr) {
-      const supabaseErr = classifyErr as { code?: string; message?: string; details?: string; hint?: string }
+      const supabaseErr = classifyErr as { code?: string; message?: string; hint?: string }
       console.error("[api] partner-pool classification failed", {
         route,
-        token,
+        responseId: saved.id,
         vendorEmail,
         agencyId: tokenRow.org_id,
         matchedOrgId,
         code: supabaseErr?.code,
         message: classifyErr instanceof Error ? classifyErr.message : String(classifyErr),
-        details: supabaseErr?.details,
         hint: supabaseErr?.hint,
         stack: classifyErr instanceof Error ? classifyErr.stack : undefined,
       })
@@ -832,7 +831,7 @@ export async function POST(req: Request) {
       } catch (markErr) {
         console.error("[api] partner-pool classification: failed to mark classification_error", {
           route,
-          token,
+          responseId: saved.id,
           message: markErr instanceof Error ? markErr.message : String(markErr),
         })
       }
@@ -983,7 +982,6 @@ export async function POST(req: Request) {
     console.log("[api] success", {
       route,
       method: "POST",
-      token,
       responseId: saved.id,
       is_existing_partner,
       pool_status: poolClassification?.poolStatus ?? null,

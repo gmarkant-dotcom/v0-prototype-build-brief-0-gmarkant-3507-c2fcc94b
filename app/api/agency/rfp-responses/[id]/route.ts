@@ -471,7 +471,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             console.error("[api] bid award: G1-synthesized inbox lookup failed", {
               route,
               responseId: id,
-              token: tokenRow.token,
               message: synthErr.message,
               code: synthErr.code,
             })

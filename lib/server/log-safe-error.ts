@@ -1,0 +1,20 @@
+/**
+ * An error as one line of text that is safe to log on a route that handles guest links.
+ *
+ * A guest link's token is all a visitor needs to open the invitation, and it is also a folder name in
+ * file storage (`rfp-guest-uploads/{token}/...`). A storage error can quote the address it was working
+ * on, so the raw error object is never logged on those routes: only its name and its message, with the
+ * token taken out of any address in it.
+ */
+export function logSafeError(error: unknown): { name: string; message: string } {
+  const name = error instanceof Error ? error.name : typeof error
+  const message = error instanceof Error ? error.message : String(error)
+  return { name, message: withoutGuestToken(message) }
+}
+
+export function withoutGuestToken(text: string): string {
+  return text
+    .replace(/(rfp-guest-uploads(?:\/|%2F))[^/%?#\s"'<>]+/gi, "$1[removed]")
+    .replace(/(\/rfp\/(?:guest\/)?)(?!guest\b|upload\b|file\b)[^/?#\s"'<>]+/gi, "$1[removed]")
+    .replace(/([?&]token=)[^&#\s"'<>]+/gi, "$1[removed]")
+}

@@ -520,7 +520,7 @@ export async function POST(request: NextRequest) {
       } else {
         console.error("[api] rfp/magic-link: send-time portal attach failed", {
           route,
-          token: tokenRow.token,
+          projectId,
           reason: attachResult.reason,
         })
       }

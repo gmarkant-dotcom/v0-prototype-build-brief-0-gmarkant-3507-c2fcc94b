@@ -84,7 +84,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ token:
       return NextResponse.json({ error: "Failed to attach invitation" }, { status: 500 })
     }
 
-    console.log("[api] success", { route, method: "POST", userId: user.id, token, created: result.created })
+    console.log("[api] success", { route, method: "POST", userId: user.id, inboxId: result.inboxId, created: result.created })
     return NextResponse.json({ inboxId: result.inboxId })
   } catch (error) {
     console.error("[api] failure", {
