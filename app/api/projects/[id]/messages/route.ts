@@ -1,7 +1,7 @@
-import { resolveCallerOrgIds } from "@/lib/entitlements"
+import { orgIdFromColumn, resolveCallerOrgIds } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from '@/lib/email'
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
@@ -193,7 +193,8 @@ export async function POST(
     console.log('[api] start', { route, method: 'POST', userId: user.id, role: profile?.role ?? null, acting })
 
     let messageAssignmentId: string | null = assignmentId || null
-    let counterpartUserId: string | null = null
+    // The other COMPANY's id, not a person's.
+    let counterpartOrgId: string | null = null
     let projectMeta: { name: string | null; org_id: string | null } | null = null
 
     if (acting === 'agency') {
@@ -222,7 +223,7 @@ export async function POST(
         if (!assignOnProject) {
           return NextResponse.json({ error: 'Assignment not found' }, { status: 404 })
         }
-        counterpartUserId = (assignOnProject.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
+        counterpartOrgId = (assignOnProject.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
       } else {
         const { data: anyAssign } = await supabase
           .from('project_assignments')
@@ -231,7 +232,7 @@ export async function POST(
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle()
-        counterpartUserId = (anyAssign?.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
+        counterpartOrgId = (anyAssign?.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
       }
     } else if (acting === 'partner') {
       // The caller's own assignments on this project. The join is not renamed: the filter names it.
@@ -252,7 +253,7 @@ export async function POST(
       const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
       if (projectErr) console.error('[messages] project read failed, no email', { projectId, code: projectErr.code })
       projectMeta = vendorProjects[0] ?? null
-      counterpartUserId = projectMeta?.org_id || null
+      counterpartOrgId = projectMeta?.org_id || null
     } else {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
@@ -278,14 +279,11 @@ export async function POST(
     if (error) throw error
 
     try {
-      if (counterpartUserId) {
-        const { data: counterpartProfile } = await supabase
-          .from('profiles')
-          .select('email, company_name, full_name')
-          .eq('id', counterpartUserId)
-          .maybeSingle()
-        const recipientEmail = counterpartProfile?.email?.trim()
-        if (recipientEmail) {
+      if (counterpartOrgId) {
+        const recipients = await resolveOrgNotificationRecipients(orgIdFromColumn(counterpartOrgId), supabase, {
+          excludeUserId: user.id,
+        })
+        if (recipients.length > 0) {
           const senderName =
             profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
           const projectName = projectMeta?.name?.trim() || 'Project'
@@ -294,21 +292,16 @@ export async function POST(
               ? `/partner/projects`
               : `/agency/dashboard`
           const viewUrl = `${siteBaseUrl()}${viewPath}`
-          const recipientDisplay =
-            counterpartProfile?.company_name?.trim() ||
-            counterpartProfile?.full_name?.trim() ||
-            recipientEmail
-          await sendTransactionalEmail({
-            to: recipientEmail,
+          await sendToOrgRecipients(recipients, (recipientName) => ({
             subject: `New message on ${projectName}`,
             html: buildBrandedEmailHtml({
               title: "New project message",
-              recipientName: recipientDisplay,
+              recipientName,
               body: `You have a new message on ${projectName} from ${senderName}.\n\nLog in to view the conversation and reply.`,
               ctaText: "View Message",
               ctaUrl: viewUrl,
             }),
-          })
+          }))
         }
       }
     } catch (emailError) {

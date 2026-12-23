@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
+import { IDENTITY_CHECKS } from "./identity-checks"
 import { SECURITY_CHECKS } from "./security-checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
@@ -1474,7 +1475,8 @@ export const SCENARIO: Stage[] = [
       },
       noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),
-      // Last: they add two people and send agency B more bids, which the counts above must not see.
+      // Last: they add people, emails and requests, which the counts above must not see.
+      ...IDENTITY_CHECKS,
       ...SECURITY_CHECKS,
     ],
   },

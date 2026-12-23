@@ -45,6 +45,7 @@ export const TABLES: TableSpec[] = [
   // first: that clears the assignments, and a tag still in use cannot be deleted (migration 125).
   { table: "vendor_expertise_tags", key: "id", scope: byOrg("lead_org_id"), about: "agency-only expertise vocabulary" },
   { table: "partnerships", key: "id", scope: byOrg("lead_org_id"), about: "agency and vendor relationships" },
+  { table: "partner_access_requests", key: "id", scope: byOrg("vendor_org_id"), about: "a vendor asking to join an agency's network" },
   { table: "vendor_expertise_assignments", key: ["partnership_id", "tag_id"], scope: byOrg("lead_org_id"), about: "agency-only expertise on a vendor" },
   { table: "partnership_owners", key: "id", scope: byFound("partnership_id", "partnerships"), after: "partnerships", about: "which colleague owns a vendor relationship" },
   { table: "partnership_private_notes", key: "partnership_id", scope: byOrg("lead_org_id"), about: "agency-only notes on a vendor" },

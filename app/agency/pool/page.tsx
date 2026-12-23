@@ -78,7 +78,10 @@ import {
 // fact (has this contact claimed a login) and never a relationship fact.
 type Partnership = {
   id: string
+  /** The vendor COMPANY's id. */
   partnerId?: string
+  /** The company's contact person, whose profile holds the logo and the text. */
+  contactUserId?: string
   partnerEmail: string
   partnerName?: string
   partnerCompany?: string
@@ -594,6 +597,7 @@ function PartnerPoolPageInner() {
         // field names moved with it: name is organizations.name, contact_email and
         // contact_name belong to the organization's primary contact.
         partnerId: (p.vendor_org as { id?: string } | undefined)?.id || (p.vendor_org_id as string | undefined) || undefined,
+        contactUserId: (p.vendor_org as { contact_user_id?: string | null } | undefined)?.contact_user_id ?? undefined,
         partnerEmail:
           (p.vendor_org as { contact_email?: string } | undefined)?.contact_email || (p.partner_email as string),
         partnerName: (p.vendor_org as { contact_name?: string } | undefined)?.contact_name,
@@ -622,10 +626,11 @@ function PartnerPoolPageInner() {
         data: { user },
       } = await supabase.auth.getUser()
       if (user && loaded.length > 0) {
-        const partnerIds = [
+        // Logo, text and designations are on the contact PERSON's profile. partnerId is the company.
+        const contactUserIds = [
           ...new Set(
             loaded
-              .map((row) => row.partnerId)
+              .map((row) => row.contactUserId)
               .filter((id): id is string => typeof id === "string" && id.length > 0),
           ),
         ]
@@ -643,11 +648,11 @@ function PartnerPoolPageInner() {
             created_at: string | null
           }
         > = {}
-        if (partnerIds.length > 0) {
+        if (contactUserIds.length > 0) {
           const { data: profs } = await supabase
             .from("profiles")
             .select("id, company_name, full_name, display_name, agency_type, bio, capabilities, company_logo_url, business_criteria, created_at")
-            .in("id", partnerIds)
+            .in("id", contactUserIds)
           for (const pr of profs || []) {
             profileById[pr.id as string] = {
               company_name: pr.company_name as string | null,
@@ -663,7 +668,7 @@ function PartnerPoolPageInner() {
           }
         }
         loaded = loaded.map((row) => {
-          const prof = row.partnerId ? profileById[row.partnerId] : undefined
+          const prof = row.contactUserId ? profileById[row.contactUserId] : undefined
           return {
             ...row,
             partnerDisplayName: prof?.display_name ?? null,

@@ -241,6 +241,14 @@ const ALLOWED = [
       "lib/discovery-partners.ts). The NEARBY heuristic fires on the partnerships read above. " +
       "Line-scoped, so any other profiles read added to this route is a real finding.",
   },
+  {
+    file: "lib/server/discoverable-profiles.ts",
+    lines: [147],
+    why:
+      "resolveDiscoverableInvitee(profileId): the id comes from the marketplace list, whose `id` is a " +
+      "profiles id, and the read also requires is_discoverable. The NEARBY heuristic fires on the word " +
+      "OrgId in readOrgIdsOfListedProfiles just above. Line-scoped.",
+  },
 ]
 
 /**
@@ -259,13 +267,9 @@ const ALLOWED = [
  * fails. Fixing a site and lowering its count is the intended direction of travel; when a
  * count reaches zero, delete the entry.
  */
-const KNOWN_OPEN = [
-  { file: "app/api/agency/pool/[partnerId]/route.ts", count: 2 },
-  { file: "app/api/agency/rfp-responses/route.ts", count: 1 },
-  { file: "app/api/partner/network/[agencyId]/route.ts", count: 1 },
-  { file: "app/api/projects/[id]/assignments/route.ts", count: 2 },
-  { file: "app/api/rfp/guest/[token]/route.ts", count: 2 },
-]
+// EMPTY SINCE 2026-12-23, AND IT STAYS EMPTY. A new entry here is a fault shipped to every new
+// customer. Fix the read instead: lib/org-contact.ts or lib/server/company-contact.ts.
+const KNOWN_OPEN = []
 
 function isAllowed(file, line) {
   return ALLOWED.find((a) => a.file === file && (!a.lines || a.lines.includes(line)))
@@ -394,13 +398,6 @@ const KNOWN_OPEN_MIRROR = [
       "same [partnerId] route param, and by the establishment above it is an organization id - FALSE POSITIVE, not a pending fix.",
   },
   {
-    file: "app/api/agency/pool/[partnerId]/route.ts",
-    count: 2,
-    tiers: "PARAM",
-    why:
-      "same [partnerId] route param, two sites - FALSE POSITIVE by the same establishment.",
-  },
-  {
     file: "app/api/partner/projects/[projectId]/active-engagement/route.ts",
     count: 2,
     tiers: "PARAM",
@@ -436,25 +433,11 @@ const KNOWN_OPEN_MIRROR = [
       "FALSE POSITIVE on the surviving sites: classifyGuestVendorForPool's agencyId is rfp_magic_tokens.org_id, an organization id. Was 9; the four REAL ones wrote and compared the matched person's id in vendor_org_id, and are fixed.",
   },
   {
-    file: "app/partner/marketplace/page.tsx",
-    count: 4,
-    tiers: "PARAM",
-    why:
-      "agencyId is a profiles id from /api/marketplace/discoverable, written into and matched against lead_org_id. The vendor half IS fixed.",
-  },
-  {
-    file: "app/partner/network/page.tsx",
-    count: 4,
-    tiers: "PARAM/PROFILE",
-    why:
-      "selectedAgency.id, same profiles id from the same route, plus one render-time comparison. The vendor half IS fixed.",
-  },
-  {
     file: "lib/award-partnership-resolution.ts",
-    count: 10,
+    count: 8,
     tiers: "PARAM",
     why:
-      "resolvePartnershipForAward's agencyId and partnerIdForResolution parameters, ten sites including four writes. app/api/agency/rfp-responses/[id]/route.ts passes user.id as agencyId - an INDIRECT defect.",
+      "FALSE POSITIVE, read 2026-12-23: resolvePartnershipForAward's agencyId and partnerIdForResolution are typed OrgId, so the compiler refuses a person's id.",
   },
   // lib/entitlements.ts WAS HERE, count 1, and is DELETED because it measured 0.
   //
@@ -651,9 +634,42 @@ const FROM_PROFILES_RE = /\.from\(\s*["'`]profiles["'`]\s*\)/g
 /** `.in("id", X)` or `.eq("id", X)` - the two ways a profiles row is fetched by key. */
 const ID_FILTER_RE = /\.(in|eq)\(\s*["'`]id["'`]\s*,\s*([^)]*)\)/g
 
+/**
+ * RENAMED COMPANY IDS. Names in this file that were given an organization column's value, whatever
+ * they are called. Two live faults hid behind a name on 2026-12-23: `counterpartUserId =
+ * partnership.vendor_org_id`, which isUserIdArg() waved through because it ends in "UserId", and
+ * `partnerId: row.vendor_org_id`, collected into `partnerIds` further down the page.
+ *
+ * Same file only. An assignment that is itself a query or a call is not followed, because
+ * `x = await ....eq("org_id", id)` gives x a row, not the id.
+ */
+const ORG_VALUE_RE = /(?:\.|\bas\s+string\s*\|)?\b(?:lead_org_id|vendor_org_id|org_id)\b(?!\s*:)/
+const NOT_A_VALUE_RE = /\bawait\b|\.from\(|\.select\(|\.eq\(|\.in\(|=>\s*\{|===|!==/
+
+function namesHoldingAnOrgId(lines) {
+  const held = new Set()
+  for (const line of lines) {
+    const m = /(?:^|[\s{(,])(?:const\s+|let\s+)?([A-Za-z_$][\w$]*)\s*(?::(?!:)|=(?![=>]))\s*(.+)$/.exec(line)
+    if (!m || /^(?:lead_org_id|vendor_org_id|org_id)$/.test(m[1])) continue
+    // The last thing on the line is what the name is given; a type annotation is not a value.
+    const value = m[2].replace(/^[^=]*?\bnull\s*=\s*/, "")
+    if (ORG_VALUE_RE.test(value) && !NOT_A_VALUE_RE.test(value) && !/^["'`]/.test(value.trim())) held.add(m[1])
+  }
+  // One hop further: a list built from such a property, over a few lines.
+  for (let i = 0; i < lines.length; i++) {
+    const m = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/.exec(lines[i])
+    if (!m) continue
+    const block = [m[2], ...lines.slice(i + 1, i + 8)].join("\n").split(/\n\s*\n|\]\n|\)\n(?=\s*(?:const|let|if|return)\b)/)[0]
+    for (const name of held) if (new RegExp(`=>\\s*\\(?\\w+\\.${name.replace(/\$/g, "\\$")}\\b`).test(block)) held.add(m[1])
+  }
+  return held
+}
+
 function scanFile(absPath) {
-  const rel = relative(REPO_ROOT, absPath)
-  const raw = readFileSync(absPath, "utf8")
+  return scanText(relative(REPO_ROOT, absPath), readFileSync(absPath, "utf8"))
+}
+
+function scanText(rel, raw) {
   const text = stripComments(raw)
   const lines = text.split("\n")
 
@@ -666,6 +682,7 @@ function scanFile(absPath) {
   }
   if (profileLines.length === 0) return []
 
+  const heldNames = namesHoldingAnOrgId(lines)
   const findings = []
   ID_FILTER_RE.lastIndex = 0
   while ((m = ID_FILTER_RE.exec(text)) !== null) {
@@ -679,11 +696,13 @@ function scanFile(absPath) {
     if (/\.from\(\s*["'`](?!profiles["'`])/.test(between.slice(between.indexOf(".from") + 5))) continue
 
     const arg = m[2].trim()
-    if (isUserIdArg(arg)) continue
+    // The name a value is carried under proves nothing: where it came from is looked at first.
+    const argHoldsOrgId = heldNames.has(arg.replace(/^\[\.\.\.|\]$/g, "").split(/[\s.!?]/)[0])
+    if (isUserIdArg(arg) && !argHoldsOrgId) continue
 
     // An argument that NAMES an organization column is a finding on its own evidence and
     // does not need the proximity window at all.
-    const argIsOrg = ORG_TOKEN_RE.test(` ${arg} `)
+    const argIsOrg = argHoldsOrgId || ORG_TOKEN_RE.test(` ${arg} `)
     const windowText = lines.slice(Math.max(0, lineIdx - WINDOW), lineIdx + 1).join("\n")
     if (!argIsOrg && !ORG_TOKEN_RE.test(windowText)) continue
 
@@ -700,7 +719,28 @@ function scanFile(absPath) {
   return findings
 }
 
+/**
+ * THE CHECK CHECKS ITSELF, every run. Each sample is a fault this repository really shipped, with the
+ * number of findings it must give, and one correct read that must give none. A change that makes the
+ * matcher blind to one of them fails the guard before it can pass a real file.
+ */
+const SAMPLES = [
+  { name: "a column named in the filter", expect: 1, text: `await db.from("profiles").select("email").eq("id", tokenRow.org_id).single()` },
+  { name: "a company id renamed as a person's", expect: 1, text: `let counterpartUserId: string | null = null\ncounterpartUserId = partnership?.vendor_org_id || null\nif (counterpartUserId) {\n  await db.from("profiles").select("email").eq("id", counterpartUserId)\n}` },
+  { name: "a company id carried on a property", expect: 1, text: `const loaded = rows.map((p) => ({\n  partnerId: p.vendor_org_id || undefined,\n}))\nconst partnerIds = [\n  ...new Set(loaded.map((row) => row.partnerId)),\n]\nawait db.from("profiles").select("id").in("id", partnerIds)` },
+  { name: "the signed-in person", expect: 0, text: `const orgs = x.lead_org_id\nawait db.from("profiles").select("role").eq("id", user.id).single()` },
+]
+
+function selfTest() {
+  return SAMPLES.filter((s) => scanText("sample", s.text).length !== s.expect).map((s) => s.name)
+}
+
 function main() {
+  const blind = selfTest()
+  if (blind.length > 0) {
+    console.error(`ORG-ID-READ CHECK IS BROKEN. It no longer judges these samples correctly: ${blind.join("; ")}`)
+    process.exit(1)
+  }
   const files = []
   for (const root of ROOTS) walk(join(REPO_ROOT, root), files)
   files.sort()

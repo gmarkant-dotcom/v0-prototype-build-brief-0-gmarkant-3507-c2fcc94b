@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { isActivePartnership } from "@/lib/partnership-state"
 import { canActAs } from "@/lib/acting-role"
 import { buildEngagementHistory, unwrapInbox } from "@/lib/engagement-history"
+import { readCompanyContact } from "@/lib/server/company-contact"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
 import { latestUpdateByAssignment, toVendorWorkUpdate, type VendorWorkUpdate } from "@/lib/latest-status-update"
@@ -75,35 +76,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
     // Agencies got "This agency's profile is private", because the profiles lookup by an
     // organization id matched nothing and the empty-select refusal fired.
     //
-    // Resolved once, here, into the pair the rest of the handler needs. Step 2 is a REVERSE
-    // lookup and grants nothing: `organizations` returns a row only where a SELECT policy
-    // already admits it, which post-079 means the caller's own organizations or a
-    // counterparty of one. It can only find an organization this vendor could already read.
-    const byOrgId = await supabase
-      .from("organizations")
-      .select("id, primary_contact_user_id")
-      .eq("id", agencyId)
-      .maybeSingle()
-
-    let leadOrgId: string | null = (byOrgId.data?.id as string | null) ?? null
-    let agencyProfileId: string | null = (byOrgId.data?.primary_contact_user_id as string | null) ?? null
-
-    if (!leadOrgId) {
-      const byContact = await supabase
-        .from("organizations")
-        .select("id, primary_contact_user_id")
-        .eq("primary_contact_user_id", agencyId)
-        .maybeSingle()
-      leadOrgId = (byContact.data?.id as string | null) ?? null
-      agencyProfileId = (byContact.data?.primary_contact_user_id as string | null) ?? null
-    }
-
-    // Neither lookup resolved: no readable organization. The id is then taken at face value
-    // as a profiles id, which is the marketplace path - a discoverable agency the vendor has
-    // no relationship with. That profile is readable through the untouched "Authenticated
-    // users can read discoverable profiles" policy and nothing else, so the public tier is
-    // both what they get and all they can get.
-    if (!agencyProfileId) agencyProfileId = agencyId
+    // Resolved once, by the helper the agency's page of a vendor also uses. It grants nothing; see
+    // lib/server/company-contact.ts. With no readable organization the id is taken as a person's,
+    // which is the marketplace path, and the public tier is all they can get.
+    const company = await readCompanyContact(supabase, agencyId)
+    const leadOrgId = company.orgId
+    const contactUserId = company.contactUserId ?? agencyId
 
     // Fetched at ANY status, with the state test applied once by the shared predicate - see
     // lib/partnership-state.ts. Keyed to vendor_org_id = the caller, so this can only ever be the
@@ -146,14 +124,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
     let prof = await supabase
       .from("profiles")
       .select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`)
-      .eq("id", agencyProfileId)
+      .eq("id", contactUserId)
       .maybeSingle()
 
     // 115: a discoverable agency with no partnership is no longer readable as a whole row. Its
     // public tier comes from the discovery path, public fields only; the partnership-tier
     // columns are null, which is what this route sends below the partnership tier anyway.
     if (!prof.error && !prof.data) {
-      const discovered = await readDiscoverableProfiles(supabase, { ids: [agencyProfileId] })
+      const discovered = await readDiscoverableProfiles(supabase, { ids: [contactUserId] })
       if (discovered.error) {
         console.error("[api/partner/network/agency] discovery read", discovered.error)
       }
@@ -164,6 +142,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
           data: { ...d, email: null, meeting_url: null, payment_terms: null, payment_terms_custom: null },
         } as unknown as typeof prof
       }
+    }
+
+    // An active partner whose account holder was removed has a name and no contact person.
+    if (!prof.error && !prof.data && hasActivePartnership && company.orgName && !company.contactUserId) {
+      prof = { ...prof, data: { id: leadOrgId, company_name: company.orgName } } as unknown as typeof prof
     }
 
     // The refusal sits on the EMPTY-SELECT path, not after the tier decision, for the same
@@ -337,7 +320,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
           // the same fields /api/marketplace/discoverable already hands to any authenticated
           // caller for a discoverable profile.
           full_name: row.full_name,
-          company_name: row.company_name,
+          company_name: company.orgName ?? row.company_name,
           display_name: row.display_name,
           bio: row.bio,
           location: row.location,

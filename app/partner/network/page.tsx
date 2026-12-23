@@ -61,6 +61,8 @@ interface Partnership {
 
 interface Agency {
   id: string
+  /** The agency's company id: what a request to join is kept against. `id` may be its contact person. */
+  org_id?: string | null
   company_name: string
   full_name: string
   company_website?: string
@@ -347,6 +349,7 @@ function AgencyNetworkPageInner() {
   const [requestingAgency, setRequestingAgency] = useState<string | null>(null)
   const [requestMessage, setRequestMessage] = useState("")
   const [showRequestModal, setShowRequestModal] = useState(false)
+  const [requestError, setRequestError] = useState<string | null>(null)
   const [cachedUserId, setCachedUserId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<"network" | "all">("all")
   const [selectedDiscipline, setSelectedDiscipline] = useState("All")
@@ -489,7 +492,7 @@ function AgencyNetworkPageInner() {
   useEffect(() => {
     const load = async () => {
       if (isDemo) {
-        setAgencies(demoAgencies)
+        setAgencies(demoAgencies.map((a) => ({ ...a, org_id: a.id })))
         setMyRequests([{ id: "demo-req-1", lead_org_id: "demo-agency-2", status: "approved" }])
         setIsLoadingAgencies(false)
         return
@@ -523,45 +526,40 @@ function AgencyNetworkPageInner() {
   const handleRequestAccess = async () => {
     if (!selectedAgency) return
     if (isDemo) {
-      setMyRequests((prev) => [...prev, { id: `demo-req-${Date.now()}`, lead_org_id: selectedAgency.id, status: "pending" }])
+      setMyRequests((prev) => [...prev, { id: `demo-req-${Date.now()}`, lead_org_id: selectedAgency.org_id ?? "", status: "pending" }])
       setShowRequestModal(false)
       setSelectedAgency(null)
       setRequestMessage("")
       return
     }
     setRequestingAgency(selectedAgency.id)
+    setRequestError(null)
     try {
       const userId = cachedUserId
-      if (!userId) return
       const supabase = createClient()
-      // 079: the vendor half is the CALLER and resolves to their own organization. The
-      // lead_org_id half is selectedAgency.id, a profiles id from
-      // /api/marketplace/discoverable, and is deliberately NOT fixed here: see Tier B in
-      // docs/079-hardening-inventory.md. It needs that route to return an organization id.
-      const writeOrgId = await resolveCallerWriteOrgId(userId, supabase)
-      if (!writeOrgId) {
-        console.error("[partner/network] access request aborted, caller belongs to no organization", { userId })
-        return
-      }
+      // Both halves are COMPANY ids: the caller's own, and the one listed beside the agency.
+      const writeOrgId = userId ? await resolveCallerWriteOrgId(userId, supabase) : null
+      const leadOrgId = selectedAgency.org_id
+      if (!userId || !writeOrgId || !leadOrgId) throw new Error("a company id is missing")
       const { error } = await supabase.from("partner_access_requests").insert({
         vendor_org_id: writeOrgId,
-        lead_org_id: selectedAgency.id,
+        lead_org_id: leadOrgId,
         request_message: requestMessage || null,
         status: "pending",
       })
-      if (!error) {
-        await loadMyRequests(supabase, userId)
-        setShowRequestModal(false)
-        setSelectedAgency(null)
-        setRequestMessage("")
-      }
+      if (error) throw new Error(error.code)
+      await loadMyRequests(supabase, userId)
+      setShowRequestModal(false)
+      setSelectedAgency(null)
+      setRequestMessage("")
     } catch (error) {
-      console.error("Error requesting access:", error)
+      console.error("[partner/network] access request not saved", error)
+      setRequestError("Your request was not sent. Nothing was saved. Please try again.")
     }
     setRequestingAgency(null)
   }
 
-  const getRequestStatus = (agencyId: string) => myRequests.find((req) => req.lead_org_id === agencyId)
+  const getRequestStatus = (agency: Agency) => myRequests.find((req) => req.lead_org_id === agency.org_id)
 
   const openAgencyProfile = async (agency: Agency) => {
     setSelectedAgency(agency)
@@ -613,7 +611,7 @@ function AgencyNetworkPageInner() {
       // built from a partnership row carries an email that the tier may not permit, and
       // merging would put it back on screen after the server had withheld it.
       if (payload.agency) {
-        setSelectedAgency({ ...payload.agency, has_partnership: Boolean(payload.partnership) })
+        setSelectedAgency({ ...payload.agency, org_id: agency.org_id, has_partnership: Boolean(payload.partnership) })
       }
     } catch (error) {
       console.error("Error loading agency profile:", error)
@@ -690,7 +688,7 @@ function AgencyNetworkPageInner() {
   const filteredAgencies = useMemo(() => {
     return agencies.filter((agency) => {
       if (viewMode === "network") {
-        const request = myRequests.find((req) => req.lead_org_id === agency.id)
+        const request = myRequests.find((req) => req.lead_org_id === agency.org_id)
         const inNetwork = agency.collaborated === true || request?.status === "approved"
         if (!inNetwork) return false
       }
@@ -1080,7 +1078,7 @@ function AgencyNetworkPageInner() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredAgencies.map((agency) => {
-                  const request = getRequestStatus(agency.id)
+                  const request = getRequestStatus(agency)
                   return (
                     <div key={agency.id} className="bg-vendor-surface rounded-xl border border-vendor-border p-6 hover:shadow-md transition-shadow">
                       <div className="flex items-start gap-4">
@@ -1240,6 +1238,12 @@ function AgencyNetworkPageInner() {
                     className="bg-vendor-background border-vendor-border text-vendor-foreground placeholder:text-vendor-muted/70 resize-none"
                   />
                 </div>
+
+                {requestError && (
+                  <p role="alert" className="text-sm text-red-700">
+                    {requestError}
+                  </p>
+                )}
 
                 <div className="flex gap-3 pt-2">
                   <Button variant="vendor-outline" onClick={() => setShowRequestModal(false)} className="flex-1 border-vendor-border text-vendor-muted-strong hover:bg-vendor-background">

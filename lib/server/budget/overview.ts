@@ -1,6 +1,7 @@
 import { BUDGET_TABLES } from "./schema"
 import { fromDbError, ok, toCents, type BudgetResult } from "./result"
 import type { BudgetSession } from "./scope"
+import { resolveOrgContact, VENDOR_NAME_SELECT, vendorNameOf, type OrgEmbed } from "@/lib/org-contact"
 
 /**
  * THE BUDGETING LANDING LIST: the caller's organizations' projects and each one's budget status.
@@ -121,15 +122,19 @@ export type ProjectPartnership = { id: string; status: string; vendorName: strin
 export async function listProjectPartnerships(session: BudgetSession, orgId: string): Promise<BudgetResult<ProjectPartnership[]>> {
   const { data, error } = await session.client
     .from("partnerships")
-    .select("id, status, company_name")
+    .select(`status, company_name, ${VENDOR_NAME_SELECT}`)
     .eq("lead_org_id", orgId)
-    .order("company_name", { ascending: true })
   if (error) return fromDbError(error)
+  // The company's own name first. company_name here is only what the agency typed for a contact it
+  // added by hand, and is empty for a vendor that signed up itself.
+  type Row = { id: string; status: string | null; company_name: string | null; partner_email: string | null; vendor_org?: unknown }
   return ok(
-    ((data ?? []) as Array<{ id: string; status: string | null; company_name: string | null }>).map((p) => ({
-      id: p.id,
-      status: p.status ?? "pending",
-      vendorName: p.company_name?.trim() || "Unnamed vendor",
-    }))
+    ((data ?? []) as unknown as Row[])
+      .map((p) => ({
+        id: p.id,
+        status: p.status ?? "pending",
+        vendorName: resolveOrgContact(p.vendor_org as OrgEmbed).orgName ?? (p.company_name?.trim() || vendorNameOf(p)),
+      }))
+      .sort((a, b) => a.vendorName.localeCompare(b.vendorName))
   )
 }

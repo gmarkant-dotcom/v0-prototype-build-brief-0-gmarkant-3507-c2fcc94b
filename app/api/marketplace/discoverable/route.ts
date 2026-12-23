@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { counterpartOrgIds, partnerProfileIds } from "@/lib/discovery-partners"
 import { fetchVouchCounts } from "@/lib/vouch-counts"
-import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
+import { readDiscoverableProfiles, readOrgIdsOfListedProfiles } from "@/lib/server/discoverable-profiles"
 
 export const dynamic = "force-dynamic"
 
@@ -102,20 +102,17 @@ export async function GET(req: NextRequest) {
     // than as a table scan. See migration 082: the `USING (true)` policy on
     // partner_vouches publishes the whole vouch graph, and this is the read side of
     // closing it.
-    const profileIds = maskedProfiles.map((p) => p.id as string)
-    // 079 PARAMETER CLASS, NOT CLOSED HERE - see docs/vendor-visibility-report.md.
-    // `profileIds` are profiles ids and partner_vouches.vendor_org_id is an ORGANIZATION
-    // column, so every count here is right only for the sixteen backfilled accounts and
-    // silently zero for the rest. Same blocker as the pool detail page: org_members SELECT is
-    // self-row-only, this route uses the session client, and adding the service role to it is
-    // out of bounds. Needs a SECURITY DEFINER mapping in a migration. Undercount, not
-    // disclosure.
-    const vouchCountByPartnerId = await fetchVouchCounts(supabase, profileIds)
+    //
+    // Vouches, requests to join and partnerships are all kept against the COMPANY, so each listed
+    // person's company id is returned beside their own. It is an id and nothing else, for people who
+    // listed themselves; without it a request to join was written against a person and refused.
+    const orgIdByProfileId = await readOrgIdsOfListedProfiles(maskedProfiles.map((p) => p.id))
+    const vouchCountByOrgId = await fetchVouchCounts(supabase, [...orgIdByProfileId.values()])
 
-    const profiles = maskedProfiles.map((p) => ({
-      ...p,
-      vouch_count: vouchCountByPartnerId.get(p.id as string) ?? 0,
-    }))
+    const profiles = maskedProfiles.map((p) => {
+      const orgId = orgIdByProfileId.get(p.id) ?? null
+      return { ...p, org_id: orgId, vouch_count: (orgId && vouchCountByOrgId.get(orgId)) || 0 }
+    })
 
     return NextResponse.json(
       { profiles },

@@ -1,11 +1,11 @@
-import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
+import { resolveCallerOrgIds, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { actingRole } from '@/lib/acting-role'
 import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
-import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from '@/lib/email'
 
 /** Partner marks NDA or SOW as signed (or lead agency updates status). */
 export async function PATCH(
@@ -112,21 +112,19 @@ export async function PATCH(
 
     if (upErr) throw upErr
 
-    const counterpartUserId = isPartner ? projectRow?.org_id || null : partnership?.vendor_org_id || null
+    // The other COMPANY's id, not a person's.
+    const counterpartOrgId = isPartner ? projectRow?.org_id || null : partnership?.vendor_org_id || null
     const partyName =
       profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
     const projectName = projectRow?.name?.trim() || 'Project'
     try {
-      if (counterpartUserId) {
-        const { data: counterpartProfile } = await supabase
-          .from('profiles')
-          .select('email, company_name, full_name')
-          .eq('id', counterpartUserId)
-          .maybeSingle()
-        const recipientEmail = counterpartProfile?.email?.trim()
-        if (recipientEmail) {
+      if (counterpartOrgId) {
+        const recipients = await resolveOrgNotificationRecipients(orgIdFromColumn(counterpartOrgId), supabase, {
+          excludeUserId: user.id,
+        })
+        if (recipients.length > 0) {
           // Which side the counterpart is on is already decided by which side WE are on -
-          // counterpartUserId was picked from projectRow.org_id or partnership.vendor_org_id
+          // counterpartOrgId was picked from projectRow.org_id or partnership.vendor_org_id
           // directly above. Reading the counterpart's profiles.role to re-derive it was the
           // same signup-role confusion, and it cannot be resolved by active_role because a
           // recipient's current portal is not a fact this request can know.
@@ -135,10 +133,6 @@ export async function PATCH(
             ? `/agency/dashboard`
             : `/partner/projects`
           const viewUrl = `${siteBaseUrl()}${viewPath}`
-          const recipientDisplay =
-            counterpartProfile?.company_name?.trim() ||
-            counterpartProfile?.full_name?.trim() ||
-            recipientEmail
 
           const emailByStatus: Record<
             'viewed' | 'signed' | 'declined',
@@ -161,17 +155,16 @@ export async function PATCH(
             },
           }
           const content = emailByStatus[status as 'viewed' | 'signed' | 'declined']
-          await sendTransactionalEmail({
-            to: recipientEmail,
+          await sendToOrgRecipients(recipients, (recipientName) => ({
             subject: content.subject,
             html: buildBrandedEmailHtml({
               title: content.title,
-              recipientName: recipientDisplay,
+              recipientName,
               body: content.body,
               ctaText: "View Agreement",
               ctaUrl: viewUrl,
             }),
-          })
+          }))
         }
       }
     } catch (emailError) {

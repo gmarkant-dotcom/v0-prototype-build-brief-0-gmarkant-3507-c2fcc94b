@@ -10,7 +10,10 @@ import { isDemoMode } from "@/lib/demo-data"
 import { Building2, Globe, Search, Send, X, Zap } from "lucide-react"
 
 type AgencyProfile = {
+  /** The contact person's profile id. */
   id: string
+  /** The agency's company id: what a request to join is kept against. */
+  org_id?: string | null
   role?: "agency" | "partner"
   company_name: string | null
   full_name: string | null
@@ -58,6 +61,7 @@ export default function PartnerMarketplacePage() {
   const [requests, setRequests] = useState<AccessRequest[]>([])
   const [submittingId, setSubmittingId] = useState<string | null>(null)
   const [selectedAgency, setSelectedAgency] = useState<AgencyProfile | null>(null)
+  const [requestError, setRequestError] = useState<string | null>(null)
   // Cache user ID after first auth check so requestConnection can reuse it without
   // creating a second client and triggering a second auth-token lock acquisition.
   const [cachedUserId, setCachedUserId] = useState<string | null>(null)
@@ -65,7 +69,7 @@ export default function PartnerMarketplacePage() {
   useEffect(() => {
     const load = async () => {
       if (isDemo) {
-        setAgencies(demoAgencies)
+        setAgencies(demoAgencies.map((a) => ({ ...a, org_id: a.id })))
         setRequests([{ lead_org_id: "demo-agency-2", status: "pending" }])
         setLoading(false)
         return
@@ -114,38 +118,37 @@ export default function PartnerMarketplacePage() {
     })
   }, [agencies, search])
 
-  const requestStatus = (agencyId: string) => requests.find((r) => r.lead_org_id === agencyId)?.status
+  const requestStatus = (agency: AgencyProfile) => requests.find((r) => r.lead_org_id === agency.org_id)?.status
 
-  const requestConnection = async (agencyId: string) => {
+  const requestConnection = async (agency: AgencyProfile) => {
     if (isDemo) {
-      setRequests((prev) => [...prev, { lead_org_id: agencyId, status: "pending" }])
+      setRequests((prev) => [...prev, { lead_org_id: agency.org_id ?? "", status: "pending" }])
       return
     }
-    setSubmittingId(agencyId)
+    setSubmittingId(agency.id)
+    setRequestError(null)
     try {
       // Reuse cached user ID — avoids a second auth-token lock acquisition
       const userId = cachedUserId
-      if (!userId) return
-      const status = requestStatus(agencyId)
-      if (status) return
+      if (requestStatus(agency)) return
       const supabase = createClient()
-      // 079: the vendor half of this insert is the CALLER, so it resolves to the caller's own
-      // organization. The lead_org_id half is `agencyId`, which is a profiles id from
-      // /api/marketplace/discoverable and is NOT fixed here - see the Tier B section of
-      // docs/079-hardening-inventory.md. Fixing it needs that route to return an
-      // organization id, which is an API contract change and a separate decision.
-      const writeOrgId = await resolveCallerWriteOrgId(userId, supabase)
-      if (!writeOrgId) {
-        console.error("[partner/marketplace] access request aborted, caller belongs to no organization", { userId })
+      // Both halves are COMPANY ids: the caller's own, and the one listed beside the agency.
+      const writeOrgId = userId ? await resolveCallerWriteOrgId(userId, supabase) : null
+      const leadOrgId = agency.org_id
+      const { error } =
+        writeOrgId && leadOrgId
+          ? await supabase.from("partner_access_requests").insert({
+              vendor_org_id: writeOrgId,
+              lead_org_id: leadOrgId,
+              status: "pending",
+            })
+          : { error: { code: "no_company" } }
+      if (error || !leadOrgId) {
+        console.error("[partner/marketplace] access request not saved", { code: error?.code })
+        setRequestError(`Your request to ${agency.company_name || "this agency"} was not sent. Nothing was saved. Please try again.`)
         return
       }
-      const { error } = await supabase.from("partner_access_requests").insert({
-        vendor_org_id: writeOrgId,
-        lead_org_id: agencyId,
-        status: "pending",
-      })
-      if (error) return
-      setRequests((prev) => [...prev, { lead_org_id: agencyId, status: "pending" }])
+      setRequests((prev) => [...prev, { lead_org_id: leadOrgId, status: "pending" }])
     } finally {
       setSubmittingId(null)
     }
@@ -168,6 +171,12 @@ export default function PartnerMarketplacePage() {
             className="pl-10 bg-vendor-surface border-vendor-border text-vendor-foreground"
           />
         </div>
+
+        {requestError && (
+          <p role="alert" className="text-sm text-red-700">
+            {requestError}
+          </p>
+        )}
 
         {loading ? (
           <div className="bg-vendor-surface rounded-xl border border-vendor-border p-8 text-center text-vendor-muted">Loading marketplace...</div>
@@ -192,7 +201,7 @@ export default function PartnerMarketplacePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filtered.map((agency) => {
-              const status = requestStatus(agency.id)
+              const status = requestStatus(agency)
               return (
                 <div key={agency.id} className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
                   <div className="flex items-start gap-3">
@@ -231,7 +240,7 @@ export default function PartnerMarketplacePage() {
                           <span className="inline-flex text-xs px-3 py-1.5 rounded-lg bg-amber-100 text-amber-700">Request Pending</span>
                         ) : (
                           <Button
-                            onClick={() => requestConnection(agency.id)}
+                            onClick={() => requestConnection(agency)}
                             className="bg-vendor-foreground hover:bg-vendor-foreground/90 text-white"
                             disabled={submittingId === agency.id}
                           >
@@ -340,7 +349,7 @@ export default function PartnerMarketplacePage() {
                 ) : (
                   <button
                     onClick={() => {
-                      requestConnection(selectedAgency.id)
+                      requestConnection(selectedAgency)
                       setSelectedAgency(null)
                     }}
                     className="text-sm text-blue-600 hover:underline mt-1 text-left"

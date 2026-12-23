@@ -8,6 +8,7 @@ import {
   resolveRateInfoForPartnership,
 } from "@/lib/partner-rate-info-read"
 import { buildEngagementHistory, unwrapInbox } from "@/lib/engagement-history"
+import { readCompanyContact } from "@/lib/server/company-contact"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readInboxLineIds, readRecordLines, readTokenLinksByResponse, resolutionFor } from "@/lib/server/rfp-record"
 
@@ -47,6 +48,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
     // 079: an organization column is not a user id. Reads scope to the caller's memberships.
     const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
 
+    // The link carries the vendor's ORGANIZATION id. Its profile is its contact person's row.
+    const company = await readCompanyContact(supabase, partnerId)
+    const vendorOrgId = company.orgId ?? partnerId
+
     // The row is fetched at ANY status and the state test is applied in one place, by the
     // shared predicate - see lib/partnership-state.ts. Filtering status in the query made
     // this route a third, private definition of "active" that disagreed with the pool list.
@@ -54,7 +59,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
       .from("partnerships")
       .select("id, status, nda_confirmed_at, msa_confirmed_at, contact_name, company_name, partner_email, invitation_sent_at")
       .in("lead_org_id", callerOrgIds)
-      .eq("vendor_org_id", partnerId)
+      .eq("vendor_org_id", vendorOrgId)
       .maybeSingle()
 
     if (pErr) {
@@ -72,17 +77,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
       "id, full_name, company_name, display_name, bio, location, website, agency_type, avatar_url, company_logo_url, business_criteria, is_discoverable"
     const PARTNERSHIP_COLUMNS = "email, meeting_url, rate_info"
 
+    // A company with no designated contact matches no row and is shown by its name alone, below.
+    const contactUserId = company.contactUserId ?? vendorOrgId
     let prof = await supabase
       .from("profiles")
       .select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`)
-      .eq("id", partnerId)
+      .eq("id", contactUserId)
       .maybeSingle()
 
     if (prof.error && isMissingRateInfoColumnError(prof.error)) {
       prof = await supabase
         .from("profiles")
         .select(`${PUBLIC_COLUMNS}, email, meeting_url`)
-        .eq("id", partnerId)
+        .eq("id", contactUserId)
         .maybeSingle()
     }
 
@@ -90,7 +97,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
     // public tier comes from the discovery path, public fields only; the partnership-tier
     // columns are null, which is what this route sends below the partnership tier anyway.
     if (!prof.error && !prof.data) {
-      const discovered = await readDiscoverableProfiles(supabase, { ids: [partnerId] })
+      const discovered = await readDiscoverableProfiles(supabase, { ids: [contactUserId] })
       if (discovered.error) {
         console.error("[api/agency/pool/partner] discovery read", discovered.error)
       }
@@ -106,6 +113,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
           },
         } as typeof prof
       }
+    }
+
+    // The company exists and the partnership is live, but it has no contact person (the account was
+    // removed). Its name is what there is to show.
+    if (!prof.error && !prof.data && hasActivePartnership && company.orgName && !company.contactUserId) {
+      prof = { ...prof, data: { id: vendorOrgId, company_name: company.orgName } } as unknown as typeof prof
     }
 
     // The one refusal that is still correct, and the one cell of the matrix where Postgres
@@ -201,7 +214,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
           .from("partner_rfp_responses")
           .select("id, inbox_item_id, status, budget_proposal, partner_rfp_inbox(scope_item_name, project_id, master_rfp_json)")
           .in("lead_org_id", callerOrgIds)
-          .eq("vendor_org_id", partnerId)
+          .eq("vendor_org_id", vendorOrgId)
           .eq("status", "awarded")
           .order("updated_at", { ascending: false })
       : { data: [] as unknown[], error: null }
@@ -293,9 +306,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
           // At the "none" tier nothing from the vendor's profile is sent, but the agency's
           // own record of the contact is theirs already - it is what they typed into the pool
           // or imported - so the page has a name to show instead of a blank wall.
-          full_name: showsProfile ? row.full_name : ((partnership?.contact_name as string | null) ?? null),
-          company_name: showsProfile ? row.company_name : ((partnership?.company_name as string | null) ?? null),
-          display_name: showsProfile ? row.display_name : null,
+          full_name: showsProfile ? (row.full_name ?? null) : ((partnership?.contact_name as string | null) ?? null),
+          // The organization's own name. At the "none" tier it is the name the vendor list shows.
+          company_name: showsProfile
+            ? (company.orgName ?? row.company_name)
+            : ((partnership?.company_name as string | null) ?? company.orgName),
+          display_name: showsProfile ? (row.display_name ?? null) : null,
           bio: showsProfile ? bio_display : "",
           location: showsProfile ? row.location : null,
           website: showsProfile ? row.website : null,

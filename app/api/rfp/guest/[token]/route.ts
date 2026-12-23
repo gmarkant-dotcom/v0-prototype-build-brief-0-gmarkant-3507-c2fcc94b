@@ -17,6 +17,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { escapeLikePattern, exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
+import { unwrapOne } from "@/lib/org-contact"
 
 export const dynamic = "force-dynamic"
 
@@ -331,6 +332,31 @@ function normalizeGuestAttachments(raw: unknown): { type: string; label: string;
   return out
 }
 
+/**
+ * Who is asking: the company's name, and the logo its contact person uploaded. org_id is a COMPANY's
+ * id, so it is never looked up among people. Exactly these three fields reach a guest, and no id.
+ * company_logo_url is the company's logo; avatar_url is a personal photo and is not shown here.
+ */
+async function readAskingAgency(supabase: NonNullable<ReturnType<typeof getServiceSupabase>>, orgId: string | null) {
+  if (!orgId) return { view: null, error: null }
+  const { data, error } = await supabase
+    .from("organizations")
+    .select("name, primary_contact:profiles!primary_contact_user_id(display_name, company_logo_url)")
+    .eq("id", orgId)
+    .maybeSingle()
+  if (!data) return { view: null, error }
+  type Contact = { display_name: string | null; company_logo_url: string | null }
+  const contact = unwrapOne(data.primary_contact as unknown as Contact | Contact[] | null)
+  return {
+    view: {
+      company_name: (data.name as string | null)?.trim() || null,
+      display_name: contact?.display_name ?? null,
+      company_logo_url: contact?.company_logo_url ?? null,
+    },
+    error,
+  }
+}
+
 export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
   const route = "/api/rfp/guest/[token]"
   try {
@@ -355,15 +381,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       if (tokenRow.status !== "expired") {
         await supabase.from("rfp_magic_tokens").update({ status: "expired" }).eq("token", token)
       }
-      const { data: agencyProfile } = await supabase
-        .from("profiles")
-        .select("company_name, display_name")
-        .eq("id", tokenRow.org_id)
-        .maybeSingle()
+      const { view } = await readAskingAgency(supabase, tokenRow.org_id)
       return NextResponse.json(
         {
           error: "expired",
-          agencyName: agencyProfile?.company_name || agencyProfile?.display_name || null,
+          agencyName: view?.company_name ?? view?.display_name ?? null,
         },
         { status: 410 }
       )
@@ -374,19 +396,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     // No id, projects.client_name or budget_range: see "WHAT A GUEST RECEIVES" above. No
     // projects.description either: it is the agency's internal text until the owner rules otherwise
     // (2026-12-22). The guest reads the scope item's description, which was written for the vendor.
-    const [{ data: project, error: projectErr }, { data: agency, error: agencyErr }] = await Promise.all([
+    const [{ data: project, error: projectErr }, { view: agencyView, error: agencyErr }] = await Promise.all([
       supabase
         .from("projects")
         .select("name, start_date, end_date")
         .eq("id", tokenRow.project_id)
         .maybeSingle(),
-      supabase
-        .from("profiles")
-        // company_logo_url is the agency's company logo (shown to vendors). avatar_url is the
-        // signed-in user's personal photo, a different field, and not what belongs on this page.
-        .select("company_name, display_name, company_logo_url")
-        .eq("id", tokenRow.org_id)
-        .maybeSingle(),
+      readAskingAgency(supabase, tokenRow.org_id),
     ])
     if (projectErr || agencyErr) {
       console.error("[api] failure", {
@@ -415,13 +431,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
           client_name: tokenRow.client_name_released ?? null,
           start_date: project.start_date ?? null,
           end_date: project.end_date ?? null,
-        }
-      : null
-    const agencyView = agency
-      ? {
-          company_name: agency.company_name ?? null,
-          display_name: agency.display_name ?? null,
-          company_logo_url: agency.company_logo_url ?? null,
         }
       : null
 

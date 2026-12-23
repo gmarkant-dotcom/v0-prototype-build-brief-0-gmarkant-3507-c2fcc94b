@@ -6,6 +6,8 @@ import { parseBudgetProposal, parseTimelineProposal } from "@/lib/rfp-response-f
 import { normalizeBusinessCriteriaRequired } from "@/lib/business-criteria"
 import { isRfpClosureStatus as isClosedInboxStatus } from "@/lib/rfp-closure"
 import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
+import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbedRow } from "@/lib/org-contact"
+import { readCompanyContact } from "@/lib/server/company-contact"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readInboxLineIds, readRecordLines, readTokenLinksByResponse, resolutionFor } from "@/lib/server/rfp-record"
 import { readRecordClientSummaries } from "@/lib/server/rfp-vendor-text"
@@ -257,33 +259,39 @@ export async function GET(request: Request) {
       callerOrgIds
     )
     const partnerIds = [...new Set((allInboxes || []).map((r) => r.vendor_org_id).filter(Boolean) as string[])]
-    let profileById: Record<string, { full_name: string | null; company_name: string | null; email: string | null }> = {}
+    // vendor_org_id is a COMPANY's id, so the name comes from organizations.
+    const vendorNameByOrgId: Record<string, string> = {}
     if (partnerIds.length > 0) {
-      const { data: partnerProfiles, error: partnerProfilesErr } = await supabase
-        .from("profiles")
-        .select("id, full_name, company_name, email")
+      const { data: vendorOrgs, error: vendorOrgsErr } = await supabase
+        .from("organizations")
+        .select(ORG_CONTACT_SELECT)
         .in("id", partnerIds)
-      if (partnerProfilesErr) {
-        console.error("[agency/rfp-responses] profiles batch for partner display names failed", {
+      if (vendorOrgsErr) {
+        console.error("[agency/rfp-responses] vendor names read failed", {
           route,
           userId: user.id,
           partnerIdCount: partnerIds.length,
-          message: partnerProfilesErr.message,
-          code: partnerProfilesErr.code,
+          message: vendorOrgsErr.message,
+          code: vendorOrgsErr.code,
         })
       }
-      profileById = Object.fromEntries(
-        (partnerProfiles || []).map((p) => [p.id as string, { full_name: p.full_name, company_name: p.company_name, email: p.email }])
-      )
-      // 115: a discoverable bidder with no partnership is read through the discovery path,
-      // which carries the name and not the email (as for a non-discoverable one today).
-      const unresolved = partnerIds.filter((id) => !profileById[id])
-      if (unresolved.length > 0) {
-        const discovered = await readDiscoverableProfiles(supabase, { ids: unresolved })
-        for (const d of discovered.data) {
-          profileById[d.id] = { full_name: d.full_name, company_name: d.company_name, email: null }
-        }
+      for (const org of (vendorOrgs || []) as unknown as OrgEmbedRow[]) {
+        const contact = resolveOrgContact(org)
+        const name = contact.orgName ?? contact.contactFullName ?? contact.contactEmail
+        if (contact.orgId && name) vendorNameByOrgId[contact.orgId] = name
       }
+      // 115: a bidder this agency has no partnership with is named only if it listed itself.
+      await Promise.all(
+        partnerIds
+          .filter((id) => !vendorNameByOrgId[id])
+          .map(async (id) => {
+            const { contactUserId } = await readCompanyContact(supabase, id)
+            if (!contactUserId) return
+            const [listed] = (await readDiscoverableProfiles(supabase, { ids: [contactUserId] })).data
+            const name = listed?.company_name || listed?.full_name
+            if (name) vendorNameByOrgId[id] = name
+          })
+      )
     }
 
     const projectIdsFromInbox = [
@@ -322,8 +330,13 @@ export async function GET(request: Request) {
       const inboxRow = inboxById[r.inbox_item_id as string] ?? null
       const magicToken = !r.inbox_item_id ? magicTokenByResponseId[r.id as string] ?? null : null
       const pid = inboxRow ? (inboxRow as Record<string,unknown>).vendor_org_id as string | null : null
-      const pr = pid ? profileById[pid] : null
-      const displayName = pr?.company_name || pr?.full_name || pr?.email || (r.vendor_org_id ? profileById[r.vendor_org_id as string]?.company_name || profileById[r.vendor_org_id as string]?.full_name || profileById[r.vendor_org_id as string]?.email : null) || 'Vendor'
+      const displayName =
+        (pid && vendorNameByOrgId[pid]) ||
+        (r.vendor_org_id && vendorNameByOrgId[r.vendor_org_id as string]) ||
+        ((inboxRow as Record<string, unknown> | null)?.recipient_email as string | null | undefined) ||
+        magicToken?.vendor_name ||
+        magicToken?.vendor_email ||
+        'Vendor'
       const magicProjectMeta = magicToken?.project_id ? projectMetaById[magicToken.project_id] : null
       // Requirements live on partner_rfp_inbox.master_rfp_json for partner bids, or on
       // rfp_magic_tokens.business_criteria_required for guest bids (no inbox row exists there).
@@ -494,9 +507,7 @@ export async function GET(request: Request) {
       .filter((i) => !existingInboxIds.has(i.id as string))
       .map((i) => {
         const pid = (i.vendor_org_id as string | null) || null
-        const pr = pid ? profileById[pid] : null
-        const displayName =
-          pr?.company_name || pr?.full_name || pr?.email || (i.recipient_email as string | null) || "Vendor"
+        const displayName = (pid && vendorNameByOrgId[pid]) || (i.recipient_email as string | null) || "Vendor"
         return {
           id: `inbox-${i.id}`,
           response_id: null,

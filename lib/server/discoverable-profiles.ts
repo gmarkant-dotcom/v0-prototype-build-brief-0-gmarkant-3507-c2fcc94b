@@ -1,4 +1,5 @@
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js"
+import { resolveOrgIdsForUsers, type OrgId } from "@/lib/entitlements"
 
 /**
  * DISCOVERY READS OF profiles (migration 115, code first).
@@ -116,6 +117,17 @@ export async function readDiscoverableProfiles(
   const { data, error } = await query.order("company_name", { ascending: true })
   if (error) return { data: [], error, via: "fallback" }
   return { data: ((data || []) as unknown as Record<string, unknown>[]).map(toPublic), error: null, via: "fallback" }
+}
+
+/**
+ * The company each listed person belongs to. SERVICE ROLE, because a person may read only their own
+ * membership row. Pass only ids that readDiscoverableProfiles() returned to this caller.
+ */
+export async function readOrgIdsOfListedProfiles(profileIds: string[]): Promise<Map<string, OrgId>> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key || profileIds.length === 0) return new Map()
+  return resolveOrgIdsForUsers(profileIds, createServiceClient(url, key, { auth: { persistSession: false } }))
 }
 
 /**

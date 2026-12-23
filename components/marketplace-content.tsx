@@ -17,6 +17,7 @@ import {
 
 type PartnerProfile = {
   id: string
+  org_id?: string | null
   company_name: string | null
   full_name: string | null
   bio: string | null
@@ -142,7 +143,8 @@ export function MarketplaceContent({ compact = false, excludePartnerIds }: Marke
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return partners.filter((p) => {
-      if (excludedIds.has(p.id)) return false
+      // The excluded ids are companies; `id` is the listed person.
+      if (excludedIds.has(p.org_id ?? p.id)) return false
       if (!q) return true
       const name = (p.company_name || p.full_name || "").toLowerCase()
       const location = (p.location || "").toLowerCase()
