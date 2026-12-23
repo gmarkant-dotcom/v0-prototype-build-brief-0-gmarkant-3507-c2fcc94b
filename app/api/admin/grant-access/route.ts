@@ -2,7 +2,9 @@ import { createClient } from "@supabase/supabase-js"
 import * as Sentry from "@sentry/nextjs"
 import { verifyGrantAccessToken } from "@/lib/grant-access-token"
 import { requireAdminRole } from "@/lib/api-auth"
-import { resolveOrgIdForUser } from "@/lib/entitlements"
+import { GIVEN_PLANS, isGivenPlan, PLAN_NAMES } from "@/lib/agency-review"
+import { setAgencyAccess } from "@/lib/server/agency-access"
+import { getPlanLimits } from "@/lib/usage-tracking"
 
 /**
  * Why this route is shaped the way it is.
@@ -70,7 +72,12 @@ function page(title: string, heading: string, bodyHtml = "", status = 200) {
 
 /** Single generic failure for every bad, expired, tampered or missing token. */
 function invalidLinkResponse() {
-  return page("Invalid Link", "This link is invalid or has expired.", "", 403)
+  return page(
+    "This link no longer works",
+    "This link no longer works.",
+    `<p style="font-size: 16px; margin: 0;">It stops 24 hours after the sign-up. Nothing was changed. Approve the agency on the <a href="/admin/users">administrator page</a> instead.</p>`,
+    403
+  )
 }
 
 function readParams(url: string) {
@@ -96,20 +103,32 @@ export async function GET(req: Request) {
     const { userId, token } = readParams(req.url)
     if (!tokenIsValid(userId, token)) return invalidLinkResponse()
 
+    const plans = GIVEN_PLANS.map((plan, i) => {
+      const { projectsLimit, analysesLimit } = getPlanLimits(plan)
+      return `<label style="display: block; font-size: 16px; margin: 0 0 12px;">
+        <input type="radio" name="plan" value="${plan}"${i === 0 ? " checked" : ""} />
+        <strong>${PLAN_NAMES[plan]}</strong>: ${projectsLimit} active projects, ${analysesLimit} AI analyses a month
+      </label>`
+    }).join("")
+
     const form = `
-    <p style="font-size: 16px; margin: 0 0 24px;">
-      Granting access sets this account to paid. You must be signed in to Ligament as an
-      admin for this to take effect.
+    <p style="font-size: 16px; margin: 0 0 24px; max-width: 560px;">
+      The whole company can start at once and is told so by email. You must be signed in to Ligament
+      as an administrator in this browser.
     </p>
     <form method="POST" action="/api/admin/grant-access">
       <input type="hidden" name="user_id" value="${escapeHtml(userId)}" />
       <input type="hidden" name="token" value="${escapeHtml(token)}" />
+      <fieldset style="border: 0; padding: 0; margin: 0 0 24px;">
+        <legend style="font-size: 16px; font-weight: bold; margin-bottom: 12px;">Plan</legend>
+        ${plans}
+      </fieldset>
       <button type="submit" style="font-size: 16px; padding: 12px 20px; border: 0; border-radius: 8px; background: #0C3535; color: #ffffff; cursor: pointer;">
-        Grant access
+        Approve
       </button>
     </form>`
 
-    return page("Confirm access grant", "Confirm access grant", form)
+    return page("Approve this agency", "Approve this agency", form)
   } catch (error) {
     Sentry.captureException(error)
     return invalidLinkResponse()
@@ -122,15 +141,18 @@ export async function POST(req: Request) {
     // The form posts url-encoded; accept a JSON body too so the route stays scriptable.
     let userId = ""
     let token = ""
+    let plan: unknown = null
     const contentType = req.headers.get("content-type") || ""
     if (contentType.includes("application/json")) {
       const body = await req.json().catch(() => ({}))
       userId = String(body?.user_id || "").trim()
       token = String(body?.token || "").trim()
+      plan = body?.plan
     } else {
       const form = await req.formData().catch(() => null)
       userId = String(form?.get("user_id") || "").trim()
       token = String(form?.get("token") || "").trim()
+      plan = form?.get("plan")
     }
 
     // Token before session, so a caller without a valid token learns nothing.
@@ -140,8 +162,8 @@ export async function POST(req: Request) {
     if (!auth.authorized) {
       return page(
         "Sign in required",
-        "Sign in as an admin to continue.",
-        `<p style="font-size: 16px; margin: 0;">Sign in to Ligament in this browser, then open the link from the notification email again. The link stays valid for 24 hours from the time it was sent.</p>`,
+        "Sign in as an administrator to continue.",
+        `<p style="font-size: 16px; margin: 0;">Sign in to Ligament in this browser, then open the link in the email again. Nothing was changed. The link works for 24 hours after it was sent.</p>`,
         auth.response.status
       )
     }
@@ -154,66 +176,25 @@ export async function POST(req: Request) {
     // the admin has no partnership or ownership relationship with, so no profiles policy
     // grants a write to that row through the session client.
     const supabase = createClient(supabaseUrl, serviceRoleKey)
+    const given = await setAgencyAccess(supabase, {
+      targetUserId: userId,
+      give: true,
+      plan: isGivenPlan(plan) ? plan : null,
+      adminId: auth.user.id,
+    })
+    if (!given.ok) return page("Not approved", "Not approved.", `<p style="font-size: 16px; margin: 0;">${escapeHtml(given.error)}</p>`, given.status)
 
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, email")
-      .eq("id", userId)
-      .maybeSingle()
-
-    if (profileError || !profile) return invalidLinkResponse()
-
-    // 092: THE GRANT LANDS ON THE COMPANY, NOT ON THE PERSON.
-    //
-    // This used to be `.update({ is_paid: true })` on profiles. After 092 nothing reads
-    // that column as an entitlement, so leaving it here would mean the admin clicks the
-    // link, sees "Access Granted", and grants nobody anything - the silent-success shape
-    // this surface keeps producing.
-    //
-    // THE SERVICE ROLE IS LOAD-BEARING. 092's organizations_entitlement_guard refuses a
-    // write to is_paid whenever auth.uid() IS NOT NULL. A service_role JWT carries no
-    // `sub` claim, so auth.uid() is NULL and this write is EXEMPT - the same outcome 091
-    // recorded for this same route against the profiles guard. `supabase` here is built
-    // from SUPABASE_SERVICE_ROLE_KEY a few lines above, after the admin gate.
-    const orgId = await resolveOrgIdForUser(userId, supabase)
-    if (!orgId) {
-      // No organization means no entitlement can be written, and there is no honest
-      // fallback: writing profiles.is_paid would report success against a column nothing
-      // reads. Post-079 every account has exactly one membership, so this should be
-      // unreachable - and if it is reached, that account is already locked out of its own
-      // data by deny-by-default and needs a different fix than this link.
-      console.error("[admin/grant-access] target belongs to no organization", { userId })
-      return invalidLinkResponse()
-    }
-
-    // .select() IS NOT DECORATION. A zero-row update is the failure mode this whole
-    // surface exists to stop, and PostgREST reports one as success.
-    const { data: orgRows, error: updateError } = await supabase
-      .from("organizations")
-      .update({ is_paid: true, updated_at: new Date().toISOString() })
-      .eq("id", orgId)
-      .select("id")
-
-    if (updateError) {
-      console.error("[admin/grant-access] update failed", updateError.message, {
-        code: updateError.code,
-        hint:
-          updateError.code === "42703"
-            ? "42703 is undefined_column: migration 092 has not been applied to this database."
-            : updateError.code === "LG008"
-              ? "LG008 is 092's entitlement guard, which fires only when auth.uid() is not null - so this write did not go out on the service role."
-              : undefined,
-      })
-      return invalidLinkResponse()
-    }
-
-    if (!Array.isArray(orgRows) || orgRows.length === 0) {
-      console.error("[admin/grant-access] organizations update matched no row", { userId, orgId })
-      return invalidLinkResponse()
-    }
-
-    const safeEmail = escapeHtml(String(profile.email || "Unknown email"))
-    return page("Access Granted", "Access granted.", `<p style="font-size: 16px; margin: 0;">${safeEmail}</p>`)
+    const company = escapeHtml(given.company || "This company")
+    const told = given.emailed
+      ? "We emailed them that they can start."
+      : given.changed
+        ? "The email to them could not be sent, so please write to them yourself."
+        : "They already had access, so no email was sent."
+    return page(
+      given.changed ? "Approved" : "Already approved",
+      given.changed ? `${given.company || "This company"} can start.` : `${given.company || "This company"} already had access.`,
+      `<p style="font-size: 16px; margin: 0;">${company}: ${told} See everyone on the <a href="/admin/users">administrator page</a>.</p>`
+    )
   } catch (error) {
     Sentry.captureException(error)
     return invalidLinkResponse()

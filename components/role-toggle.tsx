@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { ArrowLeftRight, Loader2 } from "lucide-react"
+import { NO_AGENCY_ACCESS } from "@/lib/agency-review"
 import { cn } from "@/lib/utils"
 
 type Profile = {
@@ -103,11 +104,7 @@ export function RoleToggle() {
       {upgradeRequired && (
         <div className="mt-2 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10">
           <p className="font-mono text-2xs text-amber-200 leading-relaxed">
-            Agency access requires a paid lead-agency account.{" "}
-            <a href="/contact" className="underline">
-              Contact us
-            </a>{" "}
-            to set one up.
+            {NO_AGENCY_ACCESS}
           </p>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { User } from "@supabase/supabase-js"
+import { NO_AGENCY_ACCESS } from "@/lib/agency-review"
 import { createClient } from "@/lib/supabase/server"
 import { resolveAgencyGate, type OrgLookupClient } from "@/lib/entitlements"
 
@@ -94,7 +95,7 @@ export async function agencyGateRefusal(userId: string, supabase: OrgLookupClien
   }
   return {
     status: 402,
-    body: { error: "Agency access requires a paid lead-agency account.", code: AGENCY_ENTITLEMENT_REQUIRED, reason: decision.gate },
+    body: { error: NO_AGENCY_ACCESS, code: AGENCY_ENTITLEMENT_REQUIRED, reason: decision.gate },
   }
 }
 

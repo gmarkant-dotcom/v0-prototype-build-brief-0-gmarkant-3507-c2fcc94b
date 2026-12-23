@@ -3,7 +3,9 @@ import * as Sentry from "@sentry/nextjs"
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js"
 import { generateGrantAccessToken } from "@/lib/grant-access-token"
 import { sharedSecretMatches } from "@/lib/server/shared-secret"
-import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { buildSignUpNoticeEmail } from "@/lib/access-emails"
+import { sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
+import { formatDateTime } from "@/lib/utils"
 
 // The single address this route falls back to when the admin lookup returns
 // nothing or errors. A misconfiguration must not be able to silence the signup
@@ -102,41 +104,33 @@ export async function POST(req: Request) {
 
     const signedUpAt =
       typeof body?.record?.created_at === "string" && body.record.created_at.trim()
-        ? body.record.created_at.trim()
-        : "Not provided"
+        ? formatDateTime(body.record.created_at.trim())
+        : null
 
     // Constructed only now, after the secret check above has passed.
     const supabase = serviceClient()
 
     const { data: profile } = supabase
-      ? await supabase.from("profiles").select("company_name, company_website").eq("id", id).maybeSingle()
+      ? await supabase
+          .from("profiles")
+          .select("company_name, company_website, company_linkedin_url, full_name, role")
+          .eq("id", id)
+          .maybeSingle()
       : { data: null }
 
     const recipients = await resolveRecipients(supabase)
 
-    const notifyBody = [
-      "A new user has created a Ligament account and is pending access review.",
-      "",
-      `User: ${email}`,
-      `ID: ${id}`,
-      `Company: ${profile?.company_name || "(set after onboarding)"}`,
-      "Website: (set after onboarding)",
-      `Signed up: ${signedUpAt}`,
-      "",
-      "Review and grant access from the Ligament admin panel.",
-      "",
-      `If the button does not work, copy and paste this URL into your browser:\n${grantUrl}`,
-      "",
-      "The Ligament Team",
-      "withligament.com",
-    ].join("\n")
-
-    const html = buildBrandedEmailHtml({
-      title: "New signup pending review",
-      recipientName: "Ligament team",
-      body: notifyBody,
-      ctaText: "Grant Access",
-      ctaUrl: grantUrl,
+    // The role on the row the webhook sends is the one the sign-up form asked for.
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null)
+    const isAgency = (text(record?.role) ?? text(profile?.role)) === "agency"
+    const notice = buildSignUpNoticeEmail({
+      isAgency,
+      company: text(profile?.company_name),
+      person: text(profile?.full_name) ?? text(record?.full_name),
+      email,
+      website: text(profile?.company_website) ?? text(profile?.company_linkedin_url),
+      signedUpAt,
+      approveUrl: isAgency ? grantUrl : null,
     })
 
     // One send per recipient rather than one send with everybody in BCC. Each admin
@@ -146,8 +140,7 @@ export async function POST(req: Request) {
       recipients.map((to) =>
         sendTransactionalEmail({
           to,
-          subject: "New Ligament signup - review required",
-          html,
+          ...notice,
         })
       )
     )

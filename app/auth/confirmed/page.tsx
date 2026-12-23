@@ -4,6 +4,8 @@ import Link from "next/link"
 import { CheckCircle, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { LigamentLogo } from "@/components/ligament-logo"
+import { AGENCY_REVIEW, LIGAMENT_CONTACT_EMAIL } from "@/lib/agency-review"
+import { readJourney, withJourney } from "@/lib/auth-journey"
 import { useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 
@@ -30,20 +32,16 @@ function ConfirmedContent() {
           </div>
 
           <h1 className="font-display font-black text-2xl text-foreground mb-3">
-            Email Confirmed!
+            Your email address is confirmed
           </h1>
-          
-          <p className="text-foreground-muted mb-6">
-            Your email has been successfully verified. Your {isAgency ? "Lead Agency" : "Vendor"} account is now active.
-          </p>
 
-          <p className="text-foreground-muted text-sm mb-8">
-            Please log in to access your {isAgency ? "agency dashboard" : "vendor portal"}.
+          <p className="text-foreground-muted mb-8">
+            {isAgency ? AGENCY_REVIEW.what : "Your account is ready. Sign in to open the vendor portal."}
           </p>
 
           <Button asChild className="w-full bg-accent text-accent-foreground hover:bg-accent/90 font-mono">
-            <Link href="/auth/login">
-              Log in to continue
+            <Link href={withJourney("/auth/login", readJourney(searchParams))}>
+              Sign in
               <ArrowRight className="w-4 h-4 ml-2" />
             </Link>
           </Button>
@@ -51,10 +49,10 @@ function ConfirmedContent() {
 
         {/* Footer */}
         <p className="text-center text-foreground-muted text-xs mt-6">
-          Having trouble?{" "}
-          <Link href="/contact" className="text-accent hover:underline">
-            Contact support
-          </Link>
+          Questions? Write to{" "}
+          <a href={`mailto:${LIGAMENT_CONTACT_EMAIL}`} className="text-accent hover:underline">
+            {LIGAMENT_CONTACT_EMAIL}
+          </a>
         </p>
         <div className="mt-3 flex items-center justify-center gap-3">
           <Link

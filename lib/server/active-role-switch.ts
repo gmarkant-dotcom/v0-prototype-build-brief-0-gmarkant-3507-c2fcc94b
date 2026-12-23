@@ -1,4 +1,5 @@
 import { hasVendorOrganization, resolveAgencyGate, type OrgLookupClient } from "@/lib/entitlements"
+import { NO_AGENCY_ACCESS } from "@/lib/agency-review"
 import { AGENCY_ENTITLEMENT_REQUIRED } from "@/lib/api-auth"
 
 /**
@@ -41,7 +42,7 @@ function refusedAgency(): SwitchOutcome {
     body: {
       error: "upgrade_required",
       code: AGENCY_ENTITLEMENT_REQUIRED,
-      message: "Agency access requires a paid lead-agency account.",
+      message: NO_AGENCY_ACCESS,
     },
   }
 }

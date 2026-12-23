@@ -1,5 +1,7 @@
 "use client"
 
+import { AGENCY_PAUSED, AGENCY_REVIEW, LIGAMENT_CONTACT_EMAIL } from "@/lib/agency-review"
+
 import Link from "next/link"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { mayManageBilling } from "@/lib/entitlement-escape"
@@ -63,7 +65,7 @@ export default function AgencyBillingSettingsPage() {
       <p className="font-mono text-2xs uppercase tracking-wider text-foreground-muted mb-2">
         Settings
       </p>
-      <h1 className="font-display font-black text-2xl text-foreground mb-6">Subscription</h1>
+      <h1 className="font-display font-black text-2xl text-foreground mb-6">Plan and access</h1>
 
       <div className="rounded-xl border border-border bg-card p-6 mb-6">
         <div className="flex items-center justify-between mb-4">
@@ -83,15 +85,12 @@ export default function AgencyBillingSettingsPage() {
 
         {lapsed ? (
           <p className="text-foreground-secondary text-sm leading-relaxed">
-            Your company&rsquo;s subscription is not active, so Ligament is unavailable for
-            everyone on your team. Nothing has been deleted. Your projects, partnerships and
-            documents are intact and come back exactly as they were when the subscription is
-            restored.
+            Your company does not have access at the moment, and that applies to everyone on your
+            team. {AGENCY_REVIEW.justSignedUp} If you were already using Ligament: {AGENCY_PAUSED.what}
           </p>
         ) : (
           <p className="text-foreground-secondary text-sm leading-relaxed">
-            Your company&rsquo;s subscription is active. Ligament is billed per company, so
-            every colleague you add is included at no extra cost.
+            Your company has access. A plan is for the whole company, not for one person.
           </p>
         )}
       </div>
@@ -100,33 +99,32 @@ export default function AgencyBillingSettingsPage() {
           to instead of rendering a button that does nothing. */}
       <div className="rounded-xl border border-border bg-card p-6 mb-6">
         <h2 className="font-display font-bold text-base text-foreground mb-3">
-          {lapsed ? "Restoring your subscription" : "Changing your plan"}
+          {lapsed ? "Getting access" : "Changing your plan"}
         </h2>
         <p className="text-foreground-secondary text-sm leading-relaxed mb-4">
           {canManage
-            ? "Subscription changes are handled by our team while we finish self-serve billing. Email us and we will take care of it, usually the same day."
-            : "Subscription changes are handled by an owner or admin of your company. If you need something changed, ask one of them to get in touch with us."}
+            ? "A person at Ligament makes these changes. Write to us and we will answer, normally within one business day."
+            : "An owner or administrator of your company asks for these changes. If you need something changed, ask one of them to write to us."}
         </p>
         <a
-          href="mailto:support@withligament.com?subject=Ligament%20subscription"
+          href={`mailto:${LIGAMENT_CONTACT_EMAIL}?subject=${encodeURIComponent("Our Ligament plan")}`}
           className="inline-block bg-accent text-[#0C3535] font-mono text-xs uppercase tracking-wider px-6 py-3 rounded-lg font-bold hover:bg-accent/90"
         >
-          Email support
+          Write to us
         </a>
         <p className="font-mono text-2xs text-foreground-muted mt-3">
-          support@withligament.com
+          {LIGAMENT_CONTACT_EMAIL}
         </p>
       </div>
 
       <div className="rounded-xl border border-border bg-card p-6">
         <h2 className="font-display font-bold text-base text-foreground mb-3">
-          How Ligament is billed
+          How plans work
         </h2>
         <ul className="text-foreground-secondary text-sm leading-relaxed space-y-2">
-          <li>One subscription per company, not per person.</li>
-          <li>Any number of colleagues on that subscription.</li>
-          <li>AI analyses and active projects are metered for the company as a whole.</li>
-          <li>Partner agencies you work with use Ligament for free.</li>
+          <li>One plan for each company, not for each person.</li>
+          <li>Active projects and AI analyses are counted for the company as a whole.</li>
+          <li>Vendors you work with use Ligament for free.</li>
         </ul>
         {/* NOT LINKED WHEN LAPSED. /agency/usage is not an escape route, so following this
             from a locked-out account would land on the wall. */}

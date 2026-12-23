@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
+import { ACCESS_CHECKS } from "./access-checks"
 import { IDENTITY_CHECKS } from "./identity-checks"
 import { FILE_CHECKS } from "./file-checks"
 import { GUEST_CHECKS } from "./guest-checks"
@@ -116,6 +117,8 @@ export type Ctx = {
   testAddress(suffix: string): string
   /** One more fictional vendor, with its own company, signed in. Recorded, so clean removes it. */
   addVendor(suffix: string, fullName: string, company: string): Promise<Actor>
+  /** One more fictional agency, signed in and NOT approved: what a stranger is on the first day. */
+  addAgency(suffix: string, fullName: string, company: string): Promise<Actor>
   /** `attempt` for a person who is not one of the five, or for nobody (null). */
   attemptAs(actor: Actor | null, method: string, path: string, body?: unknown, opts?: { extraCookies?: string[]; logPath?: string }): Promise<ApiResult>
 }
@@ -1484,12 +1487,13 @@ export const SCENARIO: Stage[] = [
       ...INVITATION_CHECKS,
       ...FILE_CHECKS,
       ...GUEST_CHECKS,
+      ...ACCESS_CHECKS,
     ],
   },
 ]
 
 /** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
-export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS }
+export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS, access: ACCESS_CHECKS }
 
 export function stagesUpTo(stage: StageName): Stage[] {
   const idx = STAGES.indexOf(stage)

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { getPlanLimits, type PlanLimits, type PlanTier } from "@/lib/plan-limits"
 import { createClient } from "@/lib/supabase/server"
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
@@ -19,23 +20,7 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
  * quota" rules out.
  */
 
-export type PlanTier = "starter" | "professional" | "enterprise"
-
-export type PlanLimits = {
-  projectsLimit: number
-  analysesLimit: number
-}
-
-const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
-  starter: { projectsLimit: 5, analysesLimit: 50 },
-  professional: { projectsLimit: 20, analysesLimit: 250 },
-  enterprise: { projectsLimit: Infinity, analysesLimit: Infinity },
-}
-
-export function getPlanLimits(tier: string | null | undefined): PlanLimits {
-  const key = (tier || "starter") as PlanTier
-  return PLAN_LIMITS[key] ?? PLAN_LIMITS.starter
-}
+export { getPlanLimits, type PlanLimits, type PlanTier }
 
 function currentMonthStart(): string {
   const now = new Date()
@@ -102,6 +87,32 @@ export async function getOrCreateMonthlyUsage(
     throw new Error(error?.message || "Failed to create monthly usage row")
   }
   return created as UsageRow
+}
+
+/** The plan of the newest monthly record, or null when this company never had one. */
+export async function latestPlanTier(orgId: string, client: Pick<SupabaseServerClient, "from">): Promise<PlanTier | null> {
+  const { data } = await client
+    .from("usage_tracking")
+    .select("plan_tier")
+    .eq("org_id", orgId)
+    .order("month_start", { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  return (data?.plan_tier as PlanTier | undefined) ?? null
+}
+
+/**
+ * Puts a company on a plan from this month on; later months carry it forward (getOrCreateMonthlyUsage).
+ * What it has used this month stays counted. Returns the database's code when it could not be written.
+ */
+export async function setPlanTier(orgId: string, tier: PlanTier, service: Pick<SupabaseServerClient, "from">): Promise<string | null> {
+  const { error } = await service
+    .from("usage_tracking")
+    .upsert(
+      { org_id: orgId, month_start: currentMonthStart(), plan_tier: tier, analyses_limit: analysesLimitColumnValue(tier), updated_at: new Date().toISOString() },
+      { onConflict: "org_id,month_start" }
+    )
+  return error ? error.code || "unknown" : null
 }
 
 /**

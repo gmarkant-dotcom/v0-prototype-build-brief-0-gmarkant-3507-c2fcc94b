@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient as createSupabaseClient } from "@supabase/supabase-js"
 import { requireAdminRole } from "@/lib/api-auth"
+import { agencyAccess } from "@/lib/agency-review"
 import { resolveOrgIdsForUsers } from "@/lib/entitlements"
 
 export const dynamic = "force-dynamic"
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic"
  * secondary_role are deliberately absent: the page's User type declared both and its JSX
  * reads neither.
  */
-const ADMIN_USER_COLUMNS = "id, email, full_name, company_name, role, demo_access, created_at"
+const ADMIN_USER_COLUMNS =
+  "id, email, full_name, company_name, company_website, company_linkedin_url, role, demo_access, created_at"
 
 /**
  * 092: is_paid IS NOT IN THAT LIST ANY MORE, AND ITS ABSENCE IS THE POINT.
@@ -37,6 +39,9 @@ const ADMIN_USER_COLUMNS = "id, email, full_name, company_name, role, demo_acces
  * accounts from the admin's own tool; it is a runaway guard, not a page boundary.
  */
 const MAX_USERS = 500
+
+/** One question to the authentication service each, oldest first. */
+const MAX_WAITING_LOOKUPS = 40
 
 export async function GET() {
   try {
@@ -76,12 +81,14 @@ export async function GET() {
       serviceClient
     )
 
-    const paidByOrg = new Map<string, boolean>()
+    // What the gate itself asks (resolveAgencyGate): the company is an agency AND has access.
+    const orgById = new Map<string, { name: string | null; isAgency: boolean; isPaid: boolean }>()
+    const planByOrg = new Map<string, string>()
     const orgIds = Array.from(new Set(Array.from(orgIdByUser.values())))
     if (orgIds.length > 0) {
       const { data: orgs, error: orgError } = await serviceClient
         .from("organizations")
-        .select("id, is_paid")
+        .select("id, name, is_paid, is_lead_agency")
         .in("id", orgIds)
 
       if (orgError) {
@@ -100,21 +107,51 @@ export async function GET() {
         return NextResponse.json({ error: "Failed to load company subscriptions" }, { status: 500 })
       }
 
-      for (const org of (orgs ?? []) as Array<{ id?: string | null; is_paid?: boolean | null }>) {
-        if (org.id) paidByOrg.set(org.id, org.is_paid === true)
+      for (const org of orgs ?? []) {
+        const isAgency = org.is_lead_agency === true
+        orgById.set(org.id, { name: org.name ?? null, isAgency, isPaid: isAgency && org.is_paid === true })
       }
+
+      // Newest month first, so the first record of a company is the plan it is on.
+      const { data: usage, error: usageError } = await serviceClient
+        .from("usage_tracking")
+        .select("org_id, plan_tier")
+        .in("org_id", orgIds)
+        .order("month_start", { ascending: false })
+      if (usageError) {
+        console.error("[admin/users] plans query failed", { code: usageError.code })
+        return NextResponse.json({ error: "Failed to load the plans" }, { status: 500 })
+      }
+      for (const row of usage ?? []) if (!planByOrg.has(row.org_id)) planByOrg.set(row.org_id, row.plan_tier)
     }
 
     const users = rows.map((r) => {
       const orgId = orgIdByUser.get(String(r.id ?? ""))
+      const org = orgId ? orgById.get(orgId) : undefined
+      const plan = orgId ? (planByOrg.get(orgId) ?? null) : null
       return {
         ...r,
+        org_id: orgId ?? null,
+        company_name: org?.name || r.company_name,
+        /** active, waiting for a first approval, or paused; null for a company that is not an agency. */
+        access: org?.isAgency ? agencyAccess(org.isPaid, plan !== null) : null,
+        plan,
+        address_confirmed: null as boolean | null,
         // An account with no organization, or an organization with no row, is NOT entitled.
         // Fails closed, and the same way resolveAgencyEntitlement() does, so the panel and
         // the product cannot disagree about who is paid.
-        is_paid: orgId ? paidByOrg.get(orgId) === true : false,
+        is_paid: org?.isPaid === true,
       }
     })
+
+    // Only for the few who wait: somebody who never confirmed their address cannot sign in yet.
+    const waiting = users.filter((u) => u.access === "waiting").slice(-MAX_WAITING_LOOKUPS)
+    await Promise.all(
+      waiting.map(async (u) => {
+        const { data } = await serviceClient.auth.admin.getUserById(String((u as Record<string, unknown>).id))
+        u.address_confirmed = data.user ? Boolean(data.user.email_confirmed_at) : null
+      })
+    )
 
     return NextResponse.json({ users })
   } catch (e) {

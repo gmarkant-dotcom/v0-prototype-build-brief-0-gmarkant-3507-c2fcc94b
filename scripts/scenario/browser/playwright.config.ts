@@ -43,5 +43,7 @@ export default defineConfig({
     { name: "sign-up", testMatch: /sign-up\.spec\.ts/ },
     // Pictures to look at: pnpm scenario:browser --project look. See look.spec.ts.
     { name: "look", testMatch: /look\.spec\.ts/, dependencies: ["setup"] },
+    // Pictures of any page as any person of a run: pnpm scenario:browser --project tour. See tour.spec.ts.
+    { name: "tour", testMatch: /tour\.spec\.ts/ },
   ],
 })

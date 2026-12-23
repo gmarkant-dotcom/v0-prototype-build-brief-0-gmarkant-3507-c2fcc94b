@@ -212,6 +212,12 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
   const actorList = ACTORS.map((d) => actors[d.key])
 
   const ids: Ids = {}
+  const addPerson = async (def: PersonDef): Promise<Actor> => {
+    const { actor, password } = await createAccount(service, m, def, ctx.testAddress(def.key))
+    saveSecrets(runId, { ...loadSecrets(runId), [def.key]: password })
+    await actor.signIn(cfg)
+    return actor
+  }
   const ctx: Ctx = {
     runId,
     f: fixtures(runId),
@@ -253,13 +259,8 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
       if (decideRecipient(address, cfg.emailAllow, []) !== "allow") throw new Error(`Test address ${address} is not on SCENARIO_EMAIL_ALLOW.`)
       return address
     },
-    async addVendor(suffix, fullName, company) {
-      const def = { key: suffix, label: `Vendor ${suffix}`, side: "vendor" as const, fullName, company }
-      const { actor, password } = await createAccount(service, m, def, this.testAddress(suffix))
-      saveSecrets(runId, { ...loadSecrets(runId), [suffix]: password })
-      await actor.signIn(cfg)
-      return actor
-    },
+    addVendor: (suffix, fullName, company) => addPerson({ key: suffix, label: `Vendor ${suffix}`, side: "vendor", fullName, company }),
+    addAgency: (suffix, fullName, company) => addPerson({ key: suffix, label: `Agency ${suffix}`, side: "agency", fullName, company }),
     async attemptAs(actor, method, p, body, opts) {
       const res = await api.call(actor, method, p, body, opts)
       checkStop()

@@ -79,12 +79,12 @@ function ContactFormContent() {
         <div className="rounded-xl border border-border p-4 bg-white/5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Mail className="w-5 h-5 text-accent shrink-0" />
-            <a href="mailto:support@withligament.com" className="text-foreground hover:underline truncate">
-              support@withligament.com
+            <a href="mailto:hello@withligament.com" className="text-foreground hover:underline truncate">
+              hello@withligament.com
             </a>
           </div>
           <Button asChild variant="outline" className="shrink-0">
-            <a href="mailto:support@withligament.com">Email support</a>
+            <a href="mailto:hello@withligament.com">Write an email</a>
           </Button>
         </div>
 
