@@ -64,6 +64,9 @@ expected rows, notifications, activity events and captured emails exist, and tha
 - the latest status update is the status, and only it raises an alert;
 - each email about the other company reaches every person there once per event, and no email reaches
   a person outside the two companies it is about;
+- a vendor's invoice is in no total until a person at the agency accepts it, two colleagues accepting at
+  once make one ledger entry, and nobody else can send, read, accept or change it (migration 129,
+  `scripts/scenario/invoice-checks.ts`; NOT RUN before it is applied);
 - a document cannot be downloaded or deleted by someone outside its project (NOT RUN without a
   staging Blob store; the check on the document row itself always runs).
 

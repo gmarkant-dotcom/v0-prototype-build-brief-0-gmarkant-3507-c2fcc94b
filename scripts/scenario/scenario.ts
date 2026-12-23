@@ -12,6 +12,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
+import { INVOICE_CHECKS } from "./invoice-checks"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
@@ -85,6 +86,8 @@ export type Ids = {
   documentABlobUrl?: string
   documentABlobPath?: string
   statusUpdateV1?: string
+  /** Vendor 1's first invoice, for its milestone (129, smoke only). */
+  invoiceV1?: string
   /** A row agency B wrote in its own project pointing at agency A's file (smoke only). */
   forgedDocumentB?: string
 }
@@ -1465,6 +1468,7 @@ export const SCENARIO: Stage[] = [
           return problems.length ? fail(problems.join("; ")) : pass()
         },
       },
+      ...INVOICE_CHECKS,
       noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),
     ],
