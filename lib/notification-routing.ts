@@ -171,6 +171,12 @@ function candidateDestination(n: RoutableNotification): string | null {
       return inboxId ? `/partner/rfps/${encodeURIComponent(inboxId)}` : "/partner/rfps?tab=closed"
     }
 
+    case "invoice_accepted":
+    case "invoice_returned": {
+      const projectId = readId(n.data, "projectId")
+      return projectId ? `/partner/projects/${encodeURIComponent(projectId)}` : "/partner/projects"
+    }
+
     // ── Agency-addressed ────────────────────────────────────────────────────
 
     case "partnership_accepted":
@@ -190,6 +196,11 @@ function candidateDestination(n: RoutableNotification): string | null {
       // THE ONE THE BRIEF NAMES. The id has been on the row since 095 turned this type on.
       const responseId = readId(n.data, "responseId")
       return responseId ? `/agency/bids?response=${encodeURIComponent(responseId)}` : "/agency/bids"
+    }
+
+    case "invoice_submitted": {
+      const projectId = readId(n.data, "projectId")
+      return projectId ? `/agency/budgeting/${encodeURIComponent(projectId)}?tab=documents` : "/agency/budgeting"
     }
 
     // ── Everything else ─────────────────────────────────────────────────────

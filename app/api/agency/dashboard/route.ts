@@ -19,6 +19,8 @@ import {
 } from "@/lib/activity-feed"
 import { updatesNeedingAttention } from "@/lib/latest-status-update"
 import { readStatusUpdates } from "@/lib/server/read-status-updates"
+import { agencyInvoicePath } from "@/lib/invoices/invoices"
+import { countWaitingInvoices } from "@/lib/server/invoices/store"
 
 export const dynamic = "force-dynamic"
 
@@ -644,6 +646,16 @@ export async function GET() {
       href: `/agency/project?projectId=${encodeURIComponent(projectId)}`,
     }))
 
+    // Vendor invoices waiting for a person (129). None before 129, or if the read fails.
+    const waitingInvoices = await countWaitingInvoices(supabase, new Set(projectById.keys()))
+    const invoicesWaiting = Array.from(waitingInvoices.entries()).map(([projectId, count]) => ({
+      projectId,
+      projectName: (projectById.get(projectId)?.name as string | undefined) || "Untitled project",
+      clientName: (projectById.get(projectId)?.client_name as string | null | undefined) || null,
+      count,
+      href: agencyInvoicePath(projectId),
+    }))
+
     const isBrandNew = projects.length === 0 && partnerships.length === 0
 
     // ── Getting Started checklist - four real state checks, no separate "onboarding
@@ -958,6 +970,7 @@ export async function GET() {
     return NextResponse.json({
       attention: {
         bidsAwaitingReview,
+        invoicesWaiting,
         rfpsClosingSoon,
         pendingDeliveryEvaluations,
         alerts,

@@ -146,10 +146,10 @@ const PAGE_SIZE = 20
  * unfinished instead of arriving invisible. That is the intended outcome: a visible gap is
  * a bug report, a silent drop is not.
  *
- * The thirteen keys are exactly `NotificationType` in lib/notifications.ts. They are NOT
+ * The keys are exactly `NotificationType` in lib/notifications.ts. They are NOT
  * imported from it: that module builds a service-role Supabase client at call time and
  * pulls in @supabase/supabase-js, and importing it here would drag all of that into the
- * client bundle of every page in both portals to read thirteen strings. The cost of the
+ * client bundle of every page in both portals to read a few strings. The cost of the
  * duplication is that a new type added there is not labelled here, and that cost is exactly
  * what the fallback covers - as 099 demonstrated, shipping `rfp_closed` and
  * `rfp_not_selected` straight onto the fallback because this map was not opened with it.
@@ -175,6 +175,9 @@ const TYPE_LABELS: Record<string, string> = {
   // says it should - visible rather than invisible - which is how this was found.
   rfp_closed: "RFP",
   rfp_not_selected: "RFP",
+  invoice_submitted: "Invoice",
+  invoice_accepted: "Invoice",
+  invoice_returned: "Invoice",
 }
 
 /**
