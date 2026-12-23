@@ -750,11 +750,14 @@ function RecentProjectsList({ projects: all }: { projects: DashboardData["projec
               <Link
                 key={p.id}
                 href={`/agency/projects/${p.id}`}
+                title={p.name}
                 className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors"
               >
                 <div className="min-w-0 flex-1">
-                  <div className={cn("flex items-center gap-2", p.status === "on_hold" && "flex-wrap")}>
-                    <span className="text-sm font-medium text-foreground truncate">{p.name}</span>
+                  {/* The labels never shrink, so beside them the name was cut to one letter in a narrow
+                      column. They wrap below it instead, and a long name takes up to two lines. */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-sm font-medium text-foreground line-clamp-2 break-words">{p.name}</span>
                     <span
                       className={cn(
                         "font-mono text-2xs px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0",
