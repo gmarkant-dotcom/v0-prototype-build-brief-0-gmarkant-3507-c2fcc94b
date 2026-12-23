@@ -62,7 +62,7 @@ Two consequences worth knowing before touching data access:
 
 ---
 
-## Migration Log (001-127)
+## Migration Log (001-128)
 
 | Migration | Description |
 |-----------|-------------|
@@ -292,6 +292,7 @@ older notes are quoted as prior evidence only, not as current status).
 | 125 | **applied to production 2026-12-22** (owner's record; authored 2026-11-06, corrected 2026-12-22; pre-apply test has 58 assertions, 3 inconclusive by design: X8, X9, X10; `COMMIT;` at line 418) | **Vendor expertise** (`docs/vendor-expertise-report.md`; browser script `docs/test-script-vendor-expertise.md`). `vendor_expertise_tags`, one private list per lead agency, unique on the normalized label, and `vendor_expertise_assignments`, several tags per `partnerships` row. `vendor_expertise_normalize(text)` (the same rule as `lib/vendor-expertise.ts`) and `vendor_expertise_merge(uuid, uuid)`, both SECURITY INVOKER, no anon EXECUTE. Row level security through `current_user_entitled_lead_org_ids()`: any member of the paid lead agency reads and adds tags and puts them on or takes them off a vendor; only owners and admins rename, merge or delete one; no vendor or anon access. A tag in use cannot be deleted, only merged. Adds seven policies: 160 -> 167 (the file's comments say 161 -> 168, written before 126; its check only requires seven more). LG125 pre-flight. The code works before and after 125: until then the Expertise row and controls are hidden. |
 | 126 | **applied 2026-12-22, second, after 122** (pre-apply test 65 of 65; policies 158 to 157; `COMMIT;` at line 447) | Vendors no longer read `projects` (`docs/126-project-vendor-visibility-report.md`). Drops `projects_partner_select_assigned` (079), which showed a vendor the whole row, `budget_range` included, from any assignment in any status. Adds `vendor_awarded_projects(uuid[])` (SECURITY DEFINER, authenticated only): eight vendor-safe keys, for work awarded (or completed after an award) by the organization that owns the project; the partnership status is not read. **Relies on 122's guards and refuses without them** (LG126, fail-closed): it adds no assignment guard of its own, and it re-creates 122's `partner_status_updates_write_guard()` with one changed lookup, because a vendor can no longer read the project row. Policy count goes down by one. The down file REOPENS THE LEAK. Code: `lib/server/vendor-projects.ts`. |
 | 127 | **applied 2026-12-22, fourth, after 123** (pre-apply test 41 of 41; 160 policies, unchanged; `COMMIT;` at line 266) | A document with visibility `all_partners` is read only by an awarded vendor (`docs/budget-followups-report.md`, section D). One ALTER POLICY on `project_documents` "Partners can view documents for their assignments": the `all_partners` half asks 126's `vendor_awarded_projects()`; the `assignment` half is 122's, unchanged. Policy count unchanged. Refuses without 126 and without 122's `project_assignments_write_guard` and document guard (LG127, fail-closed). Run 127's down file before 126's. The down file REOPENS THE READ. No code has to ship first. |
+| 128 | **AUTHORED 2026-12-22, NOT APPLIED** (pre-apply test has 97 assertions, none inconclusive by design; `COMMIT;` at line 588) | **The owner's five decisions** (`docs/128-owner-decisions-report.md`). `payment_milestone_receipts` (one row per confirmed milestone, one SELECT policy, no client writes) and `set_payment_received(uuid, boolean)` (SECURITY DEFINER, authenticated only): a vendor confirms a payment on work awarded to it, and the agency's record is never touched. `partner_status_updates.agency_set_by` and one INSERT policy: the paid lead agency may set a status, always marked `[Agency override]`; 126's guard is re-created with that branch. `contact_submissions.message` (5,000) and `company_name` (200); its public INSERT policy is dropped and anon and authenticated lose their write grants. `projects_status_check` accepts `cancelled`. Policies 163 -> 164 (two added, one dropped). LG128 pre-flight, fail-closed. **The code goes first and works before and after it.** The down file refuses while confirmations, contact messages, cancelled projects or agency statuses exist, unless told to discard them. |
 
 **Nulled legacy columns (106, 108, 110, 112) are deliberately empty.** Do not repopulate them and
 do not drop them until a quiet period has passed; the 42P01/PGRST205 fallback code is removed in
@@ -300,7 +301,7 @@ INCONCLUSIVE rows were the NO SUBJECT cross-agency checks (A6, B1, B2), accepted
 precedent because m a r k a n t is the only lead organization with members.
 
 
-> **Numbering:** 078 is the signup trigger fix. 079 is Organizations M1 (applied). **2026-12-22: every migration from 071 to 127 is applied to production except 073 and 101, which must never be. 122 to 127 were all applied on 2026-12-22: 122, 126, 123 and 127 first (160 public policies after them), then 124 and 125 (their order is not recorded here). By their files 124 takes four policies away and 125 adds seven, which makes 163; that total has not been recorded from a live query here. The next free number is 128.** The ambient capture design also says 124; it needs 128 or later. The agency-owned RFP record holds 118 to 120 (`docs/rfp-source-of-truth-design.md`).
+> **Numbering:** 078 is the signup trigger fix. 079 is Organizations M1 (applied). **2026-12-22: every migration from 071 to 127 is applied to production except 073 and 101, which must never be. 122 to 127 were all applied on 2026-12-22: 122, 126, 123 and 127 first (160 public policies after them), then 124 and 125 (their order is not recorded here). By their files 124 takes four policies away and 125 adds seven, which makes 163; that total has not been recorded from a live query here. 128 is authored and NOT applied. The next free number is 129.** The ambient capture design also says 124; it needs 129 or later. The agency-owned RFP record holds 118 to 120 (`docs/rfp-source-of-truth-design.md`).
 > Older notes that reserve 078 for M1 are superseded - see `docs/schema-truth.md` section 2.
 >
 > **THE PER-ACCOUNT ROLE BACKFILL IS RETIRED. 2026-08-20. It has no members.**
@@ -640,6 +641,13 @@ All use `anthropic("claude-sonnet-4-20250514")` from `@ai-sdk/anthropic`. Requir
 | `components/stage-03-onboarding-workflow.tsx` | Active onboarding component |
 | `components/stage-03-onboarding-production.tsx` | Dormant - predecessor to workflow, not in production use |
 
+### Owner decisions of 2026-12-22 (migration 128, authored, not applied)
+- Payment received: `app/api/partner/payments/[milestoneId]/receipt/route.ts`, `lib/server/payment-receipts.ts`, `lib/payment-receipt.ts`
+- Status set by the agency: `app/api/agency/projects/[projectId]/status-updates/route.ts` (POST), `lib/agency-status-override.ts`
+- Former vendor invited again: `lib/pool-invite.ts` decides, `lib/server/reinvite-vendor.ts` does it
+- Cancelled projects: `lib/project-status.ts`, `projectIsActive()` in `lib/project-liveness.ts`
+- Code that must also run without 128 tells the two apart with `lib/server/db-missing.ts`
+
 ### Partner Pool & Marketplace
 | File | Purpose |
 |------|---------|
@@ -722,7 +730,7 @@ When a lead agency manually enters an email address in the RFP broadcast:
 | RFP broadcast (manual, new user) | Manual email | "[Agency] invited you to respond to an RFP" | broadcast-rfp |
 | RFP broadcast (manual, existing user, NDA) | Manual email | "[Agency] requires an NDA to share this RFP" | broadcast-rfp |
 | Partnership invitation (new) | Partner | "[Agency] has invited you to join their partner network" | partnerships POST |
-| Partnership invitation (re-invite) | Partner | "[Agency] has re-invited you to their partner network" | partnerships POST |
+| Partnership invitation (re-invite: ended, or removed by the agency) | Partner | "[Agency] has re-invited you to their vendor network on Ligament" | partnerships POST and pool/add-partner, both through `lib/server/reinvite-vendor.ts`. The bulk imports never send it |
 | Partnership accepted | Agency | "[Partner] accepted your partnership invitation" | partnerships PATCH |
 | Bid submitted | Agency | "[Partner] submitted a bid on [Scope]" | rfp-responses |
 | Bid revised | Agency | "[Partner] updated their bid on [Scope]" | partner/rfps/[id]/response |
@@ -731,7 +739,7 @@ When a lead agency manually enters an email address in the RFP broadcast:
 | Bid awarded | Partner | "You've been awarded [Scope] - [Project]" | rfp-responses PATCH |
 | Onboarding package sent | Partner | "Your onboarding package is ready - [Project]" | onboarding-packages |
 | Partner status update submitted | Agency | "[Partner] submitted a status update on [Project]" | partner status-update |
-| Agency resolves status update | Partner | "Your status update on [Project] has been reviewed" | agency status-updates |
+| Agency resolves status update | Partner | "Your status update on [Project] has been reviewed" | agency status-updates PATCH. Not sent for a status the agency set itself |
 | New project message | Other party | "New message on [Project]" | projects/[id]/messages |
 | Agreement signed | Counterpart | "[Party] signed the agreement for [Project]" | agreements PATCH |
 | Agreement declined | Counterpart | "[Party] declined the agreement for [Project]" | agreements PATCH |

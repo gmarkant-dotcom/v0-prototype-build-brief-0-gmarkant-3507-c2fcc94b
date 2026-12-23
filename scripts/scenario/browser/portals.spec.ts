@@ -77,12 +77,43 @@ test("at 1100 pixels the project name is readable and the bell is clear of the p
   const cut = await name.evaluate((el) => ({ width: el.scrollWidth - el.clientWidth, height: el.scrollHeight - el.clientHeight }))
   expect(cut.width, "no letters cut off sideways").toBeLessThanOrEqual(1)
   expect(cut.height, "no line cut off").toBeLessThanOrEqual(1)
-  const bell = await page.getByRole("button", { name: /notification/i }).first().boundingBox()
+  // The unread badge sticks out of the button by 4 pixels, so it is measured too.
+  const bell = page.getByRole("button", { name: /notification/i }).first()
+  const right = await bell.evaluate((el) => Math.max(...[el, ...el.querySelectorAll("*")].map((x) => x.getBoundingClientRect().right)))
+  const sidebar = await page.locator("aside").first().boundingBox()
   const title = await page.getByRole("heading", { level: 1, name: "Dashboard" }).boundingBox()
-  if (!bell || !title) throw new Error("the bell or the page title is not on the page")
-  const apart = bell.x + bell.width <= title.x || title.x + title.width <= bell.x || bell.y + bell.height <= title.y || title.y + title.height <= bell.y
-  expect(apart, `bell ${JSON.stringify(bell)}, title ${JSON.stringify(title)}`).toBe(true)
+  if (!sidebar || !title) throw new Error("the sidebar or the page title is not on the page")
+  expect(right, "the bell stays inside the sidebar").toBeLessThanOrEqual(sidebar.x + sidebar.width)
+  expect(sidebar.x + sidebar.width, "the page title starts after the sidebar").toBeLessThanOrEqual(title.x)
   await page.screenshot({ path: test.info().outputPath("dashboard-1100.png") })
+  await context.close()
+})
+
+test("cancelling a project asks first, says what it does, and Keep project changes nothing", async ({ browser }) => {
+  const { context, page } = await asRole(browser, "agencyAdmin")
+  let saves = 0
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && r.url().includes("/api/projects/")) saves++
+  })
+  await page.goto(`/agency/projects/${m.projectIds[0]}`)
+  await page.getByRole("button", { name: "cancelled", exact: true }).click({ timeout: 30_000 })
+  await page.getByRole("button", { name: "Save Changes" }).click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("Nothing is deleted")
+  await expect(dialog).toContainText("Nobody is emailed")
+  await expect(dialog).toContainText("undo")
+  await expect(dialog).not.toContainText("open RFPs")
+  await page.screenshot({ path: test.info().outputPath("cancel-dialog.png") })
+  await dialog.getByRole("button", { name: "Keep project" }).click()
+  await expect(dialog).toBeHidden()
+  // The same project with an RFP a vendor can still answer. Only this page's read is answered here.
+  await page.route(/\/rest\/v1\/partner_rfp_inbox/, (r) => r.fulfill({ json: [{ id: "open" }] }))
+  await page.getByRole("button", { name: "cancelled", exact: true }).click()
+  await page.getByRole("button", { name: "Save Changes" }).click()
+  await expect(dialog).toContainText("They stay open")
+  await expect(dialog).toContainText("Close them separately")
+  await dialog.getByRole("button", { name: "Keep project" }).click()
+  expect(saves, "nothing was saved").toBe(0)
   await context.close()
 })
 
