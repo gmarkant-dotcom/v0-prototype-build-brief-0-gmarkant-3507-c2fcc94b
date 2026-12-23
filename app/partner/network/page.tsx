@@ -772,12 +772,17 @@ function AgencyNetworkPageInner() {
               <div className="w-16 h-16 rounded-full bg-vendor-foreground/10 flex items-center justify-center mx-auto mb-4">
                 <Building2 className="w-8 h-8 text-vendor-foreground" />
               </div>
-              <h3 className="font-display font-bold text-xl text-vendor-foreground mb-2">No agency partnerships yet</h3>
+              <h3 className="font-display font-bold text-xl text-vendor-foreground mb-2">{searchQuery ? "No results" : "No agencies yet"}</h3>
               <p className="text-vendor-muted max-w-md mx-auto">
                 {searchQuery
                   ? "No agencies match your search."
-                  : "Active partnerships with lead agencies appear here. Check the Discover tab to find and connect with new agencies."}
+                  : "The agencies you work with are listed here, once you accept their invitation or they accept your request."}
               </p>
+              {!searchQuery && (
+                <Button variant="vendor-outline" className="mt-5" onClick={() => setActiveTab("discover")}>
+                  Look for agencies
+                </Button>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

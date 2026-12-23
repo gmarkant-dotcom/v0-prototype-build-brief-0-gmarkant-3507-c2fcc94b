@@ -21,7 +21,6 @@ import { OrganizationSwitcher } from "@/components/organization-switcher"
 import { NotificationBell } from "@/components/notification-bell"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useBudgetSpineEnabled } from "@/lib/budget/use-spine-enabled"
 import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 
 declare global {
@@ -49,8 +48,9 @@ declare global {
  * Budgeting, and it stays optional. The vendor portal keeps its own 01 to 04, so the two portals no
  * longer show the same number for the same stage.
  *
- * BUDGETING IS A LINK ONLY ONCE THE BUDGET SPINE (103) ANSWERS. Until then it renders as plain text
- * marked "Coming soon", is not focusable, and is not a link (see `comingSoon` below).
+ * EVERY STEP IS ALWAYS A LINK. Budgeting used to wait for a check that its tables exist (103), which
+ * showed "Coming soon" for a moment on every page load, and for good when that check failed. The
+ * tables are live; the budgeting page itself says so if they ever are not.
  *
  * "CLIENT PROFILES" IS NOW "CLIENTS + PROJECTS". Ruled in the same brief, answering OPEN-5.
  * The rename shipped first; /agency/clients now lists each client's projects
@@ -68,20 +68,11 @@ type AgencyNavItem = {
   icon?: string
   hasPoolDropdown?: boolean
   hasRfpDropdown?: boolean
-  /** Shown as plain text with this caption and tooltip until useBudgetSpineEnabled("core") is true. */
-  comingSoon?: { caption: string; tooltip: string }
 }
 
 /** The sidebar-only behavior of a workflow step. Everything else about it is in the shared list. */
-const stepNavExtras: Partial<Record<AgencyWorkflowStepKey, Pick<AgencyNavItem, "hasRfpDropdown" | "comingSoon">>> = {
+const stepNavExtras: Partial<Record<AgencyWorkflowStepKey, Pick<AgencyNavItem, "hasRfpDropdown">>> = {
   "rfp-broadcast": { hasRfpDropdown: true },
-  // The probe (lib/budget/use-spine-enabled.ts) never throws, so the layout never errors.
-  budgeting: {
-    comingSoon: {
-      caption: "Coming soon",
-      tooltip: "Build the client budget before any vendor is briefed. Not available yet.",
-    },
-  },
 }
 
 const navSections: { label: string; items: AgencyNavItem[] }[] = [
@@ -314,7 +305,6 @@ function NavSectionBlock({
   pathname: string | null
   className?: string
 }) {
-  const budgetEnabled = useBudgetSpineEnabled("core")
   return (
     <div className={className ?? "mb-6"}>
       <div className="font-mono text-2xs text-foreground-muted/60 uppercase tracking-wider px-3 mb-2">
@@ -327,35 +317,6 @@ function NavSectionBlock({
           }
           if (item.hasPoolDropdown) {
             return <PoolNavItem key={item.href} pathname={pathname} />
-          }
-          // A STEP THAT IS NOT ENABLED YET. Plain text, no anchor, no tabindex, so it is
-          // never a click or keyboard target and can never hold the active state. The caption
-          // is visible text rather than tooltip-only, because a non-focusable element's
-          // tooltip is unreachable from the keyboard. Once enabled it falls through to the
-          // same link markup as every other item.
-          if (item.comingSoon && !budgetEnabled) {
-            return (
-              <Tooltip key={item.href}>
-                <TooltipTrigger asChild>
-                  <div className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-transparent cursor-default select-none">
-                    <span className="font-mono text-xs font-medium mt-0.5 text-foreground-muted/50">
-                      {item.number}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-display font-bold text-sm leading-tight text-foreground-muted/60">
-                        {item.title}
-                      </div>
-                      <div className="font-mono text-2xs text-foreground-muted/50 mt-0.5">
-                        {item.comingSoon.caption}
-                      </div>
-                    </div>
-                  </div>
-                </TooltipTrigger>
-                <TooltipContent side="right" showArrow={false} className="w-64 p-3 bg-background border-border">
-                  <p className="text-xs text-foreground-muted">{item.comingSoon.tooltip}</p>
-                </TooltipContent>
-              </Tooltip>
-            )
           }
           const isActive = pathname === item.href ||
             (item.href !== "/agency" && Boolean(pathname?.startsWith(item.href)))

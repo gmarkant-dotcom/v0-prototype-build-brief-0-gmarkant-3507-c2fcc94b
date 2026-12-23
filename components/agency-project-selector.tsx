@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { ChevronDown } from "lucide-react"
+import { NoProjectsYet } from "@/components/no-projects-yet"
 import { type MasterProject } from "@/contexts/selected-project-context"
 
 type InlineProjectSelectorProps = {
@@ -21,14 +22,7 @@ export function InlineProjectSelector({ selectedProject, projects, isLoadingProj
     return <div className="mb-6 font-mono text-xs text-foreground-muted animate-pulse">Loading projects…</div>
   }
 
-  if (unique.length === 0) {
-    return (
-      <div className="mb-6 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono text-xs">
-        No projects yet.{" "}
-        <a href="/agency/dashboard" className="underline">Create one on the dashboard</a> first.
-      </div>
-    )
-  }
+  if (unique.length === 0) return <NoProjectsYet />
 
   return (
     <div className="relative mb-6">

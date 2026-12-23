@@ -14,6 +14,7 @@ import {
   X, Loader2, CheckCircle, AlertTriangle, DollarSign, Clock, Award,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
 import { VendorStatusPill, VendorWorkStatus } from "@/components/vendor-work-status"
@@ -426,7 +427,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
             <div><span className="font-mono text-2xs text-vendor-muted block">Payment Terms</span><span className="text-vendor-foreground">{termsLabel[rateInfo.payment_terms]||rateInfo.payment_terms}{rateInfo.payment_terms==="custom"&&rateInfo.payment_terms_custom&&`: ${rateInfo.payment_terms_custom}`}</span></div>
             {rateInfo.notes && <div className="col-span-2"><span className="font-mono text-2xs text-vendor-muted block">Notes</span><span className="text-vendor-foreground">{rateInfo.notes}</span></div>}
           </div>
-        ) : <p className="text-sm text-vendor-muted">No rate info on file yet. <a href="/partner/settings/user" className="text-vendor-foreground underline">Add via Payment Setup</a>.</p>}
+        ) : <p className="text-sm text-vendor-muted">No rates are recorded for this agency.</p>}
 
         {pendingRequest && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -806,7 +807,7 @@ export default function PartnerProjectsPage() {
               inside its project group. Filtering here would also be ARITHMETIC on a
               vendor-facing surface, which this change deliberately does not take. No query,
               no count and no row set changed; this is copy only. */}
-          <p className="text-vendor-muted-strong mt-1">Your awarded engagements and delivery performance</p>
+          <p className="text-vendor-muted-strong mt-1">The jobs you won: report progress, and open one to see its payments</p>
         </div>
 
         <PerformanceScoresSection reviews={deliveryReviews} projectNameById={projectNameById} />
@@ -839,8 +840,13 @@ export default function PartnerProjectsPage() {
                 list below it: this branch renders when the vendor has NO awarded rows at all,
                 live or finished, not when they have none that are active. Now it says the
                 same thing the heading says. */}
-            <div className="font-display font-bold text-xl text-vendor-foreground mb-2">{search ? "No results" : "No awarded engagements"}</div>
-            <p className="text-vendor-muted-strong">{search ? "Try adjusting your search." : "You don't have any awarded scope items yet."}</p>
+            <div className="font-display font-bold text-xl text-vendor-foreground mb-2">{search ? "No results" : "No projects yet"}</div>
+            <p className="text-vendor-muted-strong">{search ? "Try a different search." : "Jobs you win appear here. This is where you report progress and see and confirm your payments."}</p>
+            {!search && (
+              <Button asChild variant="vendor-outline" className="mt-5">
+                <Link href="/partner/bids">See your bids</Link>
+              </Button>
+            )}
           </div>
         )}
         {!isLoading && groups.length>0 && (

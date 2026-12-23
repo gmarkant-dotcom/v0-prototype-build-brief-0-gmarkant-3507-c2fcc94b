@@ -1,7 +1,9 @@
 "use client"
 
+import Link from "next/link"
 import useSWR from "swr"
 import { Loader2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { PartnerLayout } from "@/components/partner-layout"
 import { budgetFetch, BudgetApiError } from "@/lib/budget/client-api"
 import { formatDateTime } from "@/lib/utils"
@@ -50,7 +52,16 @@ function BudgetDocuments() {
           {error instanceof BudgetApiError && error.kind === "forbidden" ? error.message : "Documents could not be loaded. Refresh to try again."}
         </div>
       ) : groups.length === 0 ? (
-        <p className="text-sm text-vendor-muted">No documents have been shared with you yet.</p>
+        <div className="bg-vendor-surface rounded-xl border border-vendor-border p-8 text-center">
+          <h2 className="font-display font-bold text-lg text-vendor-foreground">No documents yet</h2>
+          <p className="mt-2 text-sm text-vendor-muted-strong">
+            When an agency shares a budget document for a job you are on, you open it here. There is
+            nothing to do until then.
+          </p>
+          <Button asChild variant="vendor-outline" className="mt-4">
+            <Link href="/partner/projects">See your projects</Link>
+          </Button>
+        </div>
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (

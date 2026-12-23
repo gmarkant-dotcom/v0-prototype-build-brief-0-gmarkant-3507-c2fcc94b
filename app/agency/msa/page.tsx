@@ -984,8 +984,8 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
         <div>
           <h1 className="font-display font-black text-3xl text-foreground tracking-tight">Cash Flow &amp; Payments</h1>
           <p className="text-foreground-muted mt-2 text-sm max-w-2xl">
-            Track project cash inflows and partner payment milestones in one place, with AI-assisted schedule synthesis from
-            awarded bid context.
+            What your client pays you and what you pay your vendors, for one project. Payments are recorded here; the money
+            itself moves outside Ligament.
           </p>
         </div>
 
@@ -1888,13 +1888,13 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
               <GlassCard className="p-8 text-center text-foreground-muted text-sm">
                 No cash flow or payment records found for the currently selected project yet.
               </GlassCard>
-            ) : isLoadingProjects || projects.length > 0 ? (
+            ) : isLoadingProjects ? null : projects.length > 0 ? (
               <GlassCard className="p-8 text-center text-foreground-muted text-sm">
-                Loading project context.
+                Choose a project under Delivery Performance to see its payments.
               </GlassCard>
             ) : (
               <GlassCard className="p-8 text-center text-foreground-muted text-sm">
-                Select a project to view payment details.
+                Payments belong to a project. You set them up after you award a job.
               </GlassCard>
             )}
           </>

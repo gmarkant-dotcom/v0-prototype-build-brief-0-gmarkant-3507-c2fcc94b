@@ -2,9 +2,10 @@
 
 import { Fragment, useMemo, useState } from "react"
 import Link from "next/link"
+import { NoProjectsYet } from "@/components/no-projects-yet"
 import { useSelectedProject, type MasterProject } from "@/contexts/selected-project-context"
 import { cn } from "@/lib/utils"
-import { FolderOpen, ChevronRight, ChevronDown, AlertCircle, Check } from "lucide-react"
+import { FolderOpen, ChevronRight, ChevronDown, Check } from "lucide-react"
 
 interface SelectedProjectHeaderProps {
   className?: string
@@ -144,29 +145,7 @@ export function SelectedProjectHeader({ className, dropdown }: SelectedProjectHe
 
   if (!selectedProject && projects.length > 0) return null
 
-  if (!selectedProject) {
-    return (
-      <div className={cn("mb-6", className)}>
-        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-yellow-400 shrink-0 mt-0.5" />
-          <div>
-            <div className="font-display font-bold text-sm text-yellow-400 mb-1">
-              No Project Selected
-            </div>
-            <p className="text-xs text-yellow-400/80 mb-2">
-              Select a project from the sidebar to view workflow details for that specific project.
-            </p>
-            <Link 
-              href="/agency/dashboard"
-              className="inline-flex items-center gap-1 font-mono text-2xs text-yellow-400 hover:text-yellow-300 transition-colors"
-            >
-              Go to Dashboard <ChevronRight className="w-3 h-3" />
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  if (!selectedProject) return <NoProjectsYet />
 
   return (
     <div className={cn("mb-6", className)}>

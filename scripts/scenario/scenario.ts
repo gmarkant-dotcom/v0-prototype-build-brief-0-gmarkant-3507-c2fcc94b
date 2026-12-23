@@ -19,6 +19,7 @@ import { FILE_CHECKS } from "./file-checks"
 import { GUEST_CHECKS } from "./guest-checks"
 import { INVITATION_CHECKS } from "./invitation-checks"
 import { SECURITY_CHECKS } from "./security-checks"
+import { START_CHECKS } from "./start-checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 
@@ -1488,12 +1489,13 @@ export const SCENARIO: Stage[] = [
       ...FILE_CHECKS,
       ...GUEST_CHECKS,
       ...ACCESS_CHECKS,
+      ...START_CHECKS,
     ],
   },
 ]
 
 /** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
-export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS, access: ACCESS_CHECKS }
+export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS, access: ACCESS_CHECKS, start: START_CHECKS }
 
 export function stagesUpTo(stage: StageName): Stage[] {
   const idx = STAGES.indexOf(stage)

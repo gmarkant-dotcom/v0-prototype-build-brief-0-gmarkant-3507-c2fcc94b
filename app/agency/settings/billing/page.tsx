@@ -1,8 +1,8 @@
 "use client"
 
-import { AGENCY_PAUSED, AGENCY_REVIEW, LIGAMENT_CONTACT_EMAIL } from "@/lib/agency-review"
-
 import Link from "next/link"
+import { AgencyLayout } from "@/components/agency-layout"
+import { AGENCY_PAUSED, AGENCY_REVIEW, LIGAMENT_CONTACT_EMAIL } from "@/lib/agency-review"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { mayManageBilling } from "@/lib/entitlement-escape"
 
@@ -46,6 +46,15 @@ import { mayManageBilling } from "@/lib/entitlement-escape"
  * need a branch for a state it cannot be rendered in.
  */
 export default function AgencyBillingSettingsPage() {
+  // The layout provides what the page below reads. Without it the page said "Loading" for ever.
+  return (
+    <AgencyLayout>
+      <PlanAndAccess />
+    </AgencyLayout>
+  )
+}
+
+function PlanAndAccess() {
   const { isLoading, isPaid, isDemo, isAdmin, orgRole } = usePaidUser()
 
   // Same rule as the gate: never render an entitlement claim before the answer is in.

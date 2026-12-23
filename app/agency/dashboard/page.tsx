@@ -12,6 +12,7 @@ import { useAgencyUsage, getUsageSeverity, type UsageSeverity } from "@/hooks/us
 import { useSectionCollapse, useCappedList } from "@/lib/dashboard-section-state"
 import { DashboardShowMoreToggle } from "@/components/dashboard-show-more"
 import { NewProjectDialog } from "@/components/new-project-dialog"
+import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 import {
   Search,
   AlertTriangle,
@@ -24,7 +25,6 @@ import {
   Plus,
   ChevronRight,
   ChevronDown,
-  UserPlus,
   FolderOpen,
   Check,
 } from "lucide-react"
@@ -56,12 +56,8 @@ type AttentionRfpRow = {
 type AttentionDeliveryRow = { projectId: string; projectName: string; clientName: string | null; count: number; href: string }
 type AttentionAlertRow = { projectId: string; projectName: string; clientName: string | null; count: number; href: string }
 
-type ChecklistData = {
-  importPartners: boolean
-  firstProject: boolean
-  broadcastRfp: boolean
-  reviewBid: boolean
-}
+/** The project first, then the six workflow steps. Every answer is read from real rows by the dashboard route. */
+type ChecklistData = Record<"project" | AgencyWorkflowStepKey, boolean>
 
 type DashboardData = {
   attention: {
@@ -320,56 +316,49 @@ type ChecklistStep = {
   done: boolean
   title: string
   description: string
-  icon: typeof Users
+  marker?: string
   href?: string
-  isNewProject?: boolean
 }
+
+/** What finishing each step for the first time means. The names, numbers and order are the menu's. */
+const FIRST_TIME: Record<AgencyWorkflowStepKey, string> = {
+  "creative-analysis": "Optional. Have a client brief read for timing, budget signals and comparable campaigns.",
+  budgeting: "Give the project a budget, so you know what you can spend before you ask for prices.",
+  "rfp-broadcast": "Write a request for proposal and send it to vendors. They can answer without an account.",
+  "bid-management": "Compare the bids that arrive, then award one and decline the others.",
+  onboarding: "Send the vendor you chose what they need to start.",
+  "delivery-performance": "Follow progress, record payments and rate the result.",
+}
+const OPTIONAL: AgencyWorkflowStepKey = "creative-analysis"
 
 function GettingStartedChecklist({ checklist }: { checklist: ChecklistData }) {
   const { collapsed, toggle } = useSectionCollapse("agency", "getting-started")
 
   const steps: ChecklistStep[] = [
     {
-      key: "importPartners",
-      done: checklist.importPartners,
-      title: "Import your vendors",
-      description: "Bring in vendors from your email or a spreadsheet to build your pool.",
-      icon: UserPlus,
-      href: "/agency/pool?import=email",
-    },
-    {
-      key: "firstProject",
-      done: checklist.firstProject,
+      key: "project",
+      done: checklist.project,
       title: "Create your first project",
-      description: "Set up a project to organize briefs, RFPs, and awarded work.",
-      icon: FolderOpen,
-      isNewProject: true,
+      description: "One job for one client. The client is added in the same window.",
     },
-    {
-      key: "broadcastRfp",
-      done: checklist.broadcastRfp,
-      title: "Broadcast an RFP",
-      description: "Send a scoped RFP to your pool or any vendor by magic link.",
-      icon: Send,
-      href: "/agency",
-    },
-    {
-      key: "reviewBid",
-      done: checklist.reviewBid,
-      title: "Review your first bid",
-      description: "Compare and score bids as they come in.",
-      icon: Gavel,
-      href: "/agency/bids",
-    },
+    ...AGENCY_WORKFLOW_STEPS.map((step) => ({
+      key: step.key,
+      done: checklist[step.key],
+      title: step.menuLabel,
+      description: FIRST_TIME[step.key],
+      marker: step.number,
+      href: step.href,
+    })),
   ]
 
-  const completedCount = steps.filter((s) => s.done).length
+  // The optional step is shown and ticked, and never keeps the list open or counts against it.
+  const needed = steps.filter((s) => s.key !== OPTIONAL)
+  const completedCount = needed.filter((s) => s.done).length
   // Completion is the only way this card fully leaves - collapsing is the escape valve,
   // there is no dismiss action.
-  if (completedCount === steps.length) return null
+  if (completedCount === needed.length) return null
 
   const renderRow = (step: ChecklistStep) => {
-    const Icon = step.icon
     return (
       <>
         <div
@@ -378,7 +367,13 @@ function GettingStartedChecklist({ checklist }: { checklist: ChecklistData }) {
             step.done ? "bg-accent/15 border-accent/40 text-accent" : "border-border text-foreground-muted"
           )}
         >
-          {step.done ? <Check className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
+          {step.done ? (
+            <Check className="w-3.5 h-3.5" aria-label="Done" />
+          ) : step.marker ? (
+            <span className="font-mono text-[10px]">{step.marker}</span>
+          ) : (
+            <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <div className={cn("text-sm", step.done ? "text-foreground-muted" : "text-foreground")}>{step.title}</div>
@@ -397,7 +392,7 @@ function GettingStartedChecklist({ checklist }: { checklist: ChecklistData }) {
             className={cn("w-3.5 h-3.5 text-foreground-muted transition-transform", collapsed && "-rotate-90")}
           />
           <h2 className="font-mono text-2xs uppercase tracking-wider text-foreground-muted group-hover:text-foreground transition-colors">
-            Getting started ({completedCount} of {steps.length})
+            Getting started ({completedCount} of {needed.length})
           </h2>
         </button>
       </div>
@@ -411,7 +406,7 @@ function GettingStartedChecklist({ checklist }: { checklist: ChecklistData }) {
                 </div>
               )
             }
-            if (step.isNewProject) {
+            if (step.key === "project") {
               return (
                 <NewProjectDialog
                   key={step.key}
@@ -830,10 +825,13 @@ function buildDemoDashboardData(): DashboardData {
     // if a future demo fixture ever drops to zero partners/RFPs/bids, this checklist card
     // should genuinely reappear rather than silently claiming a step is done.
     checklist: {
-      importPartners: demoMasterProjects.some((p) => p.partnerCount > 0),
-      firstProject: demoMasterProjects.length > 0,
-      broadcastRfp: demoMasterProjects.some((p) => p.activeRfps > 0),
-      reviewBid: demoMasterProjects.some((p) => p.pendingBids > 0),
+      project: demoMasterProjects.length > 0,
+      "creative-analysis": true,
+      budgeting: true,
+      "rfp-broadcast": demoMasterProjects.some((p) => p.activeRfps > 0),
+      "bid-management": demoMasterProjects.some((p) => p.pendingBids > 0),
+      onboarding: true,
+      "delivery-performance": demoMasterProjects.some((p) => p.partnerCount > 0),
     },
     funnel: {
       activePartners: demoMasterProjects.reduce((sum, p) => sum + p.partnerCount, 0),

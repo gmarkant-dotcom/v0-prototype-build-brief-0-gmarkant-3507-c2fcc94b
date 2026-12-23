@@ -143,7 +143,6 @@ type ProfileChecklist = {
   credentials: boolean
   reel: boolean
   legal: boolean
-  payments: boolean
 }
 
 type MilestoneApiRow = {
@@ -161,7 +160,6 @@ const PROFILE_NEXT_STEP: Record<keyof ProfileChecklist, { label: string; href: s
   credentials: { label: "Add your credentials", href: "/partner/profile" },
   reel: { label: "Add a reel or portfolio link", href: "/partner/profile" },
   legal: { label: "Complete your legal & compliance details", href: "/partner/legal" },
-  payments: { label: "Add your rate information", href: "/partner/payments" },
 }
 
 function SectionSkeleton({ className }: { className?: string }) {
@@ -192,7 +190,6 @@ export default function PartnerDashboardPage() {
     credentials: false,
     reel: false,
     legal: false,
-    payments: false,
   })
   /**
    * >>> WHETHER THE FIVE BOOLEANS ABOVE ARE AN ANSWER OR A PLACEHOLDER. THE WHOLE OF THE
@@ -225,7 +222,8 @@ export default function PartnerDashboardPage() {
    * is correct and is the case this must not suppress.
    *
    * >>> WHAT THIS DOES NOT DO, DELIBERATELY: it does not change what "complete" means. The
-   * >>> five predicates below are untouched. Whether 60% was the right number for that
+   * >>> predicates below are untouched. (A fifth, rates, was removed on 2026-12-23: no page lets
+   * >>> a vendor enter rates any more, so nobody could reach 100%.) Whether 60% was the right number for that
    * >>> account is a question about the profile row, not about this code, and it is Q1 in
    * >>> docs/closure-routing-report.md.
    */
@@ -235,7 +233,7 @@ export default function PartnerDashboardPage() {
 
   useEffect(() => {
     if (isDemo) {
-      setProfileChecklist({ capabilities: true, credentials: true, reel: true, legal: true, payments: true })
+      setProfileChecklist({ capabilities: true, credentials: true, reel: true, legal: true })
       setProfileChecklistState("ready")
       return
     }
@@ -275,31 +273,6 @@ export default function PartnerDashboardPage() {
           legal_state_of_incorporation?: string | null
         }
 
-        const partnershipsRes = await fetch("/api/partnerships", { credentials: "same-origin" })
-        const partnershipsPayload = (await partnershipsRes.json().catch(() => ({}))) as {
-          partnerships?: Array<{ id?: string; status?: string | null }>
-        }
-        const partnerships = Array.isArray(partnershipsPayload.partnerships) ? partnershipsPayload.partnerships : []
-        const activePartnership = partnerships.find((p) => String(p.status || "").toLowerCase() === "active")
-
-        let paymentInfoComplete = false
-        if (activePartnership?.id) {
-          const riRes = await fetch(
-            `/api/partner/rate-info?partnershipId=${encodeURIComponent(String(activePartnership.id))}`,
-            { credentials: "same-origin" },
-          )
-          const riData = (await riRes.json().catch(() => ({}))) as {
-            rate_info?: { hourly_rate?: string; project_minimum?: string; payment_terms_custom?: string; notes?: string }
-          }
-          const ri = riData.rate_info || {}
-          paymentInfoComplete = Boolean(
-            String(ri.hourly_rate || "").trim() ||
-              String(ri.project_minimum || "").trim() ||
-              String(ri.payment_terms_custom || "").trim() ||
-              String(ri.notes || "").trim(),
-          )
-        }
-
         const capabilities = Array.isArray(profileData.capabilities) ? profileData.capabilities : []
         const credentials = Array.isArray(profileData.credentials) ? profileData.credentials : []
         const reel = String(profileData.reel_url || "").trim()
@@ -317,7 +290,6 @@ export default function PartnerDashboardPage() {
             credentials: credentials.length > 0,
             reel: reel.length > 0,
             legal: legalComplete,
-            payments: paymentInfoComplete,
           })
           setProfileChecklistState("ready")
         }
@@ -450,7 +422,6 @@ export default function PartnerDashboardPage() {
     credentials: profileChecklist.credentials ? 100 : 0,
     reel: profileChecklist.reel ? 100 : 0,
     legal: profileChecklist.legal ? 100 : 0,
-    payments: profileChecklist.payments ? 100 : 0,
   }
   const totalCompletion = Math.round(
     Object.values(profileCompletion).reduce((a, b) => a + b, 0) / Object.keys(profileCompletion).length
@@ -612,14 +583,14 @@ export default function PartnerDashboardPage() {
             <Briefcase className="w-12 h-12 mx-auto mb-4 text-vendor-muted/50" aria-hidden />
             <h3 className="font-display font-bold text-xl text-vendor-foreground mb-2">Welcome to Ligament</h3>
             <p className="text-vendor-muted-strong">
-              You do not have any open requests or active projects yet. RFPs sent to your company by the
-              agencies you work with will appear here as soon as they arrive.
+              Agencies send you requests, and you answer with a bid. You have none yet. While you wait, say what
+              you do in your profile: the agencies you work with can read it.
             </p>
             {vendorEmptyDetail && (
               <p className="text-vendor-muted-strong mt-3">{vendorEmptyDetail}</p>
             )}
             <Button asChild variant="vendor-outline" className="mt-6 border-vendor-foreground/30 text-vendor-foreground hover:bg-vendor-foreground/5">
-              <Link href="/partner/rfps">Go to open RFPs</Link>
+              <Link href="/partner/profile">Fill in your profile</Link>
             </Button>
           </div>
         </div>

@@ -756,7 +756,7 @@ function ActiveEngagementsContent() {
       <div>
         <StageStepMarker step="delivery-performance" />
         <h1 className="font-display font-bold text-3xl text-foreground">Delivery Performance</h1>
-        <p className="text-foreground-muted mt-1">Track project delivery and evaluate vendor performance</p>
+        <p className="text-foreground-muted mt-1">Follow awarded work, pay vendors and rate the result</p>
       </div>
 
       {/* Project selector */}
@@ -770,7 +770,10 @@ function ActiveEngagementsContent() {
 
       {!selectedProject && !isLoadingProjects && (
         <div className="rounded-xl border border-border/40 bg-white/5 p-12 text-center">
-          <p className="text-foreground-muted">Select a project above to view its active engagements.</p>
+          <p className="text-foreground-muted max-w-lg mx-auto">
+            After you award a job, this is where you follow its progress, set up and record payments, and rate the vendor.
+            {projects.length > 0 && " Choose a project above."}
+          </p>
         </div>
       )}
 

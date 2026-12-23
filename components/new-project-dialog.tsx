@@ -42,7 +42,8 @@ const emptyForm = {
  * authoritative 402 if that cache was stale - either way the user sees the upgrade modal,
  * never a dead click or a raw error.
  */
-export function NewProjectDialog({ trigger }: { trigger: ReactNode }) {
+/** `goTo` is the page to open once the project exists; null stays where the person is, with it selected. */
+export function NewProjectDialog({ trigger, goTo = "/agency" }: { trigger: ReactNode; goTo?: string | null }) {
   const router = useRouter()
   const isDemo = isDemoMode()
   const { addProject, refreshProjects, setSelectedProject } = useSelectedProject()
@@ -111,8 +112,8 @@ export function NewProjectDialog({ trigger }: { trigger: ReactNode }) {
       setSelectedProject(mapDbProjectToMaster(project))
       setOpen(false)
       setNewProject(emptyForm)
-    setClientSelection({ clientId: null, clientName: "" })
-      router.push("/agency")
+      setClientSelection({ clientId: null, clientName: "" })
+      if (goTo) router.push(goTo)
     } catch {
       setCreateProjectError("Project creation failed. Please try again.")
     } finally {
@@ -136,7 +137,7 @@ export function NewProjectDialog({ trigger }: { trigger: ReactNode }) {
         <DialogHeader>
           <DialogTitle className="font-display font-black text-2xl text-foreground">Create new project</DialogTitle>
           <DialogDescription className="text-foreground-muted">
-            Set up a new master project to begin the vendor orchestration workflow.
+            One job for one client. Its brief, budget, bids and payments are kept together here.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-6 py-6">

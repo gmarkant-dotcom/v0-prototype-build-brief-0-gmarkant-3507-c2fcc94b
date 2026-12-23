@@ -3,6 +3,7 @@
 import { useState, useMemo, Suspense } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { Button } from "@/components/ui/button"
 import { PartnerLayout } from "@/components/partner-layout"
 import { useFetch } from "@/hooks/useFetch"
 import { cn } from "@/lib/utils"
@@ -380,6 +381,9 @@ function BidsList({ bids, showOutcome, emptyMessage, emptyDetail }: { bids: Part
       <div className="bg-vendor-surface rounded-xl border border-vendor-border p-12 text-center">
         <div className="font-display font-bold text-xl text-vendor-foreground mb-2">No bids yet</div>
         <p className="text-vendor-muted-strong">{emptyMessage}</p>
+        <Button asChild variant="vendor-outline" className="mt-5">
+          <Link href="/partner/rfps">See open requests</Link>
+        </Button>
         {/* Only rendered for an account that actually has a lead agency side. See
             lib/vendor-empty-copy.ts for why it is conditional rather than unconditional. */}
         {emptyDetail && <p className="text-vendor-muted-strong mt-3 max-w-lg mx-auto">{emptyDetail}</p>}
@@ -890,6 +894,11 @@ function PartnerRFPsContent({ surface }: { surface: RfpSurface }) {
                 </p>
                 {!search && emptyDetail && (
                   <p className="text-vendor-muted-strong mt-3 max-w-lg mx-auto">{emptyDetail}</p>
+                )}
+                {!search && (
+                  <Button asChild variant="vendor-outline" className="mt-5">
+                    <Link href="/partner/network?tab=invitations">Check your invitations</Link>
+                  </Button>
                 )}
               </div>
             )}

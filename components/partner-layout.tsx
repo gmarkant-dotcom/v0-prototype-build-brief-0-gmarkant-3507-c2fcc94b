@@ -63,14 +63,14 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { number: "01", title: "Open RFPs", href: "/partner/rfps", tooltip: "RFP invitations sent to you by lead agencies, and the bid form for each" },
       { number: "02", title: "My Bids", href: "/partner/bids", tooltip: "Bids you have submitted, and the history of every outcome including awarded and declined" },
       { number: "03", title: "Onboarding", href: "/partner/onboarding", tooltip: "Kickoff packages and documents from your lead agencies" },
-      { number: "04", title: "Delivery & Projects", href: "/partner/projects", tooltip: "Your active project engagements, status updates, and delivery performance" },
+      { number: "04", title: "Delivery & Projects", href: "/partner/projects", tooltip: "The jobs you won, their progress and their payments" },
     ],
   },
   {
     label: "Resources",
     items: [
       { icon: "◎", title: "Legal & Compliance", href: "/partner/legal", tooltip: "Business designations, insurance coverage, and legal entity information" },
-      { icon: "$", title: "Payments", href: "/partner/payments", tooltip: "View payment schedules from your lead agencies and save rate details for each relationship" },
+      { icon: "$", title: "Payments", href: "/partner/payments", tooltip: "Open a project to see its payments and confirm what you received" },
       { icon: "?", title: "FAQ", href: "/faq", tooltip: "Help and guidance for using the platform" },
     ],
   },
@@ -201,14 +201,17 @@ export function PartnerChrome({ children }: PartnerLayoutProps) {
       {/* Header */}
       <header className="bg-[#0C3535] text-white sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div className="flex items-center gap-8">
               <Link href="/">
                 <LigamentLogo size="sm" variant="primary" />
               </Link>
               
-              {/* Navigation */}
-              <nav className="hidden md:flex items-center gap-1">
+            </div>
+
+            {/* Navigation. On a row of its own: beside the logo it pushed the bell and the account menu,
+                with the only way to sign out, off a 1280 pixel wide screen. */}
+            <nav className="hidden md:flex order-last basis-full items-center gap-1">
                 {groups.map((group, groupIndex) => (
                   <div key={group.label} role="group" aria-label={group.label} className="flex items-center gap-1">
                     {groupIndex > 0 && <div className="w-px h-6 bg-white/15 mx-2" aria-hidden="true" />}
@@ -245,8 +248,7 @@ export function PartnerChrome({ children }: PartnerLayoutProps) {
                     })}
                   </div>
                 ))}
-              </nav>
-            </div>
+            </nav>
             
             <div className="flex items-center gap-4">
               {/* Pure insertion. The bell reads /api/notifications on its own through SWR;

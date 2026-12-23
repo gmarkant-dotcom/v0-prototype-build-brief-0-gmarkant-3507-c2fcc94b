@@ -997,8 +997,13 @@ function AgencyBidsPageInner() {
               {search ? "No results" : "No bids yet"}
             </div>
             <p className="text-sm text-foreground-muted">
-              {search ? "Try a different search term." : "Broadcast an RFP to start receiving bids."}
+              {search ? "Try a different search term." : "Bids arrive here after you send a request for proposal to your vendors."}
             </p>
+            {!search && (
+              <Button asChild className="mt-5 bg-accent text-accent-foreground hover:bg-accent/90">
+                <Link href="/agency">Write a request</Link>
+              </Button>
+            )}
           </div>
         )}
         {!isLoading && groups.length > 0 && (

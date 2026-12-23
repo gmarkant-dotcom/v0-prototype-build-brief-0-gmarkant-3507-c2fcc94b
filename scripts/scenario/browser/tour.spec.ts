@@ -72,7 +72,7 @@ for (const [n, stop] of stops.entries()) {
       for (const at of stop.pages) {
         errors.length = 0
         await page.goto(at, { waitUntil: "domcontentloaded" })
-        await page.waitForLoadState("networkidle", { timeout: 12_000 }).catch(() => {})
+        await page.waitForLoadState("networkidle", { timeout: 6_000 }).catch(() => {})
         await page.waitForTimeout(600)
         const s = await seen(page)
         // The shells scroll inside themselves: grow the window to the content, so the picture holds all of it.

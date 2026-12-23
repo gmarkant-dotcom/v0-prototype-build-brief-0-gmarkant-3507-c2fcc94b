@@ -622,8 +622,8 @@ export function Stage03OnboardingWorkflow() {
           aiPowered={false}
         />
         <EmptyState
-          title="Select a project"
-          description="Choose a project from the sidebar to send onboarding materials."
+          title="Nothing to send yet"
+          description={`After you award a job, this is where you send the vendor what they need to start, such as the contract and the statement of work.${projects.length ? " Choose a project above." : ""}`}
           icon="onboarding"
         />
       </div>

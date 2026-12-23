@@ -1,4 +1,5 @@
 import { bidsNeedingVersionDate, countBidsReceivedSince } from "@/lib/bids-received"
+import type { AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { requireAgencyRole } from "@/lib/api-auth"
@@ -173,10 +174,8 @@ export async function GET() {
         .from("delivery_reviews")
         .select("id, project_id, partnership_id, assignment_id, status, updated_at")
         .in("org_id", callerOrgIds),
-      // Existence-only check for the Getting Started checklist's "Broadcast an RFP" step -
-      // the only one of the four checks not already covered by a table this route fetches
-      // anyway (partner_rfp_inbox is, but a magic-link RFP with no portal recipient never
-      // creates an inbox row, so that alone would under-count).
+      // Existence-only check for the Getting Started checklist's "RFP Broadcast" step: a request
+      // sent as a guest link never creates an inbox row, so partner_rfp_inbox alone would miss it.
       supabase.from("rfp_magic_tokens").select("id").in("org_id", callerOrgIds).limit(1),
       // ── The fifth activity source. Design section 2: milestone_events JOINS the union,
       // it does not replace it. Three of the four union sources record a VENDOR act and
@@ -242,7 +241,9 @@ export async function GET() {
     const hasMagicTokens = (magicTokenExistsRes.data || []).length > 0
     const projectIds = projects.map((p) => p.id as string)
 
-    const [assignmentsRes, statusUpdatesRes, onboardingRes] = await Promise.all([
+    // Existence only, for the checklist. A table that cannot be read leaves its step unticked.
+    const anyRow = async (query: PromiseLike<{ data: unknown[] | null }>) => ((await query).data ?? []).length > 0
+    const [assignmentsRes, statusUpdatesRes, onboardingRes, hasBudgetLine, hasPackage, hasAnalysis] = await Promise.all([
       projectIds.length > 0
         ? supabase
             .from("project_assignments")
@@ -262,6 +263,9 @@ export async function GET() {
             // numbers - see the constant block above.
             .limit(ACTIVITY_FETCH_LIMIT)
         : Promise.resolve({ data: [], error: null }),
+      anyRow(supabase.from("budget_lines").select("id").in("project_id", projectIds).limit(1)),
+      anyRow(supabase.from("onboarding_packages").select("id").in("project_id", projectIds).limit(1)),
+      anyRow(supabase.from("brief_interpretations").select("id").eq("user_id", user.id).limit(1)),
     ])
 
     for (const [label, res] of [
@@ -646,18 +650,18 @@ export async function GET() {
 
     const isBrandNew = projects.length === 0 && partnerships.length === 0
 
-    // ── Getting Started checklist - four real state checks, no separate "onboarding
-    // progress" table. Discovered partners count for step 1 (any status, not just active -
-    // a ghost row from a spreadsheet import still means the step is done). Step 3 checks
-    // both RFP delivery mechanisms since a magic-link-only broadcast never touches
-    // partner_rfp_inbox. Step 4 covers both delivery mechanisms too - partner_rfp_responses
-    // carries lead_org_id directly regardless of whether the bid came through the portal or
-    // a guest link.
-    const checklist = {
-      importPartners: partnerships.length > 0,
-      firstProject: projects.length > 0,
-      broadcastRfp: inboxRows.length > 0 || hasMagicTokens,
-      reviewBid: responses.length > 0,
+    // ── Getting Started checklist: the project, then the six workflow steps
+    // (lib/agency-workflow-steps.ts), each ticked by real rows. There is no separate progress table.
+    // A request counts by either way of sending it. Bid Management is done when a bid was decided,
+    // not when one arrived: receiving it is the vendor's act.
+    const checklist: Record<"project" | AgencyWorkflowStepKey, boolean> = {
+      project: projects.length > 0,
+      "creative-analysis": hasAnalysis,
+      budgeting: hasBudgetLine,
+      "rfp-broadcast": inboxRows.length > 0 || hasMagicTokens,
+      "bid-management": assignments.length > 0 || responses.some((r) => r.status === "awarded" || r.status === "declined"),
+      onboarding: hasPackage,
+      "delivery-performance": statusUpdates.length > 0 || deliveryReviews.length > 0,
     }
 
     // ── Activity feed ───────────────────────────────────────────────────────────

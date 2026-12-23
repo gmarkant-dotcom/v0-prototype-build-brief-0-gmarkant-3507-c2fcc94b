@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react"
 import { PartnerLayout } from "@/components/partner-layout"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { cn, normalizeMeetingUrlForHref } from "@/lib/utils"
 import { LeadAgencyFilter } from "@/components/lead-agency-filter"
@@ -464,10 +465,13 @@ export default function PartnerOnboardingPage() {
             {!apiLoading && apiPackages.length === 0 && !apiError && (
               <div className="bg-vendor-surface rounded-xl border border-vendor-border p-12 text-center">
                 <FileText className="w-12 h-12 mx-auto mb-4 text-vendor-muted/50" />
-                <div className="font-display font-bold text-xl text-vendor-foreground mb-2">No onboarding packages</div>
+                <div className="font-display font-bold text-xl text-vendor-foreground mb-2">No documents to review</div>
                 <p className="text-vendor-muted-strong">
-                  When your lead agency sends onboarding documents, they will appear here.
+                  After you win a job, the agency sends what you need to start, such as a contract. You read and confirm it here.
                 </p>
+                <Button asChild variant="vendor-outline" className="mt-5">
+                  <Link href="/partner/bids">See your bids</Link>
+                </Button>
               </div>
             )}
             {!apiLoading && selectedApi && (

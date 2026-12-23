@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation"
 import { AgencyLayout } from "@/components/agency-layout"
 import { StageStepMarker } from "@/components/stage-header"
 import { Button } from "@/components/ui/button"
-import { BudgetErrorState, BudgetLoading, QuietEmpty, ActionMessage } from "@/components/budgeting/budget-states"
+import { BudgetErrorState, BudgetLoading, ActionMessage } from "@/components/budgeting/budget-states"
+import { NoProjectsYet } from "@/components/no-projects-yet"
 import { useBudgetProjects } from "@/lib/budget/hooks"
 import { budgetPost, errorMessage, projectBase, BudgetApiError } from "@/lib/budget/client-api"
 import { formatCents } from "@/lib/budget/money"
@@ -73,9 +74,7 @@ function BudgetingIndex() {
       ) : error ? (
         <BudgetErrorState error={error} onRetry={() => mutate()} />
       ) : projects.length === 0 ? (
-        <QuietEmpty>
-          No projects yet. Create a project from the project menu, then start its budget here.
-        </QuietEmpty>
+        <NoProjectsYet>A budget belongs to a project. Create the project, then start its budget here.</NoProjectsYet>
       ) : (
         <section className="space-y-2">
           <div className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">Projects ({projects.length})</div>
