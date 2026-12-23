@@ -14,6 +14,7 @@ import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
+import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 
 export const STAGES = ["draft", "broadcast", "bids", "awarded", "onboarding", "delivery"] as const
 export type StageName = (typeof STAGES)[number]
@@ -285,6 +286,39 @@ async function deliveryStatus(c: Ctx): Promise<{ vendor: string; alerts: number 
   const work = (v.json?.projects as { project_id: string; latest_update: { status: string; completion_pct: number } | null }[] | undefined)?.find((p) => p.project_id === c.ids.projectA)
   const project = (a.json?.projects as { id: string; partner_status_alert_count: number }[] | undefined)?.find((p) => p.id === c.ids.projectA)
   return { vendor: work?.latest_update ? `${work.latest_update.status} ${work.latest_update.completion_pct}` : "no update", alerts: project?.partner_status_alert_count ?? null }
+}
+
+const NEEDS_128 = "migration 128 is not on this database yet"
+
+/** Is migration 128 on this database? Its table is the sign. Any other error stops the check. */
+async function has128(c: Ctx): Promise<boolean> {
+  const { error } = await c.service.from("payment_milestone_receipts").select("milestone_id").limit(1)
+  if (!error) return true
+  if (isMissingTableOrFunction(error)) return false
+  throw new Error(`could not tell whether migration 128 is applied: ${error.code ?? ""} ${error.message}`)
+}
+
+type ShownMilestone = { id: string; receipt_confirmed_at?: string | null }
+
+/** The vendor's confirmation of milestone A as each side's payment page is given it, plus the agency's own record. */
+async function receiptShown(c: Ctx) {
+  const [v, a, row] = await Promise.all([
+    c.attempt("vendor1", "GET", "/api/partner/payments"),
+    c.attempt("agencyAdmin", "GET", "/api/agency/msa/milestones"),
+    one(c, "payment_milestones", { id: c.ids.milestoneA! }, "payment milestone"),
+  ])
+  const forVendor = (v.json?.milestones as ShownMilestone[] | undefined)?.find((m) => m.id === c.ids.milestoneA)
+  const forAgency = ((a.json?.projects as { milestones: ShownMilestone[] }[] | undefined) ?? []).flatMap((p) => p.milestones).find((m) => m.id === c.ids.milestoneA)
+  return {
+    vendor: forVendor ? (forVendor.receipt_confirmed_at ?? null) : "not listed",
+    agency: forAgency ? (forAgency.receipt_confirmed_at ?? null) : "not listed",
+    record: JSON.stringify(row),
+  }
+}
+
+/** Every email so far to this address. Null when capture is not available. */
+function emailsTo(c: Ctx, key: ActorKey): number | null {
+  return c.emails()?.filter((e) => e.recipients.some((r) => r.address === c.actors[key].email)).length ?? null
 }
 
 /** Deletes rows an attack planted, and says so in the run record. Returns how many there were. */
@@ -927,6 +961,48 @@ export const SCENARIO: Stage[] = [
         },
       },
       {
+        id: "awarded.payment-received",
+        says: "Vendor 1 records that a payment arrived and takes it back; both sides see it, the agency's record never changes, nobody else can",
+        check: async (c) => {
+          const url = `/api/partner/payments/${need(c.ids.milestoneA, "payment milestone")}/receipt`
+          const start = await receiptShown(c)
+          if (!(await has128(c))) {
+            // The code goes out first, so without 128 the pages must still open and nothing may change.
+            const res = await c.attempt("vendor1", "POST", url, { received: true })
+            const now = await receiptShown(c)
+            return res.status === 503 && JSON.stringify(now) === JSON.stringify(start) && start.vendor === null && start.agency === null
+              ? notRun(`${NEEDS_128}; without it the payment pages open and the button answers 503`)
+              : fail(`without migration 128 the route answered ${res.status}; pages ${JSON.stringify({ start, now })}`)
+          }
+          const problems: string[] = []
+          for (const key of ["vendor2", "agencyB", "agencyAdmin"] as const) {
+            const res = await c.attempt(key, "POST", url, { received: true })
+            if (!statusIs(res, REFUSED)) problems.push(`${key} was answered ${res.status}`)
+          }
+          const planted = await c.find("payment_milestone_receipts", { milestone_id: c.ids.milestoneA! }, "milestone_id")
+          if (planted.length) problems.push("somebody else's confirmation was saved")
+          const yes = await c.attempt("vendor1", "POST", url, { received: true })
+          const confirmed = await receiptShown(c)
+          const saved = await c.find("payment_milestone_receipts", { milestone_id: c.ids.milestoneA! }, "confirmed_by, confirmed_at")
+          if (!yes.ok || typeof confirmed.vendor !== "string" || confirmed.vendor === "not listed" || confirmed.agency !== confirmed.vendor) problems.push(`confirm ${yes.status}; vendor sees ${confirmed.vendor}, agency sees ${confirmed.agency}`)
+          if (saved[0]?.confirmed_by !== c.actors.vendor1.userId) problems.push("the person who confirmed is not recorded")
+          const no = await c.attempt("vendor1", "POST", url, { received: false })
+          const back = await receiptShown(c)
+          if (!no.ok || back.vendor !== null || back.agency !== null) problems.push(`take back ${no.status}; vendor sees ${back.vendor}, agency sees ${back.agency}`)
+          if (confirmed.record !== start.record || back.record !== start.record) problems.push("the agency's payment record changed")
+          return problems.length ? fail(problems.join("; ")) : pass()
+        },
+      },
+      {
+        id: "awarded.bids-received-count",
+        says: "The dashboard counts both bids as received this month, although one is now awarded",
+        check: async (c) => {
+          const res = await c.attempt("agencyAdmin", "GET", "/api/agency/dashboard")
+          const n = res.json?.funnel?.bidsReceivedThisMonth
+          return n === 2 ? pass() : fail(`status ${res.status}; the dashboard counts ${n}, expected 2`)
+        },
+      },
+      {
         id: "awarded.v1-no-budget-tables",
         says: "Even after the award vendor 1 cannot read the budget, the ledger or the RFP record",
         check: async (c) => {
@@ -1263,32 +1339,131 @@ export const SCENARIO: Stage[] = [
       emailedOnceEach("delivery.email-resolved-once", ["vendor1"], /has been reviewed/i),
       {
         id: "delivery.agency-can-override",
-        says: "The agency can set the delivery status itself (the Override form on Delivery Performance)",
-        knownBug: "bug 3 in docs/scenario-tool-report.md: app/agency/project/page.tsx:222 writes a row the database never accepts",
+        says: "The agency can set the delivery status itself; it is the current status, marked as set by the agency on both sides; agency B cannot",
         check: async (c) => {
-          // Exactly what the form sends: app/agency/project/page.tsx:222-233.
-          const now = new Date().toISOString()
-          const notes = `[Agency override] checked by phone ${c.runId}`
-          const res = await c.actors.agencyAdmin.db.from("partner_status_updates").insert({
-            project_id: c.ids.projectA,
-            partnership_id: c.ids.partnershipA1,
-            project_assignment_id: c.ids.assignmentV1,
-            status: "on_track",
-            budget_status: "on_track",
-            completion_pct: 72,
-            notes,
-            is_resolved: false,
-            created_at: now,
-            updated_at: now,
-          })
-          const saved = await c.find("partner_status_updates", { notes }, "id")
-          return saved.length === 1 ? pass() : fail(`not saved; the form shows: ${res.error?.message ?? "nothing"} (${res.error?.code ?? "no code"})`)
+          // Exactly what the Override form on Delivery Performance sends (app/agency/project/page.tsx).
+          const url = `/api/agency/projects/${c.ids.projectA}/status-updates`
+          const note = `checked by phone ${c.runId}`
+          const body = { partnershipId: c.ids.partnershipA1, projectAssignmentId: c.ids.assignmentV1, status: "on_track", budgetStatus: "on_budget", completionPct: 72, note }
+          const saved = () => c.find("partner_status_updates", { notes: `[Agency override] ${note}` })
+          if (!(await has128(c))) {
+            const before = await deliveryStatus(c)
+            const res = await c.attempt("agencyAdmin", "POST", url, body)
+            const after = await deliveryStatus(c)
+            return res.status === 503 && (await saved()).length === 0 && JSON.stringify(after) === JSON.stringify(before)
+              ? notRun(`${NEEDS_128}; without it the form says it is not switched on and nothing is saved`)
+              : fail(`without migration 128 the route answered ${res.status}: ${res.text.slice(0, 160)}`)
+          }
+          const problems: string[] = []
+          const outsider = await c.attempt("agencyB", "POST", url, body)
+          if (!statusIs(outsider, REFUSED) || (await saved()).length) problems.push(`agency B was answered ${outsider.status}`)
+          const res = await c.attempt("agencyAdmin", "POST", url, body)
+          const rows = await saved()
+          if (!res.ok || rows.length !== 1) return fail([...problems, `answered ${res.status}: ${res.text.slice(0, 160)}; ${rows.length} row(s) saved`].join("; "))
+          if (rows[0].agency_set_by !== c.actors.agencyAdmin.userId) problems.push("the person who set it is not recorded")
+          const seen = await deliveryStatus(c)
+          if (seen.vendor !== "on_track 72") problems.push(`the vendor's page shows ${seen.vendor}`)
+          const page = await c.attempt("vendor1", "GET", "/api/partner/projects")
+          const work = (page.json?.projects as { project_id: string; latest_update: { set_by_agency?: boolean } | null }[] | undefined)?.find((p) => p.project_id === c.ids.projectA)
+          if (work?.latest_update?.set_by_agency !== true) problems.push("the vendor is not told the agency set it")
+          return problems.length ? fail(problems.join("; ")) : pass()
         },
       },
       {
         id: "delivery.v2-cannot-read-status",
         says: "Vendor 2 cannot read vendor 1's status update",
         check: async (c) => expectNothingVisible(c.actors.vendor2, "partner_status_updates", { id: c.ids.statusUpdateV1 ?? "" }),
+      },
+      {
+        id: "delivery.former-vendor-reinvited",
+        says: "Adding or inviting a removed vendor sends a new invitation on the same row; they are back only when they accept; a bulk import invites nobody",
+        check: async (c) => {
+          const id = need(c.ids.partnershipA2, "partnership A-V2")
+          const email = c.actors.vendor2.email
+          const rows = () => c.find("partnerships", { lead_org_id: orgOf(c, "agencyAdmin"), vendor_org_id: orgOf(c, "vendor2") }, "id, status, accepted_at")
+          const byAddress = () => c.find("partnerships", { lead_org_id: orgOf(c, "agencyAdmin"), partner_email: email }, "id")
+          const problems: string[] = []
+          const expectRow = async (when: string, status: string, accepted: boolean) => {
+            const r = await rows()
+            const ok = r.length === 1 && r[0].id === id && r[0].status === status && Boolean(r[0].accepted_at) === accepted && (await byAddress()).length === 1
+            if (!ok) problems.push(`${when}: ${JSON.stringify(r)}, expected one ${status} row`)
+          }
+          const ways: [string, string, Record<string, unknown>][] = [
+            ["the invite form", "/api/partnerships", { partnerEmail: email }],
+            ["the Add vendor form", "/api/agency/pool/add-partner", { email }],
+          ]
+          for (const [what, path, body] of ways) {
+            const removed = await c.attempt("agencyAdmin", "PATCH", "/api/partnerships", { partnershipId: id, status: "removed" })
+            if (!removed.ok) return fail(`removing vendor 2 answered ${removed.status}: ${removed.text.slice(0, 160)}`)
+            const before = emailsTo(c, "vendor2")
+            const bulk = await c.attempt("agencyAdmin", "POST", "/api/agency/pool/import-spreadsheet", { rows: [{ email }] })
+            if (!bulk.ok || bulk.json?.removed !== 1 || bulk.json?.added !== 0 || !bulk.json?.removedReason) problems.push(`bulk import answered ${bulk.status}: ${bulk.text.slice(0, 160)}`)
+            if (emailsTo(c, "vendor2") !== before) problems.push("the bulk import sent an email")
+            await expectRow("after the bulk import", "removed", true)
+            const res = await c.attempt("agencyAdmin", "POST", path, body)
+            if (!res.ok) problems.push(`${what} answered ${res.status}: ${res.text.slice(0, 160)}`)
+            await expectRow(`after ${what}`, "pending", false)
+            if (before !== null && emailsTo(c, "vendor2") !== before + 1) problems.push(`${what} did not send exactly one invitation email`)
+            const accepted = await c.attempt("vendor2", "PATCH", "/api/partnerships", { partnershipId: id, status: "active" })
+            if (!accepted.ok) problems.push(`vendor 2's accept answered ${accepted.status}: ${accepted.text.slice(0, 160)}`)
+            await expectRow("after vendor 2 accepted", "active", true)
+          }
+          const bid = await c.find("partner_rfp_responses", { id: c.ids.bidV2 ?? "" }, "id")
+          if (!bid.length) problems.push("vendor 2's bid is gone")
+          return problems.length ? fail(problems.join("; ")) : pass("both forms, one row throughout")
+        },
+      },
+      {
+        id: "delivery.award-leaves-parked-project",
+        says: "Awarding a bid on a project that is on hold leaves it on hold",
+        check: async (c) => {
+          const project = `/api/projects/${c.ids.projectA}`
+          const hold = await c.attempt("agencyAdmin", "PATCH", project, { status: "on_hold" })
+          const award = await c.attempt("agencyAdmin", "PATCH", `/api/agency/rfp-responses/${c.ids.bidV2}`, { status: "awarded" })
+          const after = (await one(c, "projects", { id: c.ids.projectA! }, "project A", "status")).status
+          const undo = await c.attempt("agencyAdmin", "PATCH", project, { status: "active" })
+          return hold.ok && award.ok && undo.ok && after === "on_hold" ? pass() : fail(`hold ${hold.status}, award ${award.status}, status then ${after}, undo ${undo.status}`)
+        },
+      },
+      {
+        id: "delivery.cancel-project",
+        says: "Cancelling a project deletes and sends nothing, shows as cancelled to both sides, survives an award, and can be undone",
+        check: async (c) => {
+          const id = need(c.ids.projectA, "project A")
+          const status = async () => (await one(c, "projects", { id }, "project A", "status")).status as string
+          const cancel = () => c.attempt("agencyAdmin", "PATCH", `/api/projects/${id}`, { status: "cancelled" })
+          if (!(await has128(c))) {
+            const before = await status()
+            const res = await cancel()
+            return res.status === 400 && /not switched on yet/i.test(res.text) && (await status()) === before
+              ? notRun(`${NEEDS_128}; without it cancelling is refused in plain words and nothing changes`)
+              : fail(`without migration 128 cancelling answered ${res.status}: ${res.text.slice(0, 160)}`)
+          }
+          const count = async () => {
+            const tables = ["partner_rfp_inbox", "project_assignments", "payment_milestones", "partner_status_updates", "project_documents"]
+            const rows = await Promise.all(tables.map((t) => c.find(t, { project_id: id }, "id")))
+            const notes = await Promise.all(Object.values(c.actors).map((a) => c.find("notifications", { user_id: a.userId }, "id")))
+            return JSON.stringify([rows.map((r) => r.length), notes.map((r) => r.length), c.emails()?.length ?? null])
+          }
+          const problems: string[] = []
+          const outsider = await c.attempt("agencyB", "PATCH", `/api/projects/${id}`, { status: "cancelled" })
+          if (outsider.ok || (await status()) === "cancelled") problems.push(`agency B was answered ${outsider.status}`)
+          const before = await count()
+          const res = await cancel()
+          if (!res.ok || (await status()) !== "cancelled") return fail([...problems, `answered ${res.status}: ${res.text.slice(0, 160)}`].join("; "))
+          if ((await count()) !== before) problems.push("rows, notifications or emails changed")
+          const page = await c.attempt("vendor1", "GET", "/api/partner/projects")
+          const work = (page.json?.projects as { project_id: string; status: string; is_active: boolean }[] | undefined)?.find((p) => p.project_id === id)
+          if (work?.status !== "cancelled" || work.is_active !== false) problems.push(`vendor 1's page shows ${JSON.stringify({ status: work?.status, is_active: work?.is_active })}`)
+          const dash = await c.attempt("agencyAdmin", "GET", "/api/agency/dashboard")
+          const listed = (dash.json?.projects as { id: string; status: string }[] | undefined)?.find((p) => p.id === id)
+          if (listed?.status !== "cancelled") problems.push(`the agency's dashboard lists it as ${listed?.status ?? "missing"}`)
+          const award = await c.attempt("agencyAdmin", "PATCH", `/api/agency/rfp-responses/${c.ids.bidV2}`, { status: "awarded" })
+          if (!award.ok || (await status()) !== "cancelled") problems.push(`an award answered ${award.status} and left the project ${await status()}`)
+          const undo = await c.attempt("agencyAdmin", "PATCH", `/api/projects/${id}`, { status: "active" })
+          if (!undo.ok || (await status()) !== "active") problems.push(`undoing it answered ${undo.status}`)
+          return problems.length ? fail(problems.join("; ")) : pass()
+        },
       },
       noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),

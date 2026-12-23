@@ -7,6 +7,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor } from "./actors"
+import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 
 export type RunScope = {
   orgIds: string[]
@@ -77,6 +78,7 @@ export const TABLES: TableSpec[] = [
   { table: "project_assignments", key: "id", scope: byProject, about: "awarded work" },
   { table: "assignment_agreements", key: "id", scope: byFound("assignment_id", "project_assignments"), after: "project_assignments", about: "NDA and SOW per assignment" },
   { table: "payment_milestones", key: "id", scope: byProject, about: "payment schedule" },
+  { table: "payment_milestone_receipts", key: "milestone_id", scope: byFound("milestone_id", "payment_milestones"), after: "payment_milestones", about: "vendor's payment confirmations (128)" },
   { table: "onboarding_packages", key: "id", scope: byProject, about: "onboarding sent to a vendor" },
   { table: "onboarding_package_documents", key: "id", scope: byFound("package_id", "onboarding_packages"), after: "onboarding_packages", about: "documents in an onboarding package" },
   { table: "project_documents", key: "id", scope: byProject, about: "uploaded project files (row; the file is in Blob)" },
@@ -114,7 +116,8 @@ export async function readAll(service: SupabaseClient, base: Omit<RunScope, "fou
     const { data, error } = await service.from(spec.table).select("*").in(s.column, s.values).limit(5000)
     const rows = new Map<string, Row>()
     for (const r of (data as Row[] | null) ?? []) rows.set(rowKey(spec, r), r)
-    done.set(spec.table, { rows, error: error ? `${error.code ?? ""} ${error.message}`.trim() : null })
+    // A table whose migration is not on this database yet holds nothing; that is not a read error.
+    done.set(spec.table, { rows, error: error && !isMissingTableOrFunction(error) ? `${error.code ?? ""} ${error.message}`.trim() : null })
     if (typeof spec.key === "string") scope.found[spec.table] = [...rows.keys()]
   }
   let left = [...TABLES]

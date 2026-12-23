@@ -67,6 +67,25 @@ test("the vendor portal loads", async ({ browser }) => {
   expect(w.serverErrors).toEqual([])
 })
 
+test("at 1100 pixels the project name is readable and the bell is clear of the page title", async ({ browser }) => {
+  const context = await browser.newContext({ storageState: sessionFile("agencyAdmin"), viewport: { width: 1100, height: 800 } })
+  const page = await context.newPage()
+  await page.goto("/agency/dashboard")
+  const row = page.locator(`a[title="${f.projectA}"]`)
+  const name = row.getByText(f.projectA)
+  await expect(name).toBeVisible({ timeout: 30_000 })
+  const cut = await name.evaluate((el) => ({ width: el.scrollWidth - el.clientWidth, height: el.scrollHeight - el.clientHeight }))
+  expect(cut.width, "no letters cut off sideways").toBeLessThanOrEqual(1)
+  expect(cut.height, "no line cut off").toBeLessThanOrEqual(1)
+  const bell = await page.getByRole("button", { name: /notification/i }).first().boundingBox()
+  const title = await page.getByRole("heading", { level: 1, name: "Dashboard" }).boundingBox()
+  if (!bell || !title) throw new Error("the bell or the page title is not on the page")
+  const apart = bell.x + bell.width <= title.x || title.x + title.width <= bell.x || bell.y + bell.height <= title.y || title.y + title.height <= bell.y
+  expect(apart, `bell ${JSON.stringify(bell)}, title ${JSON.stringify(title)}`).toBe(true)
+  await page.screenshot({ path: test.info().outputPath("dashboard-1100.png") })
+  await context.close()
+})
+
 test("agency navigation has no console errors and no 5xx", async ({ browser }) => {
   await sweep(browser, "agencyAdmin", AGENCY_NAV, /^\/agency/)
 })
