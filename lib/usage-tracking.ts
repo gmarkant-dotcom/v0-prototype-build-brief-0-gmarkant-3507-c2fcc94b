@@ -151,7 +151,7 @@ export async function getActiveProjectsCount(
     .from("projects")
     .select("id", { count: "exact", head: true })
     .eq("org_id", agencyId)
-    .not("status", "in", "(completed,archived)")
+    .not("status", "in", "(completed,archived,cancelled)")
 
   const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
   const limit = getPlanLimits(usage.plan_tier).projectsLimit

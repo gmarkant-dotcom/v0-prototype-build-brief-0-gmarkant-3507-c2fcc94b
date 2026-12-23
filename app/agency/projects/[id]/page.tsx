@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { projectStatusButtons, statusChange } from "@/lib/project-status"
+import { isCancelling, projectStatusButtons, statusChange } from "@/lib/project-status"
+import { createClient } from "@/lib/supabase/client"
+import { RFP_CLOSABLE_STATUSES } from "@/lib/rfp-closure"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { ProjectLeadPicker } from "@/components/project-lead-picker"
 import { ProjectContributorPicker } from "@/components/project-contributor-picker"
@@ -23,6 +25,23 @@ type Project = {
   budget_range: string | null
   start_date: string | null
   end_date: string | null
+}
+
+/** Does the project still have a request for proposal a vendor can answer? Null when it could not be read. */
+async function hasOpenRfps(projectId: string): Promise<boolean | null> {
+  const supabase = createClient()
+  const [inbox, links] = await Promise.all([
+    supabase.from("partner_rfp_inbox").select("id").eq("project_id", projectId).in("status", [...RFP_CLOSABLE_STATUSES]).limit(1),
+    supabase
+      .from("rfp_magic_tokens")
+      .select("id")
+      .eq("project_id", projectId)
+      .in("status", ["pending", "viewed"])
+      .gt("expires_at", new Date().toISOString())
+      .limit(1),
+  ])
+  if ((inbox.data?.length ?? 0) > 0 || (links.data?.length ?? 0) > 0) return true
+  return inbox.error || links.error ? null : false
 }
 
 function toDateInput(val: string | null): string {
@@ -44,6 +63,7 @@ function ProjectDetailContent() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState<{ openRfps: boolean | null } | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -65,11 +85,16 @@ function ProjectDetailContent() {
       .finally(() => setLoading(false))
   }, [id])
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (cancelConfirmed = false) => {
     if (!project || saving) return
     setSaving(true)
     setSaveError(null)
     try {
+      if (!cancelConfirmed && isCancelling(project.status, form.status)) {
+        setConfirmCancel({ openRfps: await hasOpenRfps(id).catch(() => null) })
+        return
+      }
+      setConfirmCancel(null)
       // Was a direct browser-client update writing client_name while leaving client_id
       // untouched - so renaming the client here silently detached the name from the linked
       // profile. It now goes through PATCH /api/projects/[id], which reconciles both fields in
@@ -295,7 +320,7 @@ function ProjectDetailContent() {
 
         <div className="pt-2 flex items-center gap-4">
           <Button
-            onClick={handleSave}
+            onClick={() => handleSave()}
             disabled={saving}
             className="bg-accent text-accent-foreground hover:bg-accent/90 font-mono"
           >
@@ -321,6 +346,56 @@ function ProjectDetailContent() {
           )}
         </div>
       </div>
+
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cancel-project-title"
+            className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-card border border-border rounded-xl p-6 space-y-4"
+          >
+            <h2 id="cancel-project-title" className="font-display font-bold text-xl text-foreground">
+              Cancel this project?
+            </h2>
+            <ul className="list-disc pl-5 space-y-2 text-sm text-foreground">
+              <li>It leaves your active projects and appears under Cancelled.</li>
+              <li>Vendors awarded on it see it as cancelled.</li>
+              <li>Nothing is deleted: bids, documents, payments and history stay.</li>
+              <li>Nobody is emailed or notified. Tell your vendors yourself.</li>
+              <li>You can undo it here at any time by choosing another status.</li>
+            </ul>
+            {confirmCancel.openRfps !== false && (
+              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+                {confirmCancel.openRfps
+                  ? "This project has open RFPs (requests for proposal). They stay open, and vendors can still bid. Close them separately in Bid Management."
+                  : "We could not check for open RFPs (requests for proposal). Any that are open stay open. Close them separately in Bid Management."}
+              </p>
+            )}
+            <p className="text-xs text-foreground-muted">Your other changes on this page are saved at the same time.</p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                autoFocus
+                className="border-border text-foreground"
+                onClick={() => {
+                  setConfirmCancel(null)
+                  setForm((f) => ({ ...f, status: project.status }))
+                }}
+              >
+                Keep project
+              </Button>
+              <Button
+                className="bg-red-600 text-white hover:bg-red-700"
+                disabled={saving}
+                onClick={() => handleSave(true)}
+              >
+                Cancel project
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

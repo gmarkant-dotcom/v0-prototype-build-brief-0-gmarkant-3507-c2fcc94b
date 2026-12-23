@@ -31,7 +31,7 @@ type PartnerProject = {
   client_name: string | null
   start_date: string | null
   end_date: string | null
-  /** The agency's project status. Shown only when it is on_hold. */
+  /** The agency's project status. Shown only when it is on_hold or cancelled. */
   status: string | null
   latest_update?: VendorWorkUpdate | null
   latest_update_failed?: boolean

@@ -585,6 +585,9 @@ export async function GET() {
       .filter((g) => g.pending > 0)
       .sort((a, b) => a.deadline.localeCompare(b.deadline))
 
+    // Cancelled work asks for no attention. Its open RFPs and unread bids stay listed above: cancelling
+    // does not close them, and the agency still has to.
+    const isCancelled = (projectId: string) => projectById.get(projectId)?.status === "cancelled"
     const completedAssignmentIds = new Set(
       assignments.filter((a) => a.status === "completed").map((a) => a.id as string)
     )
@@ -596,6 +599,7 @@ export async function GET() {
       if (a.status !== "completed") continue
       if (reviewedAssignmentIds.has(a.id as string)) continue
       const projectId = a.project_id as string
+      if (isCancelled(projectId)) continue
       pendingDeliveryByProject.set(projectId, (pendingDeliveryByProject.get(projectId) || 0) + 1)
     }
     const pendingDeliveryEvaluations = Array.from(pendingDeliveryByProject.entries()).map(([projectId, count]) => ({
@@ -611,6 +615,7 @@ export async function GET() {
 
     const alertsByProject = new Map<string, number>()
     for (const s of updatesNeedingAttention(statusUpdates)) {
+      if (isCancelled(s.project_id)) continue
       alertsByProject.set(s.project_id, (alertsByProject.get(s.project_id) || 0) + 1)
     }
     const alerts = Array.from(alertsByProject.entries()).map(([projectId, count]) => ({

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireAgencyRole } from "@/lib/api-auth"
 import { isMissingClientsTable } from "@/lib/clients"
-import { projectActiveByEndDate } from "@/lib/project-liveness"
+import { projectIsActive } from "@/lib/project-liveness"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 export const dynamic = "force-dynamic"
 
@@ -58,6 +58,7 @@ export async function GET() {
     type ProjectRow = {
       id: string
       name: string | null
+      status: string | null
       client_id: string | null
       client_name: string | null
       start_date: string | null
@@ -70,7 +71,7 @@ export async function GET() {
       const from = page * PAGE_SIZE
       const { data, error } = await supabase
         .from("projects")
-        .select("id, name, client_id, client_name, start_date, end_date, created_at")
+        .select("id, name, status, client_id, client_name, start_date, end_date, created_at")
         .in("org_id", callerOrgIds)
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
@@ -97,7 +98,8 @@ export async function GET() {
         name: (p.name || "").trim() || "Untitled project",
         client_id: linked,
         client_name: (p.client_name || "").trim() || null,
-        active: projectActiveByEndDate(p.end_date),
+        active: projectIsActive(p.end_date, p.status),
+        cancelled: p.status === "cancelled",
       })
     }
 

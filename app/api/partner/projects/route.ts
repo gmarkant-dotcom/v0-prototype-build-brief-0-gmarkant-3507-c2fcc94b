@@ -4,7 +4,7 @@ import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { claimAwardedGhostPartnershipsByEmail } from "@/lib/partnership-award-claim"
-import { projectActiveByEndDate } from "@/lib/project-liveness"
+import { projectIsActive } from "@/lib/project-liveness"
 import { readVendorProjects, type VendorProject } from "@/lib/server/vendor-projects"
 import { latestUpdateByAssignment, toVendorWorkUpdate, type VendorWorkUpdate } from "@/lib/latest-status-update"
 import { readStatusUpdates } from "@/lib/server/read-status-updates"
@@ -208,7 +208,7 @@ export async function GET() {
       client_name: string | null
       start_date: string | null
       end_date: string | null
-      /** The agency's project status. The page shows it only when it is on_hold. */
+      /** The agency's project status. The page shows it only when it is on_hold or cancelled. */
       status: string | null
       /** The latest status update, which is the status of this work. Null when there is none. */
       latest_update: VendorWorkUpdate | null
@@ -269,7 +269,7 @@ export async function GET() {
         budget_proposal: (r.budget_proposal as string | null) ?? null,
         scope_item_name: (ib.scope_item_name ?? "").trim() || null,
         awarded_at: asg?.awarded_at ?? null,
-        is_active: projectActiveByEndDate(proj?.end_date ?? null),
+        is_active: projectIsActive(proj?.end_date, proj?.status),
       })
     }
 
@@ -301,7 +301,7 @@ export async function GET() {
         budget_proposal: null,
         scope_item_name: project_name,
         awarded_at: (a.awarded_at as string | null) ?? null,
-        is_active: projectActiveByEndDate(proj?.end_date ?? null),
+        is_active: projectIsActive(proj?.end_date, proj?.status),
       })
     }
 

@@ -44,7 +44,7 @@ type EngagementItem = {
 
 type PagePayload = {
   found: boolean
-  project?: { id: string; title: string; endDate?: string | null }
+  project?: { id: string; title: string; endDate?: string | null; status?: string | null }
   leadAgency?: {
     email: string | null
     fullName: string | null
@@ -336,6 +336,11 @@ function PartnerActiveEngagementInner() {
             {pageData?.found && pageData.project && (
               <p className="text-lg text-vendor-foreground mt-2 font-display font-semibold flex items-center gap-2 flex-wrap">
                 {pageData.project.title}
+                {pageData.project.status === "cancelled" && (
+                  <span className="font-mono text-2xs px-2 py-0.5 rounded-full border border-gray-400 bg-gray-200 text-gray-900">
+                    Project cancelled
+                  </span>
+                )}
                 {!projectActiveByEndDate(pageData.project.endDate) && (
                   <span className="font-mono text-2xs px-2 py-0.5 rounded-full bg-vendor-foreground/10 text-vendor-muted-strong">
                     {pageData.project.endDate

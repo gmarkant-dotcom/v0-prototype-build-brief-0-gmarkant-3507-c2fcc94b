@@ -1,27 +1,39 @@
 /**
  * PROJECT STATUS: the values projects.status may be given, in one place.
  *
- * The database has the last word through a CHECK on projects.status. That CHECK was made outside this
- * repository, so its full list is not on file. What is recorded: it accepts `active`, and it refuses
- * `open` and `in_progress` (docs/122-vendor-write-guards-report.md section 11.7).
+ * The database has the last word through a CHECK on projects.status: draft, onboarding, active, on_hold,
+ * completed, and cancelled from migration 128 (owner decision E, 2026-12-22). `paused` was never one.
  *
  * Tests: lib/project-status.test.ts.
  */
 
 /** The statuses the project edit screen offers. */
-export const PROJECT_STATUS_CHOICES = ["draft", "onboarding", "active", "on_hold", "completed"] as const
+export const PROJECT_STATUS_CHOICES = ["draft", "onboarding", "active", "on_hold", "completed", "cancelled"] as const
 
-/**
- * What PATCH /api/projects/[id] accepts: the choices, plus the two stored statuses the screen does not
- * offer. If the database's own list is shorter, its refusal (23514) gets the same plain message.
- */
-const ACCEPTED_STATUSES: readonly string[] = [...PROJECT_STATUS_CHOICES, "paused", "cancelled"]
-
-export function isAcceptedProjectStatus(value: unknown): value is string {
-  return typeof value === "string" && ACCEPTED_STATUSES.includes(value)
+/** Cancelled work is not active, whatever its dates say. Nothing about it is deleted. */
+export function isCancelledProject(status: unknown): boolean {
+  return status === "cancelled"
 }
 
-export const PROJECT_STATUS_REFUSED = "That project status is not allowed. Choose draft, onboarding, active, on hold or completed."
+/** What PATCH /api/projects/[id] accepts. */
+export function isAcceptedProjectStatus(value: unknown): value is string {
+  return typeof value === "string" && (PROJECT_STATUS_CHOICES as readonly string[]).includes(value)
+}
+
+export const PROJECT_STATUS_REFUSED = "That project status is not allowed. Choose draft, onboarding, active, on hold, completed or cancelled."
+
+/** Before migration 128 the database refuses `cancelled`. */
+export const CANCEL_NOT_ENABLED = "Cancelling a project is not switched on yet. Nothing was changed."
+
+/** What to say when the database refused this status. */
+export function statusRefusalMessage(status: unknown): string {
+  return isCancelledProject(status) ? CANCEL_NOT_ENABLED : PROJECT_STATUS_REFUSED
+}
+
+/** Does this save cancel the project? Only then is the confirmation shown. */
+export function isCancelling(stored: string | null | undefined, chosen: string | null | undefined): boolean {
+  return isCancelledProject(statusChange(stored, chosen).status)
+}
 
 /** The database refused a write that carried a status because of a CHECK. */
 export function isStatusRefusal(updates: Record<string, unknown>, error: unknown): boolean {
@@ -30,7 +42,7 @@ export function isStatusRefusal(updates: Record<string, unknown>, error: unknown
 
 /**
  * The buttons for one project: the choices, plus the project's own stored status when it is not one of
- * them (paused, cancelled), so the screen never shows a different status from the one saved.
+ * them, so the screen never shows a different status from the one saved.
  */
 export function projectStatusButtons(stored: string | null | undefined): string[] {
   const choices: string[] = [...PROJECT_STATUS_CHOICES]

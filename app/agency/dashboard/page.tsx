@@ -716,8 +716,11 @@ function ActivityFeed({ items }: { items: DashboardData["activity"] }) {
 
 // ── Recent projects (slim) ────────────────────────────────────────────────────
 
-function RecentProjectsList({ projects }: { projects: DashboardData["projects"] }) {
+function RecentProjectsList({ projects: all }: { projects: DashboardData["projects"] }) {
   const [showAll, setShowAll] = useState(false)
+  const [showCancelled, setShowCancelled] = useState(false)
+  const projects = all.filter((p) => p.status !== "cancelled")
+  const cancelled = all.filter((p) => p.status === "cancelled")
   const visible = showAll ? projects : projects.slice(0, RECENT_PROJECTS_PREVIEW_COUNT)
 
   return (
@@ -781,6 +784,33 @@ function RecentProjectsList({ projects }: { projects: DashboardData["projects"] 
           })
         )}
       </div>
+      {cancelled.length > 0 && (
+        <div className="mt-4">
+          <button
+            type="button"
+            aria-expanded={showCancelled}
+            onClick={() => setShowCancelled((v) => !v)}
+            className="font-mono text-2xs uppercase tracking-wider text-foreground-muted hover:text-foreground"
+          >
+            Cancelled ({cancelled.length}) {showCancelled ? "Hide" : "Show"}
+          </button>
+          {showCancelled && (
+            <div className="glass rounded-xl divide-y divide-border/50 overflow-hidden mt-2">
+              {cancelled.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/agency/projects/${p.id}`}
+                  title={p.name}
+                  className="block px-4 py-3 hover:bg-white/5 transition-colors"
+                >
+                  <span className="block text-sm font-medium text-foreground truncate">{p.name}</span>
+                  <span className="block text-xs text-foreground-muted truncate">{p.client || "Client TBD"}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

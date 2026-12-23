@@ -18,6 +18,7 @@ type RepositoryProject = {
   client_name: string | null
   /** From lib/project-liveness via the route. The page defines no liveness of its own. */
   active: boolean
+  cancelled?: boolean
 }
 
 export default function ClientProfilesPage() {
@@ -278,7 +279,7 @@ function ProjectRow({ project, showTypedClient = false }: { project: RepositoryP
             project.active ? "text-success" : "text-foreground-muted"
           )}
         >
-          {project.active ? "Active" : "Ended"}
+          {project.active ? "Active" : project.cancelled ? "Cancelled" : "Ended"}
         </span>
       </Link>
     </li>

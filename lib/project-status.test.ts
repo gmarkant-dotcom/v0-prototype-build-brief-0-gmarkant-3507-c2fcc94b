@@ -5,7 +5,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { mapDbProjectToMaster } from "./project-mapper"
-import { isAcceptedProjectStatus, isStatusRefusal, projectStatusButtons, statusAfterAward, statusChange } from "./project-status"
+import { projectIsActive } from "./project-liveness"
+import { CANCEL_NOT_ENABLED, PROJECT_STATUS_REFUSED, isAcceptedProjectStatus, isCancelling, isStatusRefusal, projectStatusButtons, statusAfterAward, statusChange, statusRefusalMessage } from "./project-status"
 
 // --- an award ------------------------------------------------------------------------------------
 for (const s of ["draft", "onboarding", "Draft"]) assert.equal(statusAfterAward(s), "active", s)
@@ -23,22 +24,37 @@ assert.deepStrictEqual(
 )
 
 // --- the edit screen -------------------------------------------------------------------------------
-const CHOICES = ["draft", "onboarding", "active", "on_hold", "completed"]
+const CHOICES = ["draft", "onboarding", "active", "on_hold", "completed", "cancelled"]
 assert.deepStrictEqual(projectStatusButtons("active"), CHOICES)
 assert.deepStrictEqual(projectStatusButtons(null), CHOICES)
 assert.deepStrictEqual(projectStatusButtons("paused"), ["paused", ...CHOICES], "the stored status is always shown")
-assert.deepStrictEqual(projectStatusButtons("cancelled"), ["cancelled", ...CHOICES])
+assert.deepStrictEqual(projectStatusButtons("cancelled"), CHOICES, "cancelled is offered, once")
+assert.deepStrictEqual(statusChange("cancelled", "active"), { status: "active" }, "cancelling can be undone")
+assert.deepStrictEqual(
+  [["active", "cancelled"], [null, "cancelled"], ["cancelled", "cancelled"], ["cancelled", "active"], ["active", "completed"]].map(([a, b]) => isCancelling(a, b)),
+  [true, true, false, false, false],
+  "the confirmation is for cancelling and nothing else"
+)
 for (const s of ["draft", "active", "paused", "cancelled", "on_hold", null]) assert.deepStrictEqual(statusChange(s, s), {}, `untouched: ${s}`)
 assert.deepStrictEqual(statusChange("paused", "active"), { status: "active" })
 assert.deepStrictEqual(statusChange(null, "draft"), { status: "draft" })
 
 // --- what the route accepts ------------------------------------------------------------------------
-for (const s of [...CHOICES, "paused", "cancelled"]) assert.equal(isAcceptedProjectStatus(s), true, s)
-for (const s of ["open", "in_progress", "Active", "archived", "", null, undefined, 1, ["active"]]) assert.equal(isAcceptedProjectStatus(s), false, String(s))
+for (const s of CHOICES) assert.equal(isAcceptedProjectStatus(s), true, s)
+for (const s of ["paused", "open", "in_progress", "Active", "archived", "", null, undefined, 1, ["active"]]) assert.equal(isAcceptedProjectStatus(s), false, String(s))
 assert.equal(isAcceptedProjectStatus(statusAfterAward("draft")), true)
 assert.equal(isStatusRefusal({ status: "paused" }, { code: "23514" }), true)
 assert.equal(isStatusRefusal({ name: "x" }, { code: "23514" }), false)
 assert.equal(isStatusRefusal({ status: "active" }, { code: "42501" }), false)
 assert.equal(isStatusRefusal({ status: "active" }, null), false)
+
+assert.equal(statusRefusalMessage("cancelled"), CANCEL_NOT_ENABLED)
+assert.equal(statusRefusalMessage("draft"), PROJECT_STATUS_REFUSED)
+
+// --- active counts -----------------------------------------------------------------------------------
+assert.equal(projectIsActive(null, "cancelled"), false, "cancelled work is not active, end date or not")
+assert.equal(projectIsActive("2999-01-01", "cancelled"), false)
+assert.equal(projectIsActive(null, "active"), true)
+assert.equal(projectIsActive("2020-01-01", "active"), false)
 
 console.log("project-status: all passed")

@@ -56,6 +56,7 @@ type PartnerEngagement = {
    */
   is_active: boolean
   end_date: string | null
+  project_status?: string | null
 }
 
 type GroupedProject = {
@@ -65,6 +66,7 @@ type GroupedProject = {
   /** Every scope in a group belongs to one project, so all of them agree on this. */
   is_active: boolean
   end_date: string | null
+  project_status?: string | null
   scopes: PartnerEngagement[]
 }
 
@@ -421,6 +423,7 @@ function PartnerPaymentsPageLegacy() {
             // end_date anyway.
             is_active: p.is_active !== false,
             end_date: p.end_date != null ? String(p.end_date) : null,
+            project_status: p.status != null ? String(p.status) : null,
           })
         }
         setEngagements(mapped.filter((e) => e.partnership_id && (e.assignment_id || e.response_id)))
@@ -481,6 +484,7 @@ function PartnerPaymentsPageLegacy() {
           client_name: e.client_name,
           is_active: e.is_active,
           end_date: e.end_date,
+          project_status: e.project_status,
           scopes: [e],
         })
       } else {
@@ -857,7 +861,9 @@ function PartnerPaymentsPageLegacy() {
                                       projects.end_date reaches here as either a bare date or a
                                       full timestamp. Concatenating onto the second shape yields
                                       "Invalid Date" silently, with no throw to catch. */}
-                                  {group.end_date
+                                  {group.project_status === "cancelled"
+                                    ? "Project cancelled"
+                                    : group.end_date
                                     ? `Ended ${formatDueDate(String(group.end_date).slice(0, 10))}`
                                     : "Ended"}
                                 </span>

@@ -213,9 +213,11 @@ export async function GET(request: NextRequest) {
           created_at: string
         }
       >()
-      if (agencyProjectIds.length > 0) {
+      // Cancelled work asks for nobody's attention.
+      const alertProjectIds = (projects || []).filter((p: { status?: string | null }) => p.status !== 'cancelled').map((p: { id: string }) => p.id).filter(Boolean)
+      if (alertProjectIds.length > 0) {
         // Rows come newest first and keep that order, so the first row of a project below is its newest.
-        const { data: psuRows, error: psuErr } = await readStatusUpdates(supabase, 'project_id', agencyProjectIds)
+        const { data: psuRows, error: psuErr } = await readStatusUpdates(supabase, 'project_id', alertProjectIds)
         const alertRows = updatesNeedingAttention(psuRows)
 
         if (psuErr) {

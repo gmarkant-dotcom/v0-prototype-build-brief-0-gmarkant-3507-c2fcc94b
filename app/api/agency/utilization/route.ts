@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
 import { parseDoubleJson } from "@/lib/active-engagement-parse"
-import { projectActiveByEndDate } from "@/lib/project-liveness"
+import { projectIsActive } from "@/lib/project-liveness"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 
 export const dynamic = "force-dynamic"
@@ -119,12 +119,13 @@ export async function GET() {
       client_budget: number | null
       start_date: string | null
       end_date: string | null
+      status: string | null
     }
     let projectMeta = new Map<string, ProjectMeta>()
     if (projectIds.size > 0) {
       const { data: projects, error: projErr } = await supabase
         .from("projects")
-        .select("id, name, client_name, budget_range, start_date, end_date")
+        .select("id, name, client_name, budget_range, start_date, end_date, status")
         .in("org_id", callerOrgIds)
         .in("id", [...projectIds])
 
@@ -142,7 +143,7 @@ export async function GET() {
         const start_date =
           rawStart != null && String(rawStart).trim() !== "" ? String(rawStart) : null
         const end_date = rawEnd != null && String(rawEnd).trim() !== "" ? String(rawEnd) : null
-        projectMeta.set(id, { name, client_name, client_budget, start_date, end_date })
+        projectMeta.set(id, { name, client_name, client_budget, start_date, end_date, status: (p as { status?: string | null }).status ?? null })
       }
     }
 
@@ -336,7 +337,7 @@ export async function GET() {
 
     const total_awarded_all = projects.reduce((s, p) => s + p.total_awarded, 0)
 
-    /** Distinct partnership_ids with ≥1 awarded response on a project that has not passed end_date. */
+    /** Distinct partnership_ids with ≥1 awarded response on a project that has not passed end_date and is not cancelled. */
     const activeEngagedPartnershipIds = new Set<string>()
     for (const r of rows) {
       const inbox = unwrapInbox(r.partner_rfp_inbox as Parameters<typeof unwrapInbox>[0])
@@ -344,7 +345,7 @@ export async function GET() {
       const projectId = String(inbox.project_id)
       const meta = projectMeta.get(projectId)
       if (!meta) continue
-      if (!projectActiveByEndDate(meta.end_date)) continue
+      if (!projectIsActive(meta.end_date, meta.status)) continue
       activeEngagedPartnershipIds.add(String(inbox.partnership_id))
     }
     const partners_with_active_engagements = activeEngagedPartnershipIds.size

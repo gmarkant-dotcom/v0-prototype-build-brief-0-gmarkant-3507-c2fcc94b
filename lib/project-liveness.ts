@@ -16,6 +16,14 @@
  * stay in step with the first. The date is one field with one meaning.
  */
 
+/**
+ * The one exception is `cancelled` (owner decision E, 2026-12-22): it is a single spelling, set on
+ * purpose, and cancelled work must leave every active count whatever its end date.
+ */
+export function projectIsActive(endDate: string | null | undefined, status: string | null | undefined): boolean {
+  return status !== "cancelled" && projectActiveByEndDate(endDate)
+}
+
 /** Project still "active": no end_date, an unparseable end_date, or end_date today or later (UTC). */
 export function projectActiveByEndDate(endDate: string | null | undefined): boolean {
   if (endDate == null || String(endDate).trim() === "") return true

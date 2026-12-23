@@ -339,6 +339,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
           id: project.id,
           title: projectName,
           endDate: project.end_date,
+          status: project.status,
         },
         leadAgency: leadAgencyContact
           ? {

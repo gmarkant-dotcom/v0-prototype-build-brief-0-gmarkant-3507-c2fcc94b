@@ -56,7 +56,7 @@ export function InlineProjectSelector({ selectedProject, projects, isLoadingProj
       </button>
       {open && (
         <div className="absolute top-full left-0 mt-1 bg-background border border-border rounded-lg shadow-xl overflow-hidden z-50 min-w-[260px] max-h-[240px] overflow-y-auto">
-          {unique.map(project => (
+          {[...unique].sort((a, b) => Number(a.status === "cancelled") - Number(b.status === "cancelled")).map(project => (
             <button
               key={project.id}
               type="button"
@@ -66,7 +66,9 @@ export function InlineProjectSelector({ selectedProject, projects, isLoadingProj
               <div className={cn("w-2 h-2 rounded-full shrink-0", project.status === "active" ? "bg-success" : project.status === "on_hold" || project.status === "cancelled" ? "bg-gray-400" : "bg-yellow-400")} />
               <div className="flex-1 min-w-0">
                 <div className="font-display font-bold text-sm text-foreground truncate">{project.name}</div>
-                <div className="font-mono text-2xs text-foreground-muted">{project.client}</div>
+                <div className="font-mono text-2xs text-foreground-muted">
+                  {project.client}{project.status === "cancelled" && " · Cancelled"}
+                </div>
               </div>
               {selectedProject?.id === project.id && <span className="text-accent text-xs">✓</span>}
             </button>

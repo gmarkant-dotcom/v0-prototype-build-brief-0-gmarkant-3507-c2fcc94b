@@ -24,9 +24,10 @@ async function main() {
   const row = (status: string, completion_pct: number, notes: string | null = null) => toVendorWorkUpdate({ status, completion_pct, notes })
 
   check("on track, project on hold", words({ update: row("on_track", 72), projectStatus: "on_hold" }), ["On Track", "72%", "Project on hold"])
-  for (const projectStatus of ["active", "draft", "completed", "cancelled", null]) {
+  for (const projectStatus of ["active", "draft", "completed", null]) {
     check(`project ${projectStatus} is not shown`, words({ update: row("at_risk", 10), projectStatus }), ["At Risk", "10%"])
   }
+  check("on track, project cancelled", words({ update: row("on_track", 72), projectStatus: "cancelled" }), ["On Track", "72%", "Project cancelled"])
   check("no update", words({ update: null, projectStatus: "active" }), ["No update yet"])
   check("no update, project on hold", words({ update: null, projectStatus: "on_hold" }), ["No update yet", "Project on hold"])
   check("updates not readable", words({ update: null, failed: true, projectStatus: null }), ["Status unavailable"])

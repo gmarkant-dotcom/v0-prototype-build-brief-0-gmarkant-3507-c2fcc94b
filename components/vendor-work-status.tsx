@@ -20,7 +20,7 @@ export function VendorStatusPill({ status }: { status: string }) {
 
 /**
  * The status of awarded work on a vendor screen: the latest update, then a separate label when the
- * agency has the project on hold. No other project status is shown.
+ * agency has the project on hold or cancelled. No other project status is shown.
  */
 export function VendorWorkStatus({ update, failed, projectStatus }: {
   update: VendorWorkUpdate | null | undefined
@@ -43,6 +43,9 @@ export function VendorWorkStatus({ update, failed, projectStatus }: {
       )}
       {projectStatus === "on_hold" && (
         <span className={cn(PILL, "bg-orange-100 text-orange-900 border-orange-300")}>Project on hold</span>
+      )}
+      {projectStatus === "cancelled" && (
+        <span className={cn(PILL, "bg-gray-200 text-gray-900 border-gray-400")}>Project cancelled</span>
       )}
     </>
   )
