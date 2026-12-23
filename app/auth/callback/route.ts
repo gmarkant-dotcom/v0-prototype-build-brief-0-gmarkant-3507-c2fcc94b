@@ -4,6 +4,7 @@ import { SupabaseClient, User, createClient as createServiceClient } from "@supa
 import { resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { normalizeCompanyName } from "@/lib/company-identity"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
+import { safeReturnPath } from "@/lib/safe-return-path"
 
 // Helper function to sync user profile after auth
 async function syncUserProfile(supabase: any, user: any) {
@@ -273,7 +274,8 @@ export async function GET(request: Request) {
   const type = searchParams.get("type")
   const error = searchParams.get("error")
   const errorDescription = searchParams.get("error_description")
-  const next = searchParams.get("next") ?? "/"
+  // Only a path inside this site; anything else is treated as no path at all.
+  const next = safeReturnPath(searchParams.get("next"), "/")
   const invite = searchParams.get("invite")
   const inviteType = (searchParams.get("invite_type") || "").trim().toLowerCase()
   const nda = searchParams.get("nda")
