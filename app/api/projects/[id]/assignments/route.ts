@@ -1,4 +1,4 @@
-import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
+import { resolveCallerOrgIds, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { agencyGateResponse, requireAgencyEntitlement, requireAuth } from "@/lib/api-auth"
 import { createClient } from '@/lib/supabase/server'
@@ -16,7 +16,13 @@ import {
   notifyProjectResponse,
   notifyProjectAwarded,
 } from '@/lib/notifications'
-import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
+import {
+  buildBrandedEmailHtml,
+  resolveOrgNotificationRecipients,
+  sendToOrgRecipients,
+  sendTransactionalEmail,
+  siteBaseUrl,
+} from '@/lib/email'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { statusAfterAward } from '@/lib/project-status'
@@ -361,37 +367,26 @@ export async function PATCH(
         projectId
       )
 
-      const { data: agencyUser } = await supabase
-        .from('profiles')
-        .select('email, company_name, full_name')
-        .eq('id', assignment.partnership.lead_org_id)
-        .single()
-
-      if (agencyUser?.email) {
-        const responseSubject =
-          status === 'accepted'
-            ? `${partnerName} accepted the RFP for ${projectTitle}`
-            : `${partnerName} declined the RFP for ${projectTitle}`
-        const responsePlain =
-          status === 'accepted'
+      const agencyRecipients = await resolveOrgNotificationRecipients(
+        orgIdFromColumn(assignment.partnership.lead_org_id),
+        supabase,
+        { excludeUserId: user.id }
+      )
+      const accepted = status === 'accepted'
+      await sendToOrgRecipients(agencyRecipients, (recipientName) => ({
+        subject: accepted
+          ? `${partnerName} accepted the RFP for ${projectTitle}`
+          : `${partnerName} declined the RFP for ${projectTitle}`,
+        html: buildBrandedEmailHtml({
+          title: accepted ? "Vendor accepted RFP" : "Vendor declined RFP",
+          recipientName,
+          body: accepted
             ? `${partnerName} has accepted the RFP and confirmed their interest in ${projectTitle}.\n\nYou can now expect a bid submission from them in the platform.`
-            : `${partnerName} has declined the RFP for ${projectTitle}.\n\nYou may want to broadcast this scope to additional vendors or reach out directly through the platform.`
-        await sendTransactionalEmail({
-          to: agencyUser.email,
-          subject: responseSubject,
-          html: buildBrandedEmailHtml({
-            title: status === 'accepted' ? "Vendor accepted RFP" : "Vendor declined RFP",
-            recipientName:
-              agencyUser.company_name?.trim() ||
-              agencyUser.full_name?.trim() ||
-              agencyUser.email?.trim() ||
-              "there",
-            body: responsePlain,
-            ctaText: "View Assignment",
-            ctaUrl: `${siteBaseUrl()}/agency/bids`,
-          }),
-        })
-      }
+            : `${partnerName} has declined the RFP for ${projectTitle}.\n\nYou may want to broadcast this scope to additional vendors or reach out directly through the platform.`,
+          ctaText: "View Assignment",
+          ctaUrl: `${siteBaseUrl()}/agency/bids`,
+        }),
+      }))
 
       return NextResponse.json({ assignment: updated })
     }
@@ -458,29 +453,21 @@ export async function PATCH(
           projectId
         )
 
-        const { data: partnerRow } = await supabase
-          .from('profiles')
-          .select('email, full_name, company_name')
-          .eq('id', assignment.partnership.vendor_org_id)
-          .single()
-
-        if (partnerRow?.email) {
-          const partnerRecipient =
-            partnerRow.company_name?.trim() ||
-            partnerRow.full_name?.trim() ||
-            partnerRow.email.trim()
-          await sendTransactionalEmail({
-            to: partnerRow.email,
-            subject: `You've been awarded ${projectTitle}`,
-            html: buildBrandedEmailHtml({
-              title: "You have been awarded",
-              recipientName: partnerRecipient,
-              body: `Congratulations, you have been selected for ${projectTitle}.\n\nLog in to your Ligament partner portal to view the full award details and prepare for onboarding.`,
-              ctaText: "View Award",
-              ctaUrl: `${siteBaseUrl()}/partner/projects`,
-            }),
-          })
-        }
+        const vendorRecipients = await resolveOrgNotificationRecipients(
+          orgIdFromColumn(assignment.partnership.vendor_org_id),
+          supabase,
+          { excludeUserId: user.id }
+        )
+        await sendToOrgRecipients(vendorRecipients, (recipientName) => ({
+          subject: `You've been awarded ${projectTitle}`,
+          html: buildBrandedEmailHtml({
+            title: "You have been awarded",
+            recipientName,
+            body: `Congratulations, you have been selected for ${projectTitle}.\n\nLog in to your Ligament partner portal to view the full award details and prepare for onboarding.`,
+            ctaText: "View Award",
+            ctaUrl: `${siteBaseUrl()}/partner/projects`,
+          }),
+        }))
       }
 
       return NextResponse.json({ assignment: updated })
