@@ -8,13 +8,18 @@
  * The target gate runs when this file loads, before any browser starts. Sessions are signed in
  * once per role by auth.setup.ts and saved under .scenario/browser/ (git-ignored).
  */
-import { defineConfig, devices } from "@playwright/test"
+import fs from "node:fs"
+import { chromium, defineConfig, devices } from "@playwright/test"
 import { loadConfig } from "../config"
 import { checkTarget } from "../safety"
 
 const cfg = loadConfig()
 const gate = checkTarget(cfg)
 if (!gate.ok) throw new Error(`Refusing to start the browser pass:\n  - ${gate.reasons.join("\n  - ")}`)
+
+// Playwright's own browser when it is installed (pnpm exec playwright install chromium), else the Chrome on
+// this computer, headless and with an empty profile of its own.
+const channel = fs.existsSync(chromium.executablePath()) ? undefined : "chrome"
 
 export default defineConfig({
   testDir: __dirname,
@@ -26,12 +31,15 @@ export default defineConfig({
   timeout: 90_000,
   use: {
     baseURL: cfg.appBaseUrl,
+    channel,
     trace: "retain-on-failure",
     extraHTTPHeaders: cfg.vercelBypass ? { "x-vercel-protection-bypass": cfg.vercelBypass, "x-vercel-set-bypass-cookie": "true" } : undefined,
     screenshot: "only-on-failure",
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
-    { name: "portals", testMatch: /portals\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"] } },
+    { name: "portals", testMatch: /portals\.spec\.ts/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"], channel } },
+    // Pictures to look at: pnpm scenario:browser --project look. See look.spec.ts.
+    { name: "look", testMatch: /look\.spec\.ts/, dependencies: ["setup"] },
   ],
 })

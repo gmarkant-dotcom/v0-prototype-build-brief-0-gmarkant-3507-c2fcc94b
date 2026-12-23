@@ -2,8 +2,8 @@
 import assert from "node:assert"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { MAX_UPLOAD_BYTES, sendUpload, uploadAccept, uploadHint, uploadMimeType, uploadProblem } from "./upload-rules"
-import { validateDocumentUploadFile, validateUploadFile } from "./upload-validation"
+import { looksLike } from "./file-signature"
+import { MAX_REQUEST_FILE_BYTES, sendUpload, uploadAccept, uploadHint, uploadLimitBytes, uploadMimeType, uploadProblem } from "./upload-rules"
 
 let passed = 0
 function check(label: string, actual: unknown, expected: unknown) {
@@ -13,9 +13,10 @@ function check(label: string, actual: unknown, expected: unknown) {
 const file = (name: string, size = 10, type = "") => ({ name, size, type })
 
 check("a small PDF", uploadProblem(file("bid.pdf"), "document"), null)
-check("exactly the limit", uploadProblem(file("bid.pdf", MAX_UPLOAD_BYTES), "document"), null)
-check("one byte more", uploadProblem(file("bid.pdf", MAX_UPLOAD_BYTES + 1), "document")?.includes("The limit is 4 MB"), true)
-check("the size is named", uploadProblem(file("deck.pptx", 7.25 * 1024 * 1024), "document")?.includes('"deck.pptx" is 7.3 MB'), true)
+check("exactly the limit", uploadProblem(file("bid.pdf", uploadLimitBytes("document")), "document"), null)
+check("one byte more", uploadProblem(file("bid.pdf", uploadLimitBytes("document") + 1), "document")?.includes("The limit is 25 MB"), true)
+check("a logo is small", uploadProblem(file("logo.png", MAX_REQUEST_FILE_BYTES + 1), "image")?.includes("The limit is 4 MB"), true)
+check("the size is named", uploadProblem(file("deck.pptx", 27.25 * 1024 * 1024), "document")?.includes('"deck.pptx" is 27.3 MB'), true)
 check("empty", uploadProblem(file("bid.pdf", 0), "document")?.includes("is empty"), true)
 check("a program", uploadProblem(file("setup.exe"), "document")?.includes("not a type we can take"), true)
 check("a page", uploadProblem(file("page.html", 10, "text/html"), "document") !== null, true)
@@ -25,10 +26,20 @@ check("a document is not a logo", uploadProblem(file("logo.pdf"), "image") !== n
 check("slides cannot be read as text", uploadProblem(file("brief.pptx"), "text") !== null, true)
 check("the type comes from the name when the browser gives none", uploadMimeType(file("a.docx"), "document"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 check("every ending a field offers is taken", uploadAccept("document").split(",").every((e) => uploadProblem(file(`a${e}`), "document") === null), true)
-check("the hint names the limit", uploadHint("text"), "PDF, Word (.docx) or plain text. Up to 4 MB.")
+check("the hint names the limit", uploadHint("text"), "PDF, Word (.docx) or plain text. Up to 25 MB.")
 
-const big = { name: "a.pdf", size: MAX_UPLOAD_BYTES + 1, type: "application/pdf" } as File
-check("the routes hold the same limit", [validateUploadFile(big).ok, validateDocumentUploadFile(big).ok], [false, false])
+// The look at the file itself.
+const bytes = (...b: (number | string)[]) => new Uint8Array(b.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : [x])))
+const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+check("a PDF", looksLike(bytes("%PDF-1.7"), "application/pdf"), true)
+check("a PDF after a few stray bytes", looksLike(bytes(0xef, 0xbb, 0xbf, "%PDF-1.7"), "application/pdf"), true)
+check("a program named .pdf", looksLike(bytes("MZ", 0x90, 0), "application/pdf"), false)
+check("a page named .pdf", looksLike(bytes("<html>"), "application/pdf"), false)
+check("a Word file", looksLike(bytes("PK", 3, 4), word), true)
+check("an empty one", looksLike(new Uint8Array(), word), false)
+check("text", looksLike(bytes("Scope: a film"), "text/plain"), true)
+check("something else named .txt", looksLike(bytes("ab", 0, "c"), "text/plain"), false)
+check("a type we do not take", looksLike(bytes("<html>"), "text/html"), false)
 
 async function answers() {
   const real = globalThis.fetch
@@ -48,6 +59,12 @@ async function answers() {
   globalThis.fetch = (async () => { sent = true; return Response.json({}) }) as typeof fetch
   await sendUpload("/api/upload", new File([], "a.pdf"), "document")
   check("a file that cannot be taken is never sent", sent, false)
+
+  const large = new File([new Uint8Array(MAX_REQUEST_FILE_BYTES + 1)], "a.pdf", { type: "application/pdf" })
+  const asked: string[] = []
+  globalThis.fetch = (async (url: string) => { asked.push(url); return Response.json({ error: "Vendors only" }, { status: 403 }) }) as typeof fetch
+  check("a larger file asks first, and a refusal ends it", await sendUpload("/api/partner/rfp-bid/upload", large, "document"), { ok: false, message: "Vendors only" })
+  check("nothing else was called", asked, ["/api/uploads/permission"])
   globalThis.fetch = real
 }
 

@@ -16,6 +16,7 @@ import { notifyBidSubmitted } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
 import { resolveVendorBidStatus, type VendorRequestedStatus } from "@/lib/vendor-bid-status"
+import { bidAttachmentProblem } from "@/lib/server/bid-attachments"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 
 export const dynamic = "force-dynamic"
@@ -339,7 +340,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const { data: existing, error: existingErr } = await supabase
       .from("partner_rfp_responses")
-      .select("id, status, vendor_org_id")
+      .select("id, status, vendor_org_id, attachments")
       .eq("inbox_item_id", inboxId)
       .in("vendor_org_id", callerOrgIds)
       .maybeSingle()
@@ -356,6 +357,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       console.log("[api] bid edit refused, bid is final", { route, userId: user.id, inboxId, status: decision.current })
       return NextResponse.json({ error: decision.message, code: "bid_final" }, { status: 409 })
     }
+    const attachmentProblem = await bidAttachmentProblem(
+      attachments,
+      existing?.attachments,
+      (ref) => ref.segments[0] === "partner-rfp-bids" && ref.segments[2] === inboxId
+    )
+    if (attachmentProblem) return NextResponse.json({ error: attachmentProblem }, { status: 400 })
     const savedStatus = decision.status
     const statusRow = { ...row, status: savedStatus }
 

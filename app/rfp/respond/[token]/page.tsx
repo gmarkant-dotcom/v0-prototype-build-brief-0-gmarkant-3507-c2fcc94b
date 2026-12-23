@@ -1248,7 +1248,7 @@ export default function GuestRfpRespondPage() {
                       />
                     </label>
                 </div>
-                <p className="text-xs text-foreground-muted mt-2">{uploadHint("document")}</p>
+                <p className="text-xs text-foreground-muted mt-2">{uploadHint("document")} At most 10 attachments.</p>
                 {uploadError && <p role="alert" className="text-xs text-red-400 mt-2">{uploadError}</p>}
 
                 {attachments.length > 0 && (

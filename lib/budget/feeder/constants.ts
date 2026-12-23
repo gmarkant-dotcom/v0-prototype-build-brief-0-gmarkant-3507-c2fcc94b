@@ -13,7 +13,7 @@ export const REVIEW_THRESHOLD = 0.7
  * The upload cap. A Vercel Function request body is limited to 4.5 MB and the upload goes through
  * the server (the plan, section 6 step 1), so the cap sits below it. 123: budget_document_ingests.byte_size.
  */
-export { MAX_UPLOAD_BYTES } from "../../upload-rules"
+export { MAX_REQUEST_FILE_BYTES as MAX_UPLOAD_BYTES } from "../../upload-rules"
 
 /** A PDF with more pages than this is refused before the model is called (cost and timeout bound). */
 export const MAX_PDF_PAGES = 30

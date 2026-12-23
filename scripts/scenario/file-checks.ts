@@ -5,7 +5,8 @@
  * The vendors made here are companies of the new kind: their company id is not a person's id.
  */
 import { attachmentHref } from "../../lib/bid-shared"
-import { MAX_UPLOAD_BYTES, UPLOAD_LIMIT_TEXT } from "../../lib/upload-rules"
+import { put } from "@vercel/blob/client"
+import { MAX_REQUEST_FILE_BYTES, uploadLimitBytes } from "../../lib/upload-rules"
 import type { Actor } from "./actors"
 import type { Check, Ctx } from "./scenario"
 import { fail, notRun, pass } from "./checks"
@@ -242,7 +243,6 @@ const refusedInWords: Check = {
     ]
     if (inboxId) routes.push(["bid", c.actors.vendor1, "/api/partner/rfp-bid/upload", { inboxId }])
     const bad: [name: string, file: Blob, as: string, words: RegExp][] = [
-      ["too large", new Blob([new Uint8Array(MAX_UPLOAD_BYTES + 1)]), "large.pdf", new RegExp(`limit is ${UPLOAD_LIMIT_TEXT}|not a type`)],
       ["empty", new Blob([]), "empty.pdf", /is empty/],
       ["a program", new Blob(["MZ"]), "setup.exe", /not a type we can take/],
     ]
@@ -263,4 +263,93 @@ const refusedInWords: Check = {
   },
 }
 
-export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance, refusedInWords]
+/**
+ * A file too large for a request to the server goes straight to storage. This walks the same three steps
+ * the browser does (lib/upload-rules.ts, sendUpload), and tries to misuse each of them.
+ */
+const largeFiles: Check = {
+  id: "files.large",
+  says: "A 6 MB file goes straight to storage and opens for the agency; a permission fits one file, one place and one type, and only for who may",
+  check: async (c) => {
+    const { token } = await guestInvite(c, "file-large", "Aerial filming")
+    const other = await guestInvite(c, "file-large2", "Aerial filming, second")
+    const problems: string[] = []
+    const body = new Uint8Array(6 * 1024 * 1024)
+    body.set(new TextEncoder().encode(PDF))
+    const to = "/api/rfp/guest/upload"
+    const ask = (who: Who, over: Record<string, unknown> = {}) =>
+      c.attemptAs(actorOf(c, who), "POST", "/api/uploads/permission", { to, fields: { token }, name: `reel-${c.runId}.pdf`, size: body.length, type: "application/pdf", ...over })
+    const finish = (who: Who, pathname: string, over: Record<string, unknown> = {}) =>
+      c.attemptAs(actorOf(c, who), "POST", "/api/uploads/finish", { to, fields: { token }, name: "reel.pdf", pathname, ...over })
+    const send = (pathname: string, content: Uint8Array, permission: string, contentType = "application/pdf") =>
+      put(pathname, new Blob([content as BlobPart]), { access: "private", token: permission, contentType }).then(
+        (b) => (c.manifest.blobUrls.push(b.url), "stored"),
+        () => "refused"
+      )
+    const expect = (what: string, got: unknown, want: unknown) => got === want || problems.push(`${what}: ${got}, expected ${want}`)
+
+    const allowed = await ask(null)
+    if (!allowed.ok) return fail(`permission answered ${allowed.status}: ${allowed.text.slice(0, 160)}`)
+    const { pathname, permission } = allowed.json as { pathname: string; permission: string }
+    expect("finishing before anything arrived", (await finish(null, pathname)).status, 400)
+    expect("the permission used for another place", await send(pathname.replace("reel", "other"), body, permission), "refused")
+    expect("the permission used for another type", await send(pathname, body, permission, "text/html"), "refused")
+    expect("the permission used for a larger file", await send(pathname, new Uint8Array(uploadLimitBytes("document") + 1), permission), "refused")
+    expect("the file", await send(pathname, body, permission), "stored")
+    expect("the permission used twice", await send(pathname, body, permission), "refused")
+    expect("another guest claims the file", (await finish(null, pathname, { fields: { token: other.token } })).status, 404)
+    const done = await finish(null, pathname)
+    if (!done.ok) return fail([...problems, `finishing answered ${done.status}: ${done.text.slice(0, 160)}`].join("; "))
+    expect("the size the server saw", done.json.size, body.length)
+
+    // One whose content is not what its name says.
+    const second = await ask(null, { name: `not-a-${c.runId}.pdf` })
+    await send(second.json.pathname, new TextEncoder().encode("MZ a program"), second.json.permission)
+    expect("a program named .pdf", (await finish(null, second.json.pathname)).status, 400)
+    expect("and it was deleted", (await finish(null, second.json.pathname)).json?.error, "The file did not arrive. Choose it again.")
+
+    expect("permission for 26 MB", (await ask(null, { size: 26 * 1024 * 1024 })).status, 400)
+    expect("permission for a program", (await ask(null, { name: "a.exe", type: "" })).status, 400)
+    expect("permission with no such link", (await ask(null, { fields: { token: "none" } })).status, 400)
+    expect("permission for a route that is not an upload", (await ask(null, { to: "constructor" })).status, 400)
+    const library = { to: "/api/upload", fields: { folder: "agency-library" } }
+    expect("a stranger asks for the agency's library", (await ask(null, library)).status, 401)
+    expect("a vendor asks for a request that is not theirs", (await ask("vendor2", { to: "/api/partner/rfp-bid/upload", fields: { inboxId: c.ids.projectA } })).status, 404)
+    expect("a vendor asks for the brief reader", (await ask("vendor2", { to: "/api/documents/extract-text", fields: {} })).status, 402)
+
+    // The bid. An address nobody uploaded, or somebody else's file, is not taken.
+    const bid = (urls: string[]) =>
+      c.attemptAs(null, "POST", "/api/rfp/guest/bid", {
+        token,
+        proposal_text: "One day of aerial filming (test).",
+        budget_proposal: { amount: 8000, currency: "USD" },
+        timeline_proposal: "Two weeks",
+        attachments: urls.map((url) => ({ type: "file", label: "Reel (test)", url })),
+      })
+    const theirs = await store(c, null, to, pdf(c, "theirs", { token: other.token }))
+    expect("a bid listing another guest's file", (await bid([theirs])).status, 400)
+    expect("a bid listing a file that never arrived", (await bid([done.json.url.replace("reel", "gone")])).status, 400)
+    expect("a bid with 11 attachments", (await bid(Array.from({ length: 11 }, (_, i) => `https://example.com/${i}`))).status, 400)
+    const sent = await bid([done.json.url])
+    if (!sent.ok) return fail([...problems, `the bid answered ${sent.status}: ${sent.text.slice(0, 160)}`].join("; "))
+    problems.push(
+      ...(await tryAll(c, [
+        ["agencyAdmin", "the agency", agencyLink(done.json.url), true],
+        ["agencyB", "another agency", agencyLink(done.json.url), false],
+      ]))
+    )
+
+    // A long brief: read, and not kept.
+    const text = new TextEncoder().encode(`A film about a lighthouse (test). `.repeat(150_000))
+    const brief = { to: "/api/documents/extract-text", fields: {}, name: `brief-${c.runId}.txt`, type: "text/plain" }
+    const mayRead = await ask("agencyAdmin", { ...brief, size: text.length })
+    expect("the brief", await send(mayRead.json.pathname, text, mayRead.json.permission, "text/plain"), "stored")
+    const read = await finish("agencyAdmin", mayRead.json.pathname, brief)
+    expect("its text", String(read.json?.text).startsWith("A film about a lighthouse"), true)
+    expect("and it was not kept", (await finish("agencyAdmin", mayRead.json.pathname, brief)).status, 400)
+    if (text.length <= MAX_REQUEST_FILE_BYTES) problems.push("the brief was not large, so this proves nothing")
+    return problems.length ? fail(problems.join("; ")) : pass("a 6 MB attachment and a 5 MB brief; 17 misuses refused")
+  },
+}
+
+export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance, refusedInWords, largeFiles]

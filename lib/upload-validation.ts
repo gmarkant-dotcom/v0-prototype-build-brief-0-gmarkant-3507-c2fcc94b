@@ -1,11 +1,4 @@
-import { MAX_UPLOAD_BYTES, sizeText, uploadProblem, UPLOAD_LIMIT_TEXT, type UploadKind } from "./upload-rules"
-
-/** What an upload route answers about a file. The rule and its words are lib/upload-rules.ts. */
-export function validateUploadFile(file: File, kind: UploadKind = "document"): { ok: true } | { ok: false; message: string } {
-  if (!file) return { ok: false, message: "No file provided." }
-  const problem = uploadProblem(file, kind)
-  return problem ? { ok: false, message: problem } : { ok: true }
-}
+import { MAX_REQUEST_FILE_BYTES, sizeText } from "./upload-rules"
 
 // Broader allowlist for project document uploads (app/api/documents/upload). These
 // support office docs, spreadsheets, plain text, and video review files in addition
@@ -53,8 +46,9 @@ export function validateDocumentUploadFile(
     return { ok: false, message: "No file provided." }
   }
 
-  if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-    return { ok: false, message: file.size ? `This file is ${sizeText(file.size)}. The limit is ${UPLOAD_LIMIT_TEXT}.` : "This file is empty." }
+  if (file.size === 0) return { ok: false, message: "This file is empty." }
+  if (file.size > MAX_REQUEST_FILE_BYTES) {
+    return { ok: false, message: `This file is ${sizeText(file.size)}. The limit is ${sizeText(MAX_REQUEST_FILE_BYTES)}.` }
   }
 
   let effectiveType = file.type

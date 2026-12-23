@@ -16,6 +16,7 @@ import { notifyBidSubmitted } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { escapeLikePattern, exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
+import { bidAttachmentProblem, MAX_BID_ATTACHMENTS } from "@/lib/server/bid-attachments"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 import { guestReferenceMaterials } from "@/lib/server/guest-file-access"
 import { unwrapOne } from "@/lib/org-contact"
@@ -290,7 +291,8 @@ function labelFromUrl(url: string): string {
 function normalizeGuestAttachments(raw: unknown): { type: string; label: string; url: string }[] {
   if (!Array.isArray(raw)) return []
   const out: { type: string; label: string; url: string }[] = []
-  for (const item of raw.slice(0, 10)) {
+  // One more than a bid may hold, so that too many is refused in words and never cut off quietly.
+  for (const item of raw.slice(0, MAX_BID_ATTACHMENTS + 1)) {
     // Legacy shape: a bare URL string, with no label/type of its own.
     if (typeof item === "string") {
       const url = item.trim()
@@ -564,10 +566,11 @@ export async function POST(req: Request) {
     // submitted or changes requested (under_review) to submitted, keeps shortlisted and
     // meeting_requested, and is refused once the bid is awarded or declined.
     let guestEditStatus = "submitted"
+    let alreadyListed: unknown = null
     if (is_edit) {
       const { data: currentBid, error: currentBidErr } = await supabase
         .from("partner_rfp_responses")
-        .select("status")
+        .select("status, attachments")
         .eq("id", tokenRow.response_id)
         .maybeSingle()
       if (currentBidErr || !currentBid) {
@@ -580,6 +583,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: decision.message, code: "bid_final" }, { status: 409 })
       }
       guestEditStatus = decision.status
+      alreadyListed = currentBid.attachments
     }
 
     const proposal_text = (body.proposal_text || "").toString().trim()
@@ -628,6 +632,12 @@ export async function POST(req: Request) {
     const is_existing_partner = Boolean(matchedProfile?.id)
 
     const attachments = normalizeGuestAttachments(body.attachments)
+    const attachmentProblem = await bidAttachmentProblem(
+      attachments,
+      alreadyListed,
+      (ref) => ref.segments[0] === "rfp-guest-uploads" && ref.segments[1] === tokenRow.token
+    )
+    if (attachmentProblem) return NextResponse.json({ error: attachmentProblem }, { status: 400 })
     const business_criteria_responses = withBusinessCriteriaDefaults(body.business_criteria_responses)
     // Write guard (S4-1): only carries acknowledgment data when the request actually sent
     // some - never invents an empty object on requests shaped like today's.
