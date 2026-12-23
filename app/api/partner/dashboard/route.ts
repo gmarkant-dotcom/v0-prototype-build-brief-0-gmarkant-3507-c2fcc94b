@@ -580,7 +580,8 @@ export async function GET() {
       const projectId = m.project_id as string
       activity.push({
         id: `paid:${m.id}`,
-        text: `Payment received for ${(m.title as string | null) || "a milestone"} on ${projectNameById.get(projectId) || "a project"}`,
+        // paid_at is the agency's date. The vendor's own confirmation is a separate record (128).
+        text: `The agency marked ${(m.title as string | null) || "a milestone"} on ${projectNameById.get(projectId) || "a project"} as paid`,
         href: "/partner/payments",
         timestamp: m.paid_at as string,
       })

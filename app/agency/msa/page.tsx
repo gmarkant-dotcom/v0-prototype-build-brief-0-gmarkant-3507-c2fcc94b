@@ -9,7 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SelectedProjectHeader } from "@/components/selected-project-header"
 import { useSelectedProjectSafe } from "@/contexts/selected-project-context"
 import { readTextStream } from "@/lib/read-text-stream"
-import { cn } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
+import { agencyReceiptNote } from "@/lib/payment-receipt"
 import { AlertTriangle, Loader2, Plus, Sparkles } from "lucide-react"
 
 type MsaAgreement = {
@@ -48,6 +49,8 @@ type MilestoneRow = {
   status: string
   notes: string | null
   paid_at: string | null
+  /** The vendor's own confirmation (migration 128). Never changes status or paid_at. */
+  receipt_confirmed_at?: string | null
   created_at: string
   updated_at?: string | null
 }
@@ -222,6 +225,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
   const [agreements, setAgreements] = useState<MsaAgreement[]>([])
   const [partnerships, setPartnerships] = useState<PartnershipRow[]>([])
   const [projectGroups, setProjectGroups] = useState<ProjectMilestoneGroup[]>([])
+  const [receiptsAvailable, setReceiptsAvailable] = useState(false)
   const [aiPreview, setAiPreview] = useState<Record<string, AiSuggestion[] | "loading" | "error">>({})
   const [aiLoadingId, setAiLoadingId] = useState<string | null>(null)
   const [aiScheduleLoadingMessageIndex, setAiScheduleLoadingMessageIndex] = useState(0)
@@ -259,7 +263,10 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
 
       if (msaRes.ok) setAgreements(msaData.agreements || [])
       if (partRes.ok) setPartnerships((partData.partnerships || []) as PartnershipRow[])
-      if (milRes.ok) setProjectGroups(milData.projects || [])
+      if (milRes.ok) {
+        setProjectGroups(milData.projects || [])
+        setReceiptsAvailable(milData.receipts_available === true)
+      }
 
       const errs: string[] = []
       if (!msaRes.ok) errs.push((msaData as { error?: string }).error || "Failed to load MSA data")
@@ -1832,6 +1839,16 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                                       <td className="py-3 px-3 font-mono text-xs">{m.due_date}</td>
                                       <td className="py-3 px-3">
                                         <span className={milestoneStatusBadge(m.status)}>{m.status}</span>
+                                        {m.receipt_confirmed_at && (
+                                          <p className="mt-1.5 text-xs text-foreground">
+                                            Vendor confirmed receipt {formatDateTime(m.receipt_confirmed_at)}
+                                          </p>
+                                        )}
+                                        {receiptsAvailable && agencyReceiptNote(m.status, m.receipt_confirmed_at ?? null) && (
+                                          <p className="mt-1 max-w-[220px] text-xs text-foreground-muted">
+                                            {agencyReceiptNote(m.status, m.receipt_confirmed_at ?? null)}
+                                          </p>
+                                        )}
                                       </td>
                                       <td className="py-3 px-3">
                                         {m.status === "pending" && (

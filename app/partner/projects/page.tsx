@@ -7,7 +7,8 @@ import { useFetch } from "@/hooks/useFetch"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
 import { compositeScoreColorClass } from "@/lib/bid-scoring"
-import { isMilestoneOverdue, isMilestonePaid } from "@/lib/partner-payments"
+import { isMilestoneOverdue, isMilestonePaid, isMilestoneSettled } from "@/lib/partner-payments"
+import { vendorReceiptNote } from "@/lib/payment-receipt"
 import {
   Search, Filter, ChevronDown, ChevronRight, Building2,
   X, Loader2, CheckCircle, AlertTriangle, DollarSign, Clock, Award,
@@ -75,7 +76,10 @@ type MilestoneRow = {
   currency: string
   due_date: string
   status: string
+  /** The agency's date. */
   paid_at: string | null
+  /** The vendor's own confirmation (migration 128). */
+  receipt_confirmed_at: string | null
   notes: string | null
   partnership_id: string | null
   project_id: string
@@ -114,10 +118,9 @@ const BUDGET_LABEL: Record<string,string> = {
   on_budget:"On Budget", over_budget:"Over Budget",
   incremental_needed:"Incremental Budget Needed", scope_creep:"Scope Creep Identified",
 }
+/** The agency's own statuses, the only three payment_milestones allows. */
 const MILESTONE_LABEL: Record<string,string> = {
-  pending:"Pending", invoiced:"Invoice Sent", payment_received:"Payment Received",
-  payment_delayed:"Payment Delayed", invoice_received:"Invoice Received",
-  payment_sent:"Payment Sent", need_more_info:"Need More Info",
+  pending:"Pending", invoiced:"Invoiced", paid:"Marked paid by agency",
 }
 
 /** Dark green on pale green, as in components/vendor-work-status.tsx: text-success is too faint on this light page. */
@@ -323,6 +326,8 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
   const [reqNotes, setReqNotes] = useState("")
   const [reqSaving, setReqSaving] = useState(false)
   const [confirmingMilestone, setConfirmingMilestone] = useState<string|null>(null)
+  const [receiptsAvailable, setReceiptsAvailable] = useState(false)
+  const [receiptError, setReceiptError] = useState<{ id: string; text: string }|null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -342,6 +347,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
             const d = await milRes.json().catch(()=>({}))
             const all: MilestoneRow[] = d?.milestones || []
             setMilestones(all.filter(m => m.project_id === project.project_id))
+            setReceiptsAvailable(d?.receipts_available === true)
           }
         }
         // Check for pending payment_terms_requests
@@ -378,14 +384,22 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
     finally { setReqSaving(false) }
   }, [project.partnership_id, reqRate, reqTerms, reqNotes])
 
-  const handleConfirmPayment = useCallback(async (milestoneId: string) => {
+  /** Saves the vendor's own word, never the agency's record. The screen shows what the server stored. */
+  const handleReceipt = useCallback(async (milestoneId: string, received: boolean) => {
     setConfirmingMilestone(milestoneId)
+    setReceiptError(null)
     try {
-      const supabase = createClient()
-      await supabase.from("payment_milestones").update({ status: "payment_received", paid_at: new Date().toISOString() }).eq("id", milestoneId)
-      setMilestones(prev => prev.map(m => m.id === milestoneId ? { ...m, status: "payment_received", paid_at: new Date().toISOString() } : m))
-    } catch {}
-    finally { setConfirmingMilestone(null) }
+      const res = await fetch(`/api/partner/payments/${encodeURIComponent(milestoneId)}/receipt`, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ received }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d?.error || "That was not saved. Please try again.")
+      setMilestones(prev => prev.map(m => m.id === milestoneId ? { ...m, receipt_confirmed_at: d.receipt_confirmed_at ?? null } : m))
+    } catch (e) {
+      setReceiptError({ id: milestoneId, text: e instanceof Error ? e.message : "That was not saved. Please try again." })
+    } finally { setConfirmingMilestone(null) }
   }, [])
 
   if (loading) return <div className="flex items-center gap-2 text-vendor-muted p-6"><Loader2 className="w-5 h-5 animate-spin" /><span className="font-mono text-sm">Loading…</span></div>
@@ -448,29 +462,34 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
           <div className="space-y-2">
             {milestones.map(m => {
               const isPaid = isMilestonePaid(m.status)
-              const overdue = isMilestoneOverdue({ amount: m.amount, status: m.status, due_date: m.due_date })
+              const overdue = isMilestoneOverdue(m)
+              const settled = isMilestoneSettled(m)
+              const receiptNote = receiptsAvailable ? vendorReceiptNote(m.status, m.receipt_confirmed_at) : null
               return (
-                <div key={m.id} className={cn("rounded-lg border p-3 space-y-1.5", isPaid ? "border-success/30 bg-success/15" : overdue ? "border-destructive/30 bg-destructive/15" : "border-vendor-border bg-vendor-surface")}>
+                <div key={m.id} className={cn("rounded-lg border p-3 space-y-1.5", settled ? "border-success/30 bg-success/15" : overdue ? "border-destructive/30 bg-destructive/15" : "border-vendor-border bg-vendor-surface")}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="font-display font-bold text-sm text-vendor-foreground">{m.title}</div>
                       <div className="flex items-center gap-2 mt-0.5 font-mono text-2xs text-vendor-muted flex-wrap">
                         <span className="flex items-center gap-1"><DollarSign className="w-3 h-3" />{m.currency} {m.amount.toLocaleString("en-US")}</span>
                         <span className={cn("flex items-center gap-1", overdue && "text-destructive")}><Clock className="w-3 h-3" />Due {fmtDate(m.due_date)}</span>
-                        <span className={cn("px-1.5 py-0.5 rounded font-mono text-2xs uppercase", isPaid ? "bg-success/15 text-success" : overdue ? "bg-destructive/15 text-destructive" : "bg-gray-100 text-vendor-muted-strong")}>
+                        <span className={cn("px-1.5 py-0.5 rounded font-mono text-2xs uppercase", isPaid ? GOOD_BADGE : overdue ? "bg-destructive/15 text-destructive" : "bg-gray-100 text-vendor-muted-strong")}>
                           {overdue ? "Overdue" : MILESTONE_LABEL[m.status]||m.status}
                         </span>
                       </div>
                       {m.notes && <p className="text-xs text-vendor-muted mt-1 italic">{m.notes}</p>}
-                      {m.paid_at && <p className="font-mono text-2xs text-success">Received {fmtDate(m.paid_at)}</p>}
+                      {m.paid_at && <p className="font-mono text-2xs text-green-900 mt-1">Marked paid by the agency {fmtDate(m.paid_at)}</p>}
+                      {m.receipt_confirmed_at && <p className="font-mono text-2xs text-green-900 mt-1">You confirmed receipt {fmtDate(m.receipt_confirmed_at)}</p>}
+                      {receiptNote && <p className="text-xs text-vendor-muted-strong mt-1">{receiptNote}</p>}
+                      {receiptError?.id === m.id && <p role="alert" className="text-xs text-red-600 mt-1">{receiptError.text}</p>}
                     </div>
-                    {!isPaid && m.status === "payment_sent" && (
+                    {receiptsAvailable && (
                       <Button size="sm" variant="vendor-outline"
-                        className="h-7 border-success/30 shrink-0"
+                        className="h-7 shrink-0"
                         disabled={confirmingMilestone === m.id}
-                        onClick={() => handleConfirmPayment(m.id)}>
-                        {confirmingMilestone === m.id ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <CheckCircle className="w-3 h-3 mr-1" />}
-                        Confirm Receipt
+                        onClick={() => handleReceipt(m.id, !m.receipt_confirmed_at)}>
+                        {confirmingMilestone === m.id ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : m.receipt_confirmed_at ? null : <CheckCircle className="w-3 h-3 mr-1" />}
+                        {m.receipt_confirmed_at ? "Take back" : "Confirm receipt"}
                       </Button>
                     )}
                   </div>

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 import { readVendorProjects, type VendorProject } from "@/lib/server/vendor-projects"
+import { readPaymentReceipts } from "@/lib/server/payment-receipts"
 
 export const dynamic = "force-dynamic"
 
@@ -242,6 +243,12 @@ export async function GET() {
     }
     const projectById = new Map(vendorProjects.map((p) => [p.id, p]))
 
+    // The vendor's own confirmations (128). Kept apart from status and paid_at, which are the agency's.
+    const receipts = await readPaymentReceipts(supabase, milestoneRows.map((m) => String(m.id)))
+    if (receipts.error) {
+      console.error("[api/partner/payments] receipts not read", receipts.error)
+    }
+
     const toApiRow = (m: Record<string, unknown>) => {
       const proj = projectById.get(String(m.project_id || "")) ?? null
       const res = normalizeOne<ResponseEmbed>(m.response as ResponseEmbed | ResponseEmbed[] | null)
@@ -256,6 +263,7 @@ export async function GET() {
         due_date: m.due_date as string,
         status: m.status as string,
         paid_at: (m.paid_at as string | null) ?? null,
+        receipt_confirmed_at: receipts.confirmedAt.get(String(m.id)) ?? null,
         notes: (m.notes as string | null) ?? null,
         partnership_id: (m.partnership_id as string | null) ?? null,
         project_id: m.project_id as string,
@@ -296,7 +304,7 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ milestones, partnerships }, { headers: noStore })
+    return NextResponse.json({ milestones, partnerships, receipts_available: receipts.available }, { headers: noStore })
   } catch (e) {
     console.error("[api/partner/payments] unexpected", e)
     return NextResponse.json({ error: "Internal error" }, { status: 500, headers: noStore })

@@ -5,6 +5,7 @@ import { agencyGateRefusal } from "@/lib/api-auth"
 import { recordMilestone } from "@/lib/milestone-events"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { VENDOR_NAME_SELECT, vendorNameOf } from "@/lib/org-contact"
+import { readPaymentReceipts } from "@/lib/server/payment-receipts"
 
 export const dynamic = "force-dynamic"
 
@@ -119,6 +120,12 @@ export async function GET() {
       } else {
         milestoneRows = (data ?? []) as Record<string, unknown>[]
       }
+    }
+
+    // The vendor's own word (128), shown beside the agency's status and never merged into it.
+    const receipts = await readPaymentReceipts(supabase, milestoneRows.map((m) => String(m.id)))
+    if (receipts.error) {
+      console.error("[api/agency/msa/milestones] receipts not read", receipts.error)
     }
 
     const milestonesByProject = new Map<string, Record<string, unknown>[]>()
@@ -374,6 +381,7 @@ export async function GET() {
           status: m.status as string,
           notes: (m.notes as string | null) ?? null,
           paid_at: (m.paid_at as string | null) ?? null,
+          receipt_confirmed_at: receipts.confirmedAt.get(String(m.id)) ?? null,
           created_at: m.created_at as string,
           updated_at: (m.updated_at as string | null) ?? null,
         })),
@@ -382,7 +390,7 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ projects: payload }, { headers: noStore })
+    return NextResponse.json({ projects: payload, receipts_available: receipts.available }, { headers: noStore })
   } catch (e) {
     console.error("[api/agency/msa/milestones] GET", e)
     return NextResponse.json({ error: "Failed" }, { status: 500, headers: noStore })
@@ -742,6 +750,23 @@ export async function DELETE(req: Request) {
     const deletableIds = (candidates || []).map((r) => String(r.id))
     if (deletableIds.length === 0) {
       return NextResponse.json({ deleted: 0 }, { headers: noStore })
+    }
+
+    // Deleting a milestone deletes the vendor's confirmation with it, so a confirmed one stays. If the
+    // confirmations cannot be read, nothing is deleted.
+    const receipts = await readPaymentReceipts(supabase, deletableIds)
+    if (receipts.error) {
+      console.error("[api/agency/msa/milestones] DELETE receipts", receipts.error)
+      return NextResponse.json({ error: "Failed to validate milestones" }, { status: 500, headers: noStore })
+    }
+    if (receipts.confirmedAt.size > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "The vendor confirmed receipt of one or more of these payments, so they were not removed. Nothing was changed.",
+        },
+        { status: 409, headers: noStore }
+      )
     }
 
     const { error } = await supabase.from("payment_milestones").delete().in("id", deletableIds)

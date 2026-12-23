@@ -15,7 +15,7 @@ import {
   demoReliability,
   demoPartnerActivity,
 } from "@/lib/demo-data"
-import { summarizePartnerMilestones, isMilestonePaid, isMilestoneOverdue } from "@/lib/partner-payments"
+import { summarizePartnerMilestones, isMilestoneSettled, isMilestoneOverdue } from "@/lib/partner-payments"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
 import { useLeadAgencyFilter } from "@/contexts/lead-agency-filter-context"
 import { createClient } from "@/lib/supabase/client"
@@ -153,6 +153,7 @@ type MilestoneApiRow = {
   status: string
   due_date: string | null
   project_name: string
+  receipt_confirmed_at?: string | null
 }
 
 const PROFILE_NEXT_STEP: Record<keyof ProfileChecklist, { label: string; href: string }> = {
@@ -416,7 +417,12 @@ export default function PartnerDashboardPage() {
         const list = Array.isArray(data.milestones) ? (data.milestones as MilestoneApiRow[]) : []
         if (!cancelled && res.ok) {
           const summary = summarizePartnerMilestones(
-            list.map((m) => ({ amount: Number(m.amount) || 0, status: String(m.status || ""), due_date: m.due_date }))
+            list.map((m) => ({
+              amount: Number(m.amount) || 0,
+              status: String(m.status || ""),
+              due_date: m.due_date,
+              receipt_confirmed_at: m.receipt_confirmed_at,
+            }))
           )
           setPaymentSummary({ ...summary, count: list.length })
           setPaymentMilestones(list)
@@ -513,7 +519,7 @@ export default function PartnerDashboardPage() {
   // Derived strictly from the real paymentMilestones fetch (empty in demo mode, per the
   // effect above) - never fabricated, so this can never leak a fake overdue row.
   const overdueMilestones = useMemo(
-    () => paymentMilestones.filter((m) => isMilestoneOverdue({ amount: m.amount, status: m.status, due_date: m.due_date })),
+    () => paymentMilestones.filter((m) => isMilestoneOverdue(m)),
     [paymentMilestones]
   )
 
@@ -560,7 +566,7 @@ export default function PartnerDashboardPage() {
   const upcomingPaymentRows = useMemo(() => {
     if (isDemo) return []
     return paymentMilestones
-      .filter((m) => !isMilestonePaid(m.status))
+      .filter((m) => !isMilestoneSettled(m))
       .sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")))
   }, [isDemo, paymentMilestones])
 
@@ -998,7 +1004,7 @@ export default function PartnerDashboardPage() {
                 </thead>
                 <tbody>
                   {upcomingPaymentRows.map((payment) => {
-                    const overdue = isMilestoneOverdue({ amount: payment.amount, status: payment.status, due_date: payment.due_date })
+                    const overdue = isMilestoneOverdue(payment)
                     return (
                     <tr key={payment.id} className="border-b border-vendor-border/50">
                       <td className="py-4 font-display font-bold text-sm text-vendor-foreground">{payment.project_name}</td>
