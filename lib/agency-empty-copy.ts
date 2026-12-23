@@ -18,7 +18,7 @@
  *
  *   /agency/pool  "No active vendors match your search or filters."
  *                 "No invited contacts match your search."
- *                 "No discovered contacts match your search."
+ *                 "No contacts waiting for an invitation match your search."
  *
  * All three render whether or not a search or filter is active. An agency that has just
  * signed up, has never invited anybody, and has typed nothing into the search box is told
@@ -125,8 +125,8 @@ export const POOL_INVITED_EMPTY = {
 } as const
 
 export const POOL_DISCOVERED_EMPTY = {
-  filtered: "No discovered contacts match your search.",
-  filteredByExpertise: "No discovered contacts match your search and Expertise filter.",
+  filtered: "No contacts waiting for an invitation match your search.",
+  filteredByExpertise: "No contacts waiting for an invitation match your search and Expertise filter.",
   empty:
     "No contacts have been added to your pool yet. Contacts you add or import stay here until you invite them to your network.",
 } as const

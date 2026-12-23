@@ -125,7 +125,7 @@ If it's not the page title and not a mono eyebrow, it's sentence case. No debate
 
 **Keep-capitals lexicon (ruled, S3).** Three categories of exception to sentence case, applied everywhere - card/section/dialog titles, empty-state headings, and button labels alike:
 1. Acronyms/initialisms always keep caps: RFP(s), NDA, MSA, IP, AI, PDF, DOCX, PPTX, CSV, FAQ, USD, MBE, MWBE, DBE, VBE, SDVOB, LGBTBE, DOBE, URL, ID, SOW (list illustrative, not closed - any genuine acronym follows the same rule).
-2. Product/brand nouns keep caps: Ligament, Pool, Vendor Pool, Master RFP, Lightning RFP, Google, Gmail, Outlook, Excel, Calendly, LinkedIn, Net 30/Net 60-style terms, client/company names.
+2. Product/brand nouns keep caps: Ligament, Pool, Vendor Pool, Google, Gmail, Outlook, Excel, Calendly, LinkedIn, Net 30/Net 60-style terms, client/company names.
 3. Nav surface names keep Title Case when a string names or links to that surface (Summary Dashboard, Vendor Pool, Agency Network, RFP Broadcast, Bid Management, Onboarding, Delivery & Projects, Delivery Performance, Legal & Compliance, Master Documents, Marketplace): "Go to Bid Management" and "Start Onboarding" (a real link to /agency/onboarding) keep caps; the same word used descriptively ("during onboarding", "Send onboarding packet") is sentence case.
 
 Mono-caps chrome (eyebrows, nav labels, table headers, form labels, wizard step-nav chips, metadata lines) is exempt from all of the above - it's chrome regardless of source-string case, since CSS uppercase renders it in caps either way.

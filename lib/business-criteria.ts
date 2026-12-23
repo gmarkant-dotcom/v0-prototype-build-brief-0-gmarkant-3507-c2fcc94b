@@ -445,7 +445,7 @@ export function computeRequirementCompliance(
     const item: RequirementComplianceItem = {
       key: "coi",
       kind: "coi",
-      label: "Certificate of Insurance (COI)",
+      label: "Certificate of insurance",
       priority,
       met,
       cannotMeetReason: !met && ack ? ack.reason : null,

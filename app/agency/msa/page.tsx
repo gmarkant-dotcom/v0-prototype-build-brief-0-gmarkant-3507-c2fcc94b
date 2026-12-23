@@ -185,10 +185,10 @@ function msaStatusBadge(status: string) {
 
 
 const MSA_STATUS_LABEL: Record<string, string> = {
-  signed: "MSA Signed",
-  sent: "MSA Sent",
-  pending: "MSA Pending",
-  expired: "MSA Expired",
+  signed: "Services agreement signed",
+  sent: "Services agreement sent",
+  pending: "Services agreement pending",
+  expired: "Services agreement expired",
 }
 
 function milestoneStatusBadge(status: string) {
@@ -269,7 +269,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }
 
       const errs: string[] = []
-      if (!msaRes.ok) errs.push((msaData as { error?: string }).error || "Failed to load MSA data")
+      if (!msaRes.ok) errs.push((msaData as { error?: string }).error || "The services agreements could not be loaded")
       if (!partRes.ok) errs.push((partData as { error?: string }).error || "Failed to load partnerships")
       if (!milRes.ok) errs.push((milData as { error?: string }).error || "Failed to load milestones")
       if (errs.length > 0) throw new Error(errs.join(" "))
@@ -1072,7 +1072,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                 <Tabs key={selectedProjectGroup.project_id} defaultValue="client-payments" className="space-y-4">
                 <TabsList>
                   <TabsTrigger value="client-payments">Client Payments</TabsTrigger>
-                  <TabsTrigger value="partner-payments">Partner Payments</TabsTrigger>
+                  <TabsTrigger value="partner-payments">Vendor payments</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="client-payments" className="space-y-0">
@@ -1489,7 +1489,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                                   <table className="w-full text-sm min-w-[900px]">
                                     <thead>
                                       <tr className="border-b border-border/50 font-mono text-[10px] uppercase tracking-wider text-foreground-muted text-left">
-                                        <th className="py-3 px-3 font-medium">Partner</th>
+                                        <th className="py-3 px-3 font-medium">Vendor</th>
                                         <th className="py-3 px-3 font-medium">Milestone Title</th>
                                         <th className="py-3 px-3 font-medium">Amount</th>
                                         <th className="py-3 px-3 font-medium">Currency</th>
@@ -1815,7 +1815,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                             <table className="w-full text-sm min-w-[640px]">
                               <thead>
                                 <tr className="border-b border-border/50 font-mono text-[10px] uppercase tracking-wider text-foreground-muted text-left">
-                                  <th className="py-3 px-3 font-medium">Partner</th>
+                                  <th className="py-3 px-3 font-medium">Vendor</th>
                                   <th className="py-3 px-3 font-medium">Title</th>
                                   <th className="py-3 px-3 font-medium">Amount</th>
                                   <th className="py-3 px-3 font-medium">Due</th>

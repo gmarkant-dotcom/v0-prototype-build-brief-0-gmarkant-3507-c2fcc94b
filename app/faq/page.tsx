@@ -13,11 +13,11 @@ type FAQ = { q: string; a: string }
 const generalFAQs: FAQ[] = [
   {
     q: "What is Ligament?",
-    a: "Ligament is an AI-powered vendor orchestration platform for independent creative agencies. Lead agencies build a vendor pool, broadcast RFPs, compare and score bids with AI, and review delivery performance. Vendors get discovered, submit bids, and build a track record, all in one platform.",
+    a: "Ligament is an AI-powered vendor orchestration platform for independent creative agencies. Lead agencies build a vendor pool, send requests for proposal (RFPs), compare and score bids with AI, and review delivery performance. Vendors get discovered, submit bids, and build a track record, all in one platform.",
   },
   {
     q: "Who is Ligament for?",
-    a: "Two types of users. Lead Agencies manage their vendor pool, broadcast RFPs, evaluate bids, run onboarding, and review delivery performance. Vendors receive RFP invitations, submit bids, complete onboarding, and track their engagements and reliability score.",
+    a: "Two types of users. Lead Agencies manage their vendor pool, send RFPs, evaluate bids, run onboarding, and review delivery performance. Vendors receive RFP invitations, submit bids, complete onboarding, and track their engagements and reliability score.",
   },
   {
     q: "Is Ligament free for vendors?",
@@ -29,7 +29,7 @@ const generalFAQs: FAQ[] = [
   },
   {
     q: "Do I need to create an account to submit a bid?",
-    a: "No. If a lead agency sends you a Lightning RFP Magic Link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link stays active for 72 hours so you can return to check status and feedback. Creating an account afterward is optional but unlocks bid tracking, profile discoverability, and direct RFP invitations.",
+    a: "No. If a lead agency sends you a guest link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link stays active for 72 hours so you can return to check status and feedback. Creating an account afterward is optional but unlocks bid tracking, profile discoverability, and direct RFP invitations.",
   },
   {
     q: "Is my data secure?",
@@ -40,7 +40,7 @@ const generalFAQs: FAQ[] = [
 const leadFAQs: FAQ[] = [
   {
     q: "What is the Vendor Pool?",
-    a: "Your Vendor Pool is organized into three columns: Active Vendors you already work with, vendors you have Invited but who have not yet joined, and vendors you have Discovered but not yet reached out to. Build it by inviting vendors directly, importing contacts from your email, or discovering new agencies on the marketplace.",
+    a: "Your Vendor Pool is organized into three columns: Active Vendors you already work with, vendors you have Invited but who have not yet joined, and contacts you have added but not invited yet. Build it by inviting vendors directly, importing contacts from your email, or discovering new agencies on the marketplace.",
   },
   {
     q: "Can I import my vendor contacts from email?",
@@ -48,15 +48,15 @@ const leadFAQs: FAQ[] = [
   },
   {
     q: "How does RFP Broadcast work?",
-    a: "Upload or create a client brief and Ligament's AI analyzes it into a structured master RFP with scope items. Allocate scope items to vendors in your pool or send them via Lightning RFP Magic Link to any vendor, no account required on their end. Each recipient gets a scoped RFP tailored to their deliverable.",
+    a: "Upload or create a client brief and Ligament's AI turns it into a structured full request with scope items. Allocate scope items to vendors in your pool or send them by guest link to any vendor, no account required on their end. Each recipient gets a scoped RFP tailored to their deliverable.",
   },
   {
-    q: "What is Lightning RFP Magic Link?",
+    q: "What is a guest link?",
     a: "The fastest way to get a bid from any vendor, no Ligament account required. Add a vendor's email and name and send an instant, secure, personalized link valid for 72 hours. They can view the brief, upload files, and submit a complete bid, then are invited to create a profile afterward to keep tracking it.",
   },
   {
     q: "How does Bid Management work?",
-    a: "All bids, from your vendor pool and Magic Link guests alike, appear in one pipeline. Generate an AI summary and cost decomposition for any bid, or select several to compare side by side with an AI narrative that surfaces pricing gaps and scope risks. Shortlist, request meetings, leave feedback, award, or decline from the same view.",
+    a: "All bids, from your vendor pool and from guests alike, appear in one pipeline. Generate an AI summary and cost decomposition for any bid, or select several to compare side by side with an AI narrative that surfaces pricing gaps and scope risks. Shortlist, request meetings, leave feedback, award, or decline from the same view.",
   },
   {
     q: "How does AI bid scoring work?",
@@ -87,7 +87,7 @@ const partnerFAQs: FAQ[] = [
   },
   {
     q: "How do I join Ligament as a vendor?",
-    a: "If a lead agency invites you to bid, you will get a direct platform invitation or a Lightning RFP Magic Link, either lets you respond right away. You can also sign up directly and complete your profile to become discoverable to agencies looking for vendors.",
+    a: "If a lead agency invites you to bid, you will get a direct platform invitation or a guest link. Either lets you respond right away. You can also sign up directly and complete your profile to become discoverable to agencies looking for vendors.",
   },
   {
     q: "What is the Agency Network page?",
@@ -118,7 +118,7 @@ const partnerFAQs: FAQ[] = [
     a: "Yes. Once your profile is discoverable, it has a public URL you can share in proposals and pitches. Anyone who clicks it sees your capabilities, portfolio, and work examples without needing a Ligament account themselves.",
   },
   {
-    q: "What if I submitted a bid via Magic Link but want to create an account?",
+    q: "What if I submitted a bid through a guest link but want to create an account?",
     a: "You will see a prompt to create a profile with your email pre-filled. Once created, your submitted bid is automatically linked to your new profile, so you keep tracking it, receive the agency's decision, and access onboarding if awarded without resubmitting anything.",
   },
 ]
@@ -138,7 +138,7 @@ const termsFAQs: FAQ[] = [
   },
   {
     q: "Do invited vendors without a Ligament account see terms?",
-    a: "Yes. Vendors responding through a Magic Link get the same disclosure step in their bid form, no account required.",
+    a: "Yes. Vendors responding through a guest link get the same disclosure step in their bid form, no account required.",
   },
   {
     q: "Is a terms disclosure a contract?",

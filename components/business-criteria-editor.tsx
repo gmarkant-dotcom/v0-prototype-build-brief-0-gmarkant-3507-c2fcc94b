@@ -148,7 +148,7 @@ export function BusinessCriteriaEditor({
           onCheckedChange={(checked) => onChangeCoi(checked === true)}
         />
         <span className="text-sm text-foreground flex-1 min-w-0">
-          Require a <HelpTerm term="coi" theme="dark">Certificate of Insurance (COI)</HelpTerm> on file
+          Require a <HelpTerm term="coi" theme="dark">Certificate of insurance</HelpTerm> on file
         </span>
         {value.insurance.coi_on_file === true && (
           <PriorityToggle

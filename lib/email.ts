@@ -336,7 +336,7 @@ export function buildAgencyPoolNotificationEmail(opts: {
   const subject = `${opts.vendorNameOrEmail} was added to your vendor pool`
   const trimmedProposal = opts.proposalText.trim()
   const preview = trimmedProposal.slice(0, 150) + (trimmedProposal.length > 150 ? "..." : "")
-  const body = `${opts.vendorNameOrEmail} (${opts.vendorEmail}) submitted a bid via your magic link invitation and has been added to your vendor pool.\n\n"${preview}"\n\nBudget: ${opts.budgetSummary}\nTimeline: ${opts.timelineSummary}`
+  const body = `${opts.vendorNameOrEmail} (${opts.vendorEmail}) sent a bid through your guest link and has been added to your vendor pool.\n\n"${preview}"\n\nBudget: ${opts.budgetSummary}\nTimeline: ${opts.timelineSummary}`
   const ctaUrl = `${siteBaseUrl()}/agency/pool`
   const ctaText = "View Vendor Pool"
   return {

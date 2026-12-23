@@ -27,7 +27,7 @@ const STEPS = [
     key: "rfp-broadcast",
     menuLabel: "RFP Broadcast",
     href: "/agency",
-    tooltip: "Analyze client briefs, build scoped RFPs, and send to your vendor pool or any vendor via Magic Link",
+    tooltip: "Turn a client brief into a request for proposal (RFP), and send it to vendors in your pool or to anyone by guest link",
   },
   {
     key: "bid-management",

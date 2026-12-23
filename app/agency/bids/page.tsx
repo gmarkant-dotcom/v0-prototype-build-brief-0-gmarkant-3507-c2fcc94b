@@ -450,7 +450,7 @@ function RankedGroup({
 
 const SOURCE_LABEL: Record<RfpRecordSummary["source"], string> = {
   wizard: "RFP",
-  magic_link: "Lightning RFP",
+  magic_link: "Guest link",
   backfill: "RFP",
 }
 

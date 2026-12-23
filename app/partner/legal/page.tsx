@@ -625,12 +625,12 @@ export default function PartnerLegalPage() {
                 className="border-vendor-border data-[state=checked]:bg-accent data-[state=checked]:border-accent"
               />
               <span className="text-sm text-vendor-foreground">
-                <HelpTerm term="coi" theme="light">Certificate of Insurance (COI)</HelpTerm> on file
+                <HelpTerm term="coi" theme="light">Certificate of insurance</HelpTerm> on file
               </span>
             </label>
             <p className="text-xs text-vendor-muted mt-2 pl-7">
               A Certificate of Insurance is the standard proof-of-coverage document issued by your insurance broker.
-              Checking this confirms you can provide a current COI on request.
+              Checking this confirms you can provide a current certificate on request.
             </p>
           </div>
           </div>

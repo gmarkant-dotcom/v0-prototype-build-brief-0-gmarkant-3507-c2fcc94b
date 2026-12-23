@@ -432,7 +432,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             message: inboxFetchErr.message,
             code: inboxFetchErr.code,
           })
-          return NextResponse.json({ error: "Failed to load broadcast inbox for award." }, { status: 500 })
+          return NextResponse.json({ error: "The bid could not be awarded: the request behind it could not be read. Nothing was changed. Try again." }, { status: 500 })
         }
         if (!data) {
           console.error("[api] bid award: partner_rfp_inbox row not found for inbox_item_id", {
@@ -440,7 +440,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             responseId: id,
             inbox_item_id: resolvedInboxItemId,
           })
-          return NextResponse.json({ error: "Broadcast inbox row not found for this response." }, { status: 500 })
+          return NextResponse.json({ error: "The bid could not be awarded: the request behind it was not found. Nothing was changed." }, { status: 500 })
         }
         inboxRow = data as InboxForAward
       } else {
@@ -475,7 +475,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
               message: synthErr.message,
               code: synthErr.code,
             })
-            return NextResponse.json({ error: "Failed to load broadcast inbox for award." }, { status: 500 })
+            return NextResponse.json({ error: "The bid could not be awarded: the request behind it could not be read. Nothing was changed. Try again." }, { status: 500 })
           }
           if (synthesized) {
             inboxRow = synthesized as InboxForAward
@@ -537,7 +537,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         return NextResponse.json(
           {
             error:
-              "Cannot award this bid: the broadcast inbox is not linked to a project. Send this RFP from a project context so inbox.project_id is set.",
+              "This bid cannot be awarded, because its request does not belong to a project. Nothing was changed. Send the request again from a project.",
           },
           { status: 500 }
         )

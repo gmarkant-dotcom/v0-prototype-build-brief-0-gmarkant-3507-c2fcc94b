@@ -251,7 +251,7 @@ ${briefText}`
       {
         error: missingKey
           ? "AI is not configured (missing or invalid API key)."
-          : "Failed to generate master brief",
+          : "The full request could not be written",
         detail: process.env.NODE_ENV === "development" ? msg : undefined,
       },
       { status: 500 }

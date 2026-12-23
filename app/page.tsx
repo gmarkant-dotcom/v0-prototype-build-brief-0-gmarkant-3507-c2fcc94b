@@ -47,7 +47,7 @@ const agencyFeatures = [
   },
   {
     title: "01 - RFP Broadcast",
-    description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor via Magic Link. They can respond without creating an account.",
+    description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor by guest link. They can respond without creating an account.",
     callout: {
       title: "No-signup vendor bidding",
       description: "Send an RFP link any vendor can open, review, and bid on with zero account creation. Live for 72 hours, tracked end to end.",
@@ -188,7 +188,7 @@ export default function HomePage() {
               Without the chaos.
             </h1>
             <p className="text-lg text-foreground-muted max-w-xl mb-8 leading-relaxed">
-              Smarter vendor procurement at every step. Build your network. Broadcast RFPs. Compare bids with AI. Award with confidence. One platform that gets smarter with every engagement.
+              Smarter vendor procurement at every step. Build your network. Send RFPs. Compare bids with AI. Award with confidence. One platform that gets smarter with every engagement.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90 font-display font-bold text-lg px-8 py-6">

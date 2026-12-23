@@ -155,12 +155,12 @@ const demoDocuments: Document[] = [
 
 const typeLabels: Record<Document["type"], string> = {
   client_brief: "Client Brief",
-  master_brief: "Master Brief (Internal)",
+  master_brief: "Full Brief (Internal)",
   partner_brief_template: "Vendor Brief",
   rfp_template: "RFP Template",
-  sow_template: "SOW Template",
-  nda_template: "NDA Template",
-  msa_template: "MSA Template",
+  sow_template: "Statement of Work Template",
+  nda_template: "Non-Disclosure Agreement (NDA) Template",
+  msa_template: "Services Agreement Template",
   requirements: "Requirements",
   other: "Other",
 }
@@ -271,7 +271,7 @@ export default function DocumentsPage() {
         <StageHeader
           icon="◈"
           title="Master Documents"
-          subtitle="Store client briefs, RFP/SOW templates, and legal documents. These will be used when generating RFPs and onboarding vendors."
+          subtitle="Keep client briefs, templates and legal documents here. They are used when you write a request for proposal (RFP) and when you onboard a vendor."
         />
         
         {/* Stats */}
@@ -288,7 +288,7 @@ export default function DocumentsPage() {
               <FileLock2 className="w-4 h-4 text-accent" />
             </div>
             <div className="font-display font-bold text-2xl text-foreground">{masterBriefs.length}</div>
-            <div className="font-mono text-2xs text-foreground-muted uppercase tracking-wider mt-1">Master briefs</div>
+            <div className="font-mono text-2xs text-foreground-muted uppercase tracking-wider mt-1">Full briefs</div>
           </GlassCard>
           <GlassCard className="p-4">
             <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center mb-3">
@@ -318,7 +318,7 @@ export default function DocumentsPage() {
           <div className="flex gap-2">
             {[
               { id: "all", label: "All Documents" },
-              { id: "master_briefs", label: "Master Briefs" },
+              { id: "master_briefs", label: "Full Briefs" },
               { id: "partner_briefs", label: "Vendor Briefs" },
               { id: "requirements", label: "Requirements" },
               { id: "templates", label: "Templates" },
@@ -361,7 +361,7 @@ export default function DocumentsPage() {
         {(activeTab === "all" || activeTab === "master_briefs") && masterBriefs.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center gap-3 mb-4">
-              <h3 className="font-display font-bold text-lg text-foreground">Master briefs</h3>
+              <h3 className="font-display font-bold text-lg text-foreground">Full briefs</h3>
               <span className="font-mono text-2xs px-2 py-0.5 rounded-full border border-border text-foreground-muted uppercase">Internal Only</span>
             </div>
             <p className="font-mono text-xs text-foreground-muted mb-4">
@@ -577,7 +577,7 @@ export default function DocumentsPage() {
                   <span className="text-2xl text-accent">+</span>
                 </div>
                 <div className="font-display font-bold text-sm text-foreground">Add Template</div>
-                <div className="font-mono text-2xs text-foreground-muted mt-1">RFP, SOW, NDA, or MSA</div>
+                <div className="font-mono text-2xs text-foreground-muted mt-1">Request, statement of work, or agreement</div>
               </GlassCard>
             </div>
           </div>
@@ -634,7 +634,7 @@ export default function DocumentsPage() {
               <GlassCard className="border-dashed">
                 <GlassCardHeader
                   title="Upload new client brief"
-                  description="Upload PDF, Word, PowerPoint, or paste a Google Docs/Slides link to generate a Master RFP."
+                  description="Upload PDF, Word, PowerPoint, or paste a Google Docs/Slides link to write a full request from it."
                 />
                 <div className="grid grid-cols-5 gap-3 mt-4">
                   <Button variant="outline" className="flex-col h-auto py-4 border-border text-foreground hover:bg-white/5 hover:border-accent/50">

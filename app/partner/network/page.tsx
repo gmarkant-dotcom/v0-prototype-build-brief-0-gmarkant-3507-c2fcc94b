@@ -860,7 +860,7 @@ function AgencyNetworkPageInner() {
               <p className="text-vendor-muted max-w-md mx-auto">
                 {searchQuery
                   ? "No invitations match your search."
-                  : "When lead agencies invite you to join their vendor network, those invitations will appear here. Make sure your profile is complete to increase your chances of being discovered."}
+                  : "When lead agencies invite you to join their vendor network, those invitations will appear here. Make sure your profile is complete so agencies can see what you do."}
               </p>
             </div>
           ) : (
@@ -896,7 +896,7 @@ function AgencyNetworkPageInner() {
                         <div className="flex items-center gap-2 mb-2">
                           <Send className="w-4 h-4 text-accent" />
                           <span className="font-mono text-xs text-accent uppercase tracking-wider font-semibold">
-                            Opened by an RFP
+                            Opened by a request
                           </span>
                         </div>
                         <p className="text-foreground-secondary text-sm leading-relaxed">
@@ -1380,13 +1380,13 @@ function AgencyNetworkPageInner() {
                         </div>
                       )}
                       <div>
-                        <div className="text-vendor-muted text-xs">NDA</div>
+                        <div className="text-vendor-muted text-xs">Non-disclosure agreement (NDA)</div>
                         <div className="text-vendor-foreground font-medium">
                           {agencyPartnership.nda_confirmed_at ? `Confirmed ${formatDateTime(agencyPartnership.nda_confirmed_at)}` : "Not confirmed"}
                         </div>
                       </div>
                       <div>
-                        <div className="text-vendor-muted text-xs">MSA</div>
+                        <div className="text-vendor-muted text-xs">Services agreement</div>
                         <div className="text-vendor-foreground font-medium">
                           {agencyPartnership.msa_confirmed_at ? `Confirmed ${formatDateTime(agencyPartnership.msa_confirmed_at)}` : "Not confirmed"}
                         </div>

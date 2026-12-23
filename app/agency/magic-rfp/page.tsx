@@ -280,7 +280,7 @@ function MagicRfpContent() {
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
   // On load: check for a prefill handed off from the RFP Broadcast Step 1 "Send as
-  // Lightning RFP Magic Link" button, then clear it so it doesn't leak into later visits.
+  // Send by guest link" button, then clear it so it doesn't leak into later visits.
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem("magic_rfp_prefill")
@@ -761,11 +761,11 @@ function MagicRfpContent() {
               <Zap className="w-5 h-5 text-accent" />
             </span>
             <h1 className="font-display font-black text-4xl md:text-5xl text-foreground leading-tight">
-              Lightning RFP Magic Link
+              Send by guest link
             </h1>
           </div>
           <p className="font-sans text-sm text-foreground-muted max-w-2xl leading-relaxed">
-            Create a brief and send instant bid invitations to any vendor - no account required.
+            Write a short request for proposal (RFP) and send any vendor a private link to it. They can read it and bid without an account.
           </p>
         </div>
 
@@ -1301,7 +1301,7 @@ function MagicRfpContent() {
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4" /> Send Lightning RFPs
+                    <Send className="w-4 h-4" /> Send the guest links
                   </>
                 )}
               </Button>

@@ -344,11 +344,11 @@ export function Stage03OnboardingWorkflow() {
       const res = await fetch("/api/agency/msa", { credentials: "same-origin" })
       const data = (await res.json().catch(() => ({}))) as { agreements?: MsaAgreement[]; error?: string }
       if (!res.ok) {
-        throw new Error(data.error || "Failed to load MSA agreements")
+        throw new Error(data.error || "The services agreements could not be loaded")
       }
       setAgreements(data.agreements || [])
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Failed to load MSA agreements"
+      const message = e instanceof Error ? e.message : "The services agreements could not be loaded"
       setMsaError(message)
     }
   }, [])
@@ -368,10 +368,10 @@ export function Stage03OnboardingWorkflow() {
         body: JSON.stringify({ partnership_id: targetPartnershipId }),
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || "Failed to create MSA record")
+      if (!res.ok) throw new Error(data.error || "The services agreement could not be started. Nothing was saved")
       await loadMsaAgreements()
     } catch (e) {
-      setMsaError(e instanceof Error ? e.message : "Failed to create MSA record")
+      setMsaError(e instanceof Error ? e.message : "The services agreement could not be started. Nothing was saved")
     } finally {
       setSavingMsa(null)
     }
@@ -388,10 +388,10 @@ export function Stage03OnboardingWorkflow() {
         body: JSON.stringify({ id, ...patch }),
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) throw new Error(data.error || "Failed to update MSA")
+      if (!res.ok) throw new Error(data.error || "The services agreement could not be changed. Nothing was saved")
       await loadMsaAgreements()
     } catch (e) {
-      setMsaError(e instanceof Error ? e.message : "Failed to update MSA")
+      setMsaError(e instanceof Error ? e.message : "The services agreement could not be changed. Nothing was saved")
     } finally {
       setSavingMsa(null)
     }
@@ -646,8 +646,8 @@ export function Stage03OnboardingWorkflow() {
         </div>
       ) : onboardingPartners.length === 0 ? (
         <EmptyState
-          title="No awarded vendor found for onboarding"
-          description="Award a bid in Bid Management (with the broadcast linked to this project), or ensure an active project assignment exists. Awarded bids without an assignment row still appear here when the inbox is tied to this project."
+          title="No awarded vendor on this project yet"
+          description="Onboarding starts when you award a bid on this project. Award one in Bid Management and the vendor appears here."
           icon="onboarding"
         />
       ) : (
@@ -722,13 +722,13 @@ export function Stage03OnboardingWorkflow() {
           <GlassCard className="p-6 space-y-4">
             <GlassCardHeader
               title="Agency documents"
-              description="From your library (NDA, MSA, SOW). Upload missing files under Agency → Documents."
+              description="From your library: non-disclosure agreement (NDA), services agreement, statement of work. Add missing files under Master Documents."
             />
             {loadLib ? (
               <Loader2 className="w-5 h-5 animate-spin text-accent" />
             ) : agencyDocs.length === 0 ? (
               <p className="text-sm text-foreground-muted font-mono">
-                No agency library documents yet. Add NDA / MSA / SOW on the Documents page.
+                No agreements in your library yet. Add them under Master Documents.
               </p>
             ) : (
               <div className="space-y-2">
@@ -996,8 +996,8 @@ export function Stage03OnboardingWorkflow() {
           {selectedPartnerRow ? (
             <GlassCard className="p-6 space-y-4">
               <GlassCardHeader
-                title="MSA tracker"
-                description="Track MSA status for this selected partnership without leaving onboarding."
+                title="Services agreement"
+                description="Record whether this vendor has signed your services agreement."
               />
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -1024,7 +1024,7 @@ export function Stage03OnboardingWorkflow() {
                   {savingMsa === selectedPartnerRow.partnershipId ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    "Start MSA record"
+                    "Start tracking it"
                   )}
                 </Button>
               ) : (
@@ -1145,7 +1145,7 @@ export function Stage03OnboardingWorkflow() {
               {onboardingEmailSent
                 ? "Your vendor was emailed and can open"
                 : "The email did not go out. Contact your vendor directly and ask them to open"}{" "}
-              <span className="font-mono text-foreground">/partner/onboarding</span> to
+              Onboarding in Ligament to
               continue.
             </p>
             <Button

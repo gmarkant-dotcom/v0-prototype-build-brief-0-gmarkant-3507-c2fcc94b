@@ -65,13 +65,13 @@ export function callerAlsoRunsAnAgency(role: SignupRoleForCopy): boolean {
  */
 export function vendorInboxEmptyDetail(role: SignupRoleForCopy): string | null {
   if (!callerAlsoRunsAnAgency(role)) return null
-  return "This is your vendor inbox, so it shows only RFPs other agencies have sent to you. The RFPs you broadcast to your own vendors live in the lead agency portal."
+  return "This is your vendor inbox, so it shows only requests other agencies have sent to you. The ones you send to your own vendors are in your agency portal."
 }
 
 /** Headline and body for the vendor RFP list when the vendor has received nothing. */
 export const VENDOR_RFPS_EMPTY = {
-  title: "No RFPs have been sent to you",
-  body: "When a lead agency broadcasts an RFP to your company, it will appear here.",
+  title: "No requests for proposal (RFPs) yet",
+  body: "When an agency sends your company a request, it appears here and you get an email.",
 } as const
 
 /** Body for the My Bids tab, which is scoped to bids this vendor submitted. */

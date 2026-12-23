@@ -26,14 +26,14 @@ type LibraryRow = {
 }
 
 const AGENCY_SLOTS = [
-  { kind: "nda", title: "NDA" },
-  { kind: "msa", title: "MSA" },
-  { kind: "sow", title: "SOW" },
+  { kind: "nda", title: "Non-Disclosure Agreement (NDA)" },
+  { kind: "msa", title: "Services Agreement" },
+  { kind: "sow", title: "Statement of Work" },
 ] as const
 
 const TEMPLATE_SLOTS = [
   { kind: "client_brief", title: "Client Brief" },
-  { kind: "master_brief", title: "Master Brief" },
+  { kind: "master_brief", title: "Full Brief" },
   { kind: "partner_brief", title: "Vendor Brief" },
   { kind: "budget", title: "Budget" },
   { kind: "timeline", title: "Timeline" },
@@ -354,7 +354,7 @@ export function AgencyDocumentLibraryManager() {
         theme="dark"
       >
         <p className="text-sm text-foreground-muted">
-          NDA, MSA, and SOW - upload, replace, or link. Used when building onboarding packages.
+          Your standard agreements. Upload, replace, or link each one. Used when you send onboarding documents.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
           {AGENCY_SLOTS.map((s) => renderSlot("agency", s))}
@@ -369,7 +369,7 @@ export function AgencyDocumentLibraryManager() {
         theme="dark"
       >
         <p className="text-sm text-foreground-muted">
-          Client Brief, Master Brief, Vendor Brief, Budget, Timeline, and Other. Store files or
+          Client Brief, Full Brief, Vendor Brief, Budget, Timeline, and Other. Store files or
           external links.
         </p>
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">

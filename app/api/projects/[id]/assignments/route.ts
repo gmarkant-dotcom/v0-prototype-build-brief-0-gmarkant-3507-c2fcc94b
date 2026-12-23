@@ -156,7 +156,7 @@ export async function POST(
     }
 
     if (partnership.status !== 'active' || !partnership.vendor_org_id) {
-      return NextResponse.json({ error: 'Partnership must be active with a connected partner account' }, { status: 400 })
+      return NextResponse.json({ error: 'This vendor has not joined with an account yet, so they cannot be assigned. Nothing was saved.' }, { status: 400 })
     }
 
     const { data: existing } = await supabase
@@ -381,7 +381,7 @@ export async function PATCH(
         const responsePlain =
           status === 'accepted'
             ? `${partnerName} has accepted the RFP and confirmed their interest in ${projectTitle}.\n\nYou can now expect a bid submission from them in the platform.`
-            : `${partnerName} has declined the RFP for ${projectTitle}.\n\nYou may want to broadcast this scope to additional vendors or reach out directly through the platform.`
+            : `${partnerName} has declined the RFP for ${projectTitle}.\n\nYou may want to send this scope to other vendors, or write to them in Ligament.`
         await sendToOrgRecipients(agencyRecipients, (recipientName) => ({
           subject: responseSubject,
           html: buildBrandedEmailHtml({

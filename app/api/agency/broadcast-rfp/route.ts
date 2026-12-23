@@ -186,7 +186,7 @@ export async function POST(request: NextRequest) {
     )
 
     if (items.length === 0) {
-      return NextResponse.json({ error: "No broadcast items" }, { status: 400 })
+      return NextResponse.json({ error: "Nothing was sent: no part of the work was given to a vendor." }, { status: 400 })
     }
 
     // Step A: the project is SERVER-VERIFIED before anything is written or sent. It must belong to
@@ -293,7 +293,7 @@ export async function POST(request: NextRequest) {
         (typeof item.scopeItemId === "string" && item.scopeItemId.trim()) ||
         ""
       if (!scopeItemId) {
-        return NextResponse.json({ error: "Each broadcast item requires scopeItem.id" }, { status: 400 })
+        return NextResponse.json({ error: "Nothing was sent: one part of the work is incomplete. Reload the page and try again." }, { status: 400 })
       }
 
       const scopeItemName = (si.name || "Scope").toString()
@@ -565,7 +565,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (rows.length === 0) {
-      return NextResponse.json({ error: "No recipients to broadcast to" }, { status: 400 })
+      return NextResponse.json({ error: "Nothing was sent: there is no vendor to send it to. Choose at least one." }, { status: 400 })
     }
 
     // Step A, write order (1) and (2): the RFP record WITHOUT broadcast_at, then its lines, on the
@@ -642,7 +642,7 @@ export async function POST(request: NextRequest) {
       console.error("partner_rfp_inbox insert:", insertError)
       return NextResponse.json(
         {
-          error: "Failed to save broadcasts",
+          error: "Nothing was sent: the requests could not be saved. Try again.",
           detail: insertError.message,
         },
         { status: 500 }
@@ -839,6 +839,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (e) {
     console.error("broadcast-rfp:", e)
-    return NextResponse.json({ error: "Broadcast failed" }, { status: 500 })
+    return NextResponse.json({ error: "Something went wrong while sending. Look in Bid Management before you send again, to see which vendors already have the request." }, { status: 500 })
   }
 }

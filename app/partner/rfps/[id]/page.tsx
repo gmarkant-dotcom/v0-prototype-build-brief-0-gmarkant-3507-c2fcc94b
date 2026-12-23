@@ -374,7 +374,7 @@ function formatDeadlineDate(value?: string | null): string | null {
  */
 function MasterRfpSections({ json }: { json: Record<string, unknown> | null }) {
   if (!json || typeof json !== "object") {
-    return <p className="text-sm text-vendor-muted">No master RFP content available.</p>
+    return <p className="text-sm text-vendor-muted">The agency did not add a full request to this one. Read the scope above.</p>
   }
   const projectName = typeof json.projectName === "string" ? json.projectName : ""
   const overview = typeof json.overview === "string" ? json.overview : ""
@@ -441,7 +441,7 @@ function MasterRfpSections({ json }: { json: Record<string, unknown> | null }) {
             </ul>
           )}
           {requiredCriteria.insurance.coi_on_file && (
-            <p className="mt-1">Certificate of Insurance (COI) on file</p>
+            <p className="mt-1">Certificate of insurance on file</p>
           )}
           {requiredCriteria.notes.trim() && (
             <p className="text-vendor-muted-strong mt-2 whitespace-pre-wrap">{requiredCriteria.notes}</p>
@@ -879,7 +879,7 @@ export default function PartnerRfpDetailPage() {
     }
     const isPartner = profile?.role === "partner" || profile?.active_role === "partner"
     if (!isPartner) {
-      setSubmitError("Only partner accounts can submit bid responses. Sign in with a partner profile.")
+      setSubmitError("Only vendor accounts can send a bid. Your bid was not sent. Switch to your vendor account, or sign in with it.")
       return false
     }
     return true
@@ -1271,7 +1271,7 @@ export default function PartnerRfpDetailPage() {
             ← Back to Open RFPs
           </Link>
           <div className="bg-vendor-surface rounded-xl border border-amber-200 p-6">
-            <h1 className="font-display font-bold text-2xl text-vendor-foreground">This RFP requires a signed NDA</h1>
+            <h1 className="font-display font-bold text-2xl text-vendor-foreground">This request needs a signed non-disclosure agreement (NDA)</h1>
             <p className="mt-3 text-sm text-vendor-foreground">
               Sign the NDA document and notify {inbox.agency_company_name || "the agency"} when complete. They will confirm and unlock your access.
             </p>
@@ -1805,7 +1805,7 @@ export default function PartnerRfpDetailPage() {
             <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
               <div className="flex items-center gap-2 mb-4">
                 <FileText className="w-5 h-5 text-vendor-foreground" />
-                <h2 className="font-display font-bold text-lg text-vendor-foreground">Master RFP</h2>
+                <h2 className="font-display font-bold text-lg text-vendor-foreground">Full request</h2>
               </div>
               <MasterRfpSections json={inbox.master_rfp_json} />
             </div>
@@ -2431,7 +2431,7 @@ export default function PartnerRfpDetailPage() {
                     className="w-4 h-4 rounded border-vendor-border"
                   />
                   <span className="text-sm text-vendor-foreground">
-                    <HelpTerm term="coi" theme="light">Certificate of Insurance (COI)</HelpTerm> on file
+                    <HelpTerm term="coi" theme="light">Certificate of insurance</HelpTerm> on file
                   </span>
                 </label>
               )}
@@ -2570,8 +2570,8 @@ export default function PartnerRfpDetailPage() {
                 "Your updated bid has been submitted."
               ) : (
                 <>
-                  Your response was submitted successfully. The lead agency will see it under RFP Broadcast → Vendor
-                  responses.
+                  The agency can read your bid now. You will get an email when they decide, and you can
+                  change the bid until then under My Bids.
                 </>
               )}
             </p>

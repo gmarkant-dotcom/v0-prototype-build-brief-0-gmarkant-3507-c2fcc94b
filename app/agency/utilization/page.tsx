@@ -437,7 +437,7 @@ function AgencyUtilizationPageInner({ filterProjectId, skipLayout = false }: { f
                           <thead>
                             <tr className="border-b border-border/50 font-mono text-[10px] uppercase tracking-wider text-foreground-muted text-left">
                               <th className="py-3 px-4 font-medium">Scope</th>
-                              <th className="py-3 px-4 font-medium">Partner completion</th>
+                              <th className="py-3 px-4 font-medium">Vendor completion</th>
                               <th className="py-3 px-4 font-medium">Awarded</th>
                               <th className="py-3 px-4 font-medium">Timeframe completion</th>
                             </tr>

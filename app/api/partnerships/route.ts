@@ -588,7 +588,7 @@ export async function POST(request: NextRequest) {
     // boolean, so someone who already has a login stops receiving signup copy.
     const inviteeHasAccount = Boolean(partner) || (await hasLigamentAccount(normalizedPartnerEmail))
     if (!normalizedPartnerEmail) {
-      return NextResponse.json({ error: 'Partner email required' }, { status: 400 })
+      return NextResponse.json({ error: 'Enter the vendor\'s email address.' }, { status: 400 })
     }
 
     // Is this vendor already in the pool? Looked for by organization AND by address. The first is
@@ -721,7 +721,7 @@ export async function POST(request: NextRequest) {
       const acceptUrl = inviteeHasAccount
         ? `${siteUrl}/partner/invitations`
         : `${siteUrl}/auth/sign-up?invite_type=partnership&email=${encodeURIComponent(normalizedPartnerEmail)}&next=${encodeURIComponent("/partner/invitations")}`
-      let inviteBody = `${agencyName} has selected you as a potential vendor on Ligament, a platform for vendor orchestration between creative and production agencies.\n\nJoining their network means you will be considered for scoped project opportunities they broadcast directly to their trusted vendors.`
+      let inviteBody = `${agencyName} has selected you as a potential vendor on Ligament, where agencies and the vendors they hire handle requests, bids and payments.\n\nJoining their network means you will be considered for work they send directly to the vendors they trust.`
       if (message && String(message).trim()) {
         inviteBody += `\n\nPersonal message:\n${String(message).trim()}`
       }
@@ -925,7 +925,7 @@ export async function PATCH(request: NextRequest) {
 
     if (action === 'confirm_msa') {
       if (!isAgency) {
-        return NextResponse.json({ error: 'Only agencies can confirm MSA status' }, { status: 403 })
+        return NextResponse.json({ error: 'Only the agency can mark a services agreement as signed' }, { status: 403 })
       }
       const now = new Date().toISOString()
       const { data: updated, error } = await supabase
@@ -956,11 +956,11 @@ export async function PATCH(request: NextRequest) {
           .maybeSingle()
         const agencyLabel = (agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency')
         await sendToOrgRecipients(vendorRecipients, (recipientName) => ({
-          subject: `${agencyLabel} has confirmed your MSA`,
+          subject: `${agencyLabel} has recorded your signed services agreement`,
           html: buildBrandedEmailHtml({
-            title: "MSA confirmed",
+            title: "Services agreement on file",
             recipientName,
-            body: `${agencyLabel} has confirmed your MSA on Ligament. Your partnership agreement is now on file.`,
+            body: `${agencyLabel} has recorded on Ligament that your services agreement is signed. There is nothing you need to do.`,
             ctaText: "View Partnership",
             ctaUrl: `${baseUrl}/partner`,
           }),
@@ -1106,7 +1106,7 @@ export async function PATCH(request: NextRequest) {
           html: buildBrandedEmailHtml({
             title: "Vendor accepted invitation",
             recipientName,
-            body: `${partnerName} has accepted your invitation and joined your vendor network on Ligament.\n\nThey are now available to receive RFP broadcasts from your agency.`,
+            body: `${partnerName} has accepted your invitation and joined your vendor network on Ligament.\n\nYou can now send them requests for proposal.`,
             ctaText: "View Vendor",
             ctaUrl: `${siteBaseUrl()}/agency/pool`,
           }),

@@ -118,7 +118,7 @@ export function partnershipStateLabel(row: PartnershipStateInput): string {
     case "removed":
       return "Removed"
     default:
-      return "Discovered"
+      return "Not invited yet"
   }
 }
 

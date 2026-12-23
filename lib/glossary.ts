@@ -87,7 +87,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     definition:
       "You (and your client) own everything the vendor creates, outright, from the moment it's made. The vendor keeps no rights to the work.",
     whyItMatters:
-      "the cleanest option for client work, and usually what client MSAs require. Vendors often price it higher because they give up everything.",
+      "the cleanest option for client work, and usually what clients' own contracts require. Vendors often price it higher because they give up everything.",
     legal: true,
   },
   licensed_usage: {
@@ -206,10 +206,10 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     whyItMatters: "increasingly required by enterprise clients for any vendor touching their systems or data.",
   },
   coi: {
-    term: "Certificate of Insurance (COI)",
+    term: "Certificate of insurance",
     definition: "The one-page document from the vendor's insurer proving their coverage: types, limits, and dates.",
     whyItMatters:
-      "\"we're insured\" isn't verification. The COI is, and clients often require you to have it on file before work starts.",
+      "\"we're insured\" isn't verification. The certificate is, and clients often require you to have it on file before work starts.",
   },
   nda: {
     term: "NDA (Non-Disclosure Agreement)",
@@ -220,10 +220,10 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     legal: true,
   },
   msa: {
-    term: "MSA (Master Services Agreement)",
+    term: "Services agreement",
     definition:
-      "The umbrella contract setting the standing legal terms between you and a vendor, so each project only needs a scope and price on top.",
-    whyItMatters: "negotiate the hard stuff once. Repeat engagements move much faster with an MSA in place.",
+      "Often called a master services agreement (MSA). The umbrella contract setting the standing legal terms between you and a vendor, so each project only needs a scope and price on top.",
+    whyItMatters: "negotiate the hard stuff once. Repeat engagements move much faster with one in place.",
     legal: true,
   },
   rfp: {

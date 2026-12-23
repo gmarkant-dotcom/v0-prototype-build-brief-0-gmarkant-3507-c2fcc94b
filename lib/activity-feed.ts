@@ -383,8 +383,8 @@ const MILESTONE_PREDICATES: Record<string, (i: PredicateInput) => string> = {
   "project.create": (i) => `created project ${i.project || "a project"}`,
   "vendor.invite": (i) => `invited ${vendorOf(i)}`,
   "vendor.invite_resend": (i) => `resent the invitation to ${vendorOf(i)}`,
-  "rfp.broadcast": (i) => `broadcast the RFP for ${scopeOf(i)}${recipients(i)}`,
-  "rfp.magic_link_send": (i) => `sent an RFP link for ${scopeOf(i)}${recipients(i)}`,
+  "rfp.broadcast": (i) => `sent the request for ${scopeOf(i)}${recipients(i)}`,
+  "rfp.magic_link_send": (i) => `sent a guest link for ${scopeOf(i)}${recipients(i)}`,
   "rfp.deadline_set": (i) => `set the deadline for ${scopeOf(i)}`,
   "rfp.deadline_change": (i) => `changed the deadline for ${scopeOf(i)}`,
   "bid.shortlist": (i) => `shortlisted a bid on ${scopeOf(i)}`,
@@ -394,7 +394,7 @@ const MILESTONE_PREDICATES: Record<string, (i: PredicateInput) => string> = {
   "bid.feedback": (i) => `sent feedback on ${scopeOf(i)}`,
   "onboarding.package_send": (i) => `sent the onboarding package to ${vendorOf(i)}`,
   "onboarding.deploy": (i) => `deployed onboarding for ${i.project || "a project"}`,
-  "msa.confirm": (i) => `confirmed the MSA with ${vendorOf(i)}`,
+  "msa.confirm": (i) => `recorded the signed services agreement with ${vendorOf(i)}`,
   // ── Agency-internal. Ruled 2026-09-14 (rulings 1, 2, 4 and 5) and NONE of the five is on
   //    vendor_visible_event_types(). Four fail gate 2 on the event type; rfp.generate fails
   //    it one clause earlier, on a null partnership_id, because at generation time there is
@@ -410,7 +410,7 @@ const MILESTONE_PREDICATES: Record<string, (i: PredicateInput) => string> = {
   // Its own wording, NOT vendor.blacklist's: that line would read "blacklisted X" for the act
   // that lifted X's blacklist.
   "vendor.unblacklist": (i) => `lifted the blacklist on ${vendorOf(i)}`,
-  "rfp.generate": (i) => `generated the master RFP for ${i.project || "a project"}`,
+  "rfp.generate": (i) => `wrote the full request for ${i.project || "a project"}`,
   "bid.analyze": (i) => `analyzed a bid on ${scopeOf(i)}`,
   "bid.analyze_retry": (i) => `re-ran the analysis of a bid on ${scopeOf(i)}`,
   // ONE row per comparison run, no vendor and no count in the line (ruling 7).

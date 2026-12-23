@@ -38,7 +38,7 @@ export function readNotEmailed(payload: unknown): string[] {
 
 /** The broadcast completion heading. A failed guest invitation outranks an email that did not go out. */
 export function broadcastHeading(anyFailed: boolean, anyNotEmailed: boolean): string {
-  if (anyFailed) return "Broadcast finished, but some guest invitations failed"
-  if (anyNotEmailed) return "RFPs saved, but some emails did not go out"
-  return "RFPs Broadcasted Successfully!"
+  if (anyFailed) return "Sent, but some guest links did not go out"
+  if (anyNotEmailed) return "Requests saved, but some emails did not go out"
+  return "Your requests are sent"
 }

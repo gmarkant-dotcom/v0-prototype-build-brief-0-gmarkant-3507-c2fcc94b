@@ -43,9 +43,9 @@ const emptyStateConfig: Record<EmptyStateType, {
   },
   rfps: {
     icon: <Briefcase className="w-12 h-12 text-foreground-muted/50" />,
-    title: "No RFPs created",
-    description: "Create an RFP to broadcast project opportunities to your vendor network.",
-    actionLabel: "Create RFP"
+    title: "No requests yet",
+    description: "Write a request for proposal (RFP) and send it to your vendors.",
+    actionLabel: "Write a request"
   },
   project: {
     icon: <LayoutDashboard className="w-12 h-12 text-foreground-muted/50" />,

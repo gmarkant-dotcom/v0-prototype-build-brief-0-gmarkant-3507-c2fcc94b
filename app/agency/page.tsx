@@ -841,7 +841,7 @@ function AgencyRFPContent() {
     else if (key === "scrubTimeline") setAiScrubTimeline(value)
   }
 
-  // Generate Master RFP (AI-backed)
+  // Write the full request (AI-backed)
   const generateMasterRfp = async () => {
     setGenerateMasterBriefError(null)
     setIsGenerating(true)
@@ -887,7 +887,7 @@ function AgencyRFPContent() {
       const payload = await response.json().catch(() => ({}))
 
       if (!response.ok) {
-        const base = (payload?.error || "Failed to generate master brief").toString()
+        const base = (payload?.error || "The full request could not be written").toString()
         const hint = payload?.hint ? ` ${payload.hint}` : ""
         const status = response.status ? ` (HTTP ${response.status})` : ""
         throw new Error(base + hint + status)
@@ -1276,7 +1276,7 @@ function AgencyRFPContent() {
     setGuestInviteOutcomes([])
     setNotEmailed([])
     if (!masterRfp) {
-      setBroadcastError("Generate a Master RFP before broadcasting.")
+      setBroadcastError("Write the full request first (step 2), then send it.")
       return
     }
     if (isDemo) {
@@ -1288,7 +1288,7 @@ function AgencyRFPContent() {
       return
     }
     if (ndaSignatureRequired && !ndaSigningLink.trim()) {
-      setBroadcastError("Add an NDA signing link before broadcasting with NDA Signature Required.")
+      setBroadcastError("You asked for a signed NDA. Add the link where vendors sign it, then send.")
       return
     }
     setIsBroadcasting(true)
@@ -1297,7 +1297,7 @@ function AgencyRFPContent() {
         responseDeadlineDate.trim().length > 0
           ? new Date(`${responseDeadlineDate.trim()}T23:59:59`).toISOString()
           : null
-      // Manually-added recipients with "Send as Magic Link" checked are routed to the
+      // Manually-added recipients with "Send a guest link (no account needed)" checked are routed to the
       // no-signup magic-link API individually; everyone else goes through the standard
       // broadcast-rfp flow below, completely unchanged.
       const magicLinkQueue: { email: string; name: string; scopeItem: ScopeItem }[] = []
@@ -1357,7 +1357,7 @@ function AgencyRFPContent() {
         const payload = await res.json().catch(() => ({}))
         if (!res.ok) {
           throw new Error(
-            [payload?.error, payload?.detail].filter(Boolean).join(" ") || "Broadcast failed"
+            [payload?.error, payload?.detail].filter(Boolean).join(" ") || "The requests could not be sent"
           )
         }
         setNotEmailed(readNotEmailed(payload))
@@ -1405,7 +1405,7 @@ function AgencyRFPContent() {
       }
       setBroadcastComplete(true)
     } catch (e) {
-      setBroadcastError(e instanceof Error ? e.message : "Broadcast failed")
+      setBroadcastError(e instanceof Error ? e.message : "The requests could not be sent")
     } finally {
       setIsBroadcasting(false)
     }
@@ -1617,11 +1617,11 @@ function AgencyRFPContent() {
 
   const steps = [
     { number: 1, label: "Upload Brief", icon: Upload },
-    { number: 2, label: "Master RFP + Business Criteria", icon: FileText },
+    { number: 2, label: "Full Request + Business Criteria", icon: FileText },
     { number: 3, label: "Allocate Scope", icon: Users },
     { number: 4, label: "Review", icon: Check },
     { number: 5, label: "Recipients", icon: Send },
-    { number: 6, label: "Broadcast", icon: Send },
+    { number: 6, label: "Send", icon: Send },
   ]
   
   return (
@@ -1659,7 +1659,7 @@ function AgencyRFPContent() {
         <StageHeader
           step="rfp-broadcast"
           title="RFP Broadcast"
-          subtitle="Upload your client brief, generate a master RFP, allocate scope between internal and external vendors, and broadcast targeted RFPs."
+          subtitle="Turn a client brief into a request for proposal (RFP): write the full request, choose what each vendor does, and send every vendor only their part."
           aiPowered
         />
 
@@ -2009,12 +2009,12 @@ function AgencyRFPContent() {
               audience="request"
             />
 
-            {/* Output format template (drives Generate Master RFP) */}
+            {/* Output format template (drives Write the full request) */}
             <GlassCard>
               <GlassCardHeader
                 label="Step 1b"
                 title="Output template (your format)"
-                description="Upload a Word/PDF structure, or generate a layout with AI. The Master RFP step maps your client brief into this format (sections, headings, tone)."
+                description="Upload a Word/PDF structure, or generate a layout with AI. The full request is written in this format (sections, headings, tone)."
               />
 
               <div className="mt-4">
@@ -2084,7 +2084,7 @@ function AgencyRFPContent() {
             <div className="flex flex-col items-end gap-2">
               <p className="font-mono text-2xs text-foreground-muted text-right max-w-md">
                 {templateSourceText.trim()
-                  ? "Using your uploaded output template to structure the Master RFP."
+                  ? "Using your uploaded output template to structure the full request."
                   : "Upload an RFP output template in Step 1b for best results, or continue with a default structure."}{" "}
                 Optional additional brief details above are included automatically.
               </p>
@@ -2110,7 +2110,7 @@ function AgencyRFPContent() {
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">
-                    <span className="ai-badge">✦</span> Generate Master RFP
+                    <span className="ai-badge">✦</span> Write the full request
                   </span>
                 )}
               </Button>
@@ -2127,7 +2127,7 @@ function AgencyRFPContent() {
             </div>
             {!isLoadingProjects && !selectedProject && projects.length === 0 && (
               <p className="mt-3 font-mono text-xs text-warning text-right">
-                Select a project in Current Project View before generating the master brief.
+                Create a project first, with the button at the top of this page.
               </p>
             )}
             <div className="flex justify-end">
@@ -2138,7 +2138,7 @@ function AgencyRFPContent() {
                 className="border-accent/40 text-accent hover:bg-accent/10 flex items-center gap-2"
               >
                 <Zap className="w-4 h-4" />
-                Send as Lightning RFP magic link
+                Send by guest link instead
               </Button>
             </div>
           </div>
@@ -2153,7 +2153,7 @@ function AgencyRFPContent() {
               <div className="flex items-start justify-between mb-6">
                 <div>
                   <span className="font-mono text-2xs text-accent uppercase flex items-center gap-1 mb-2">
-                    <span className="ai-badge">✦</span> AI Generated Master RFP
+                    <span className="ai-badge">✦</span> Full request, written by AI
                   </span>
                   <h2 className="font-display font-bold text-2xl text-foreground">{masterRfp.projectName}</h2>
                   <p className="font-mono text-sm text-foreground-muted mt-1">Client: {masterRfp.client}</p>
@@ -2186,7 +2186,7 @@ function AgencyRFPContent() {
                 header is a real <button> with aria-expanded, so it is keyboard-operable for
                 free. Collapse state is view-only and never reaches the draft. */}
             <BidFormCollapsibleSection
-              title="Master RFP summary"
+              title="Full request summary"
               summary={`${masterRfp.objectives.length} objective${masterRfp.objectives.length === 1 ? "" : "s"}`}
               open={step2Open.summary}
               onToggle={() => toggleStep2Section("summary")}
@@ -2524,7 +2524,7 @@ function AgencyRFPContent() {
                 className="bg-accent text-accent-foreground hover:bg-accent/90"
               >
                 <span className="flex items-center gap-2">
-                  <span className="ai-badge">✦</span> Generate Partner RFPs
+                  <span className="ai-badge">✦</span> Write the vendor requests
                 </span>
               </Button>
             </div>
@@ -2615,7 +2615,7 @@ function AgencyRFPContent() {
                         <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-blue-900/30 text-blue-100">New</span>
                         {recipient.sendAsMagicLink && (
                           <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-accent/15 text-accent flex items-center gap-0.5">
-                            <Zap className="w-2.5 h-2.5" /> Magic Link
+                            <Zap className="w-2.5 h-2.5" /> Guest link
                           </span>
                         )}
                         {ndaSignatureRequired && recipient.requireNda && (
@@ -2700,9 +2700,9 @@ function AgencyRFPContent() {
                                   <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-warning/20 text-warning">NDA Pending</span>
                                 )}
                                 {partner.msaApproved ? (
-                                  <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-success/20 text-success">MSA ✓</span>
+                                  <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-success/20 text-success">Services agreement ✓</span>
                                 ) : (
-                                  <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-foreground-muted/20 text-foreground-muted">No MSA</span>
+                                  <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-foreground-muted/20 text-foreground-muted">No services agreement</span>
                                 )}
                               </div>
                             </div>
@@ -2774,7 +2774,7 @@ function AgencyRFPContent() {
                         </label>
                       ) : (
                         <p className="font-mono text-2xs text-foreground-muted">
-                          NDA requirement is off for this broadcast.
+                          No NDA is required for this request.
                         </p>
                       )}
                       <label className="flex items-center gap-2 cursor-pointer">
@@ -2796,7 +2796,7 @@ function AgencyRFPContent() {
                         />
                         <span className="font-mono text-2xs text-foreground-muted flex items-center gap-1">
                           <Zap className="w-3 h-3 text-accent" />
-                          Send as Magic Link
+                          Send a guest link (no account needed)
                         </span>
                       </label>
                       <Button
@@ -2828,7 +2828,7 @@ function AgencyRFPContent() {
                 disabled={!allOutsourcedHaveRecipients()}
                 className="bg-accent text-accent-foreground hover:bg-accent/90"
               >
-                Review & Broadcast
+                Review and send
               </Button>
             </div>
           </div>
@@ -2840,8 +2840,8 @@ function AgencyRFPContent() {
             <GlassCard>
               <GlassCardHeader
                 label="Step 6"
-                title="Ready to broadcast"
-                description="Review your RFP distribution and send to selected vendors."
+                title="Ready to send"
+                description="Check who gets which part, then send."
               />
               
               <div className="space-y-4 mt-6">
@@ -2964,7 +2964,7 @@ function AgencyRFPContent() {
                     className="border-border"
                   />
                   <HelpTerm term="nda" theme="dark" className="font-mono text-xs text-foreground">
-                    NDA Signature Required
+                    Require a signed non-disclosure agreement (NDA)
                   </HelpTerm>
                 </label>
                 {ndaSignatureRequired && (
@@ -2979,7 +2979,7 @@ function AgencyRFPContent() {
                       className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
                     />
                     <p className="font-mono text-2xs text-foreground-muted">
-                      Recipients without confirmed NDA will get this link in their broadcast email.
+                      Recipients without confirmed NDA will get this link in the email about this request.
                     </p>
                   </div>
                 )}
@@ -3022,7 +3022,7 @@ function AgencyRFPContent() {
                     <div className="font-display font-bold text-sm text-foreground mb-1">NDA Signature Required</div>
                     <div className="text-sm text-foreground-muted">
                       {getTotalNewWithNda() + getTotalExistingWithoutNda()} recipient(s) will receive an NDA for signature before they can view the RFP details. 
-                      Their NDA status will be tracked in your Partner Pool.
+                      Their NDA status will be tracked in your Vendor Pool.
                     </div>
                   </div>
                 </div>
@@ -3071,11 +3071,11 @@ function AgencyRFPContent() {
               >
                 {isBroadcasting ? (
                   <span className="flex items-center gap-2">
-                    <span className="animate-spin">◌</span> Broadcasting...
+                    <span className="animate-spin">◌</span> Sending...
                   </span>
                 ) : (
                   <span className="flex items-center gap-2">
-                    <Send className="w-4 h-4" /> Broadcast RFPs
+                    <Send className="w-4 h-4" /> Send the requests
                   </span>
                 )}
               </Button>
@@ -3098,7 +3098,7 @@ function AgencyRFPContent() {
             <p className="text-foreground-muted mb-6 max-w-md mx-auto">
               {outsourcedItems.length} RFP{outsourcedItems.length > 1 ? 's' : ''}{' '}
               {notEmailed.length > 0 || guestInviteOutcomes.some((o) => o.tone !== "success") ? "prepared for" : "sent to"}{' '}
-              {Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length} partner{Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length > 1 ? 's' : ''}.
+              {Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length} vendor{Object.values(selectedPartners).flat().length + Object.values(newRecipients).flat().length > 1 ? 's' : ''}.
               Track responses in Bid Management.
             </p>
             <div className="flex flex-wrap justify-center gap-2 mb-8">

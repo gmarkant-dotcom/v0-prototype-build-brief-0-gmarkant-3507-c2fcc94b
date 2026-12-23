@@ -77,13 +77,13 @@ const stepNavExtras: Partial<Record<AgencyWorkflowStepKey, Pick<AgencyNavItem, "
 
 const navSections: { label: string; items: AgencyNavItem[] }[] = [
   {
-    label: "HQ",
+    label: "Overview",
     items: [
       { icon: "◉", title: "Summary Dashboard", href: "/agency/dashboard", tooltip: "Overview of your active projects, pipeline, and platform activity" },
       // MOVED HERE FROM THE WORKFLOW SECTION, AND IT KEEPS hasPoolDropdown. The flag is what
       // routes this item to PoolNavItem, so its hover dropdown, its mobile inline list and
       // its caption move with it rather than being left behind in the section it came from.
-      { icon: "▣", title: "Vendor Pool", href: "/agency/pool", hasPoolDropdown: true, tooltip: "Manage your vendor network across active vendors, invited contacts, and discovered vendors" },
+      { icon: "▣", title: "Vendor Pool", href: "/agency/pool", hasPoolDropdown: true, tooltip: "Manage your vendor network across active vendors, invited vendors, and contacts you have not invited yet" },
     ]
   },
   {
@@ -99,7 +99,7 @@ const navSections: { label: string; items: AgencyNavItem[] }[] = [
   {
     label: "Resources",
     items: [
-      { icon: "◐", title: "Clients + Projects", href: "/agency/clients", tooltip: "Reusable end-client records - documents, standing requirements, and internal notes that auto-apply to new RFPs" },
+      { icon: "◐", title: "Clients + Projects", href: "/agency/clients", tooltip: "Your clients: their documents, standing requirements and internal notes, used again in every new request" },
       { icon: "□", title: "Master Documents", href: "/agency/documents", tooltip: "Central repository for project documents and reference files" },
       { icon: "▤", title: "Usage", href: "/agency/usage", tooltip: "Track active-project and AI-analysis usage against your plan" },
       { icon: "?", title: "FAQ", href: "/faq", tooltip: "Help and guidance for using the platform" },
@@ -160,7 +160,7 @@ function RfpBroadcastNavItem({ item, pathname }: { item: AgencyNavItem; pathname
               className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-white/5 transition-colors text-sm text-foreground"
             >
               <Zap className="w-4 h-4 text-accent" />
-              Lightning RFP Magic Link
+              Send by guest link
             </Link>
           </HoverCardContent>
         </HoverCard>
@@ -175,7 +175,7 @@ function RfpBroadcastNavItem({ item, pathname }: { item: AgencyNavItem; pathname
             className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground-muted hover:bg-white/5 hover:text-foreground transition-colors"
           >
             <Zap className="w-4 h-4 text-accent" />
-            Lightning RFP Magic Link
+            Send by guest link
           </Link>
         </div>
       </div>
@@ -233,7 +233,7 @@ function PoolNavItem({ pathname }: { pathname: string | null }) {
           <HoverCardTrigger asChild>{link}</HoverCardTrigger>
           <HoverCardContent side="right" align="start" className="w-64 p-1.5 bg-background border-border">
             <p className="px-3 pt-1.5 pb-2 mb-1 border-b border-border text-xs text-foreground-muted">
-              Manage your vendor network across active vendors, invited contacts, and discovered vendors
+              Manage your vendor network across active vendors, invited vendors, and contacts you have not invited yet
             </p>
             <Link
               href="/agency/pool"

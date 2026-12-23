@@ -147,9 +147,9 @@ async function main() {
   check("no list means nobody", readNotEmailed({ ok: true }), [])
   check("null body means nobody", readNotEmailed(null), [])
   check("only strings are read", readNotEmailed({ not_emailed: ["Studio North", 4, null] }), ["Studio North"])
-  check("heading: all sent", broadcastHeading(false, false), "RFPs Broadcasted Successfully!")
-  check("heading: email missing", broadcastHeading(false, true), "RFPs saved, but some emails did not go out")
-  check("heading: a failure outranks it", broadcastHeading(true, true), "Broadcast finished, but some guest invitations failed")
+  check("heading: all sent", broadcastHeading(false, false), "Your requests are sent")
+  check("heading: email missing", broadcastHeading(false, true), "Requests saved, but some emails did not go out")
+  check("heading: a failure outranks it", broadcastHeading(true, true), "Sent, but some guest links did not go out")
   for (const message of [
     BROADCAST_NOT_EMAILED,
     lightningNotEmailed(true),

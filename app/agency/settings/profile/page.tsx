@@ -450,7 +450,7 @@ export default function AgencyProfileSettingsPage() {
             />
           </div>
           <div>
-            <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Default NDA URL</label>
+            <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Default non-disclosure agreement (NDA) link</label>
             <Input
               type="url"
               value={form.default_nda_url}
@@ -459,7 +459,7 @@ export default function AgencyProfileSettingsPage() {
               className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
             />
             <p className="text-xs text-foreground-muted mt-1">
-              Saved as the default NDA signing link when you require an NDA on an RFP broadcast. You can override it per broadcast.
+              Where vendors sign your NDA. Used when you ask for a signed NDA on a request. You can change it for each request.
             </p>
           </div>
           <div>
@@ -601,7 +601,7 @@ export default function AgencyProfileSettingsPage() {
               Preferred payment terms
             </label>
             <p className="text-xs text-foreground-muted mb-2">
-              Used when generating MSA payment schedules (e.g. Net 30 = payment due 30 days after invoice).
+              Used when a payment schedule is written (Net 30 means payment is due 30 days after the invoice).
             </p>
             <select
               value={form.payment_terms}

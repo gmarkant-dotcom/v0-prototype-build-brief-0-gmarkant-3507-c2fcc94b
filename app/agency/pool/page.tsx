@@ -294,9 +294,9 @@ function partnershipMatchesLegalFilter(p: Partnership, selectedLegal: string): b
   const nda = Boolean(p.ndaConfirmedAt)
   const msa = Boolean(p.msaConfirmedAt)
   if (selectedLegal === "NDA Signed") return nda
-  if (selectedLegal === "MSA Approved") return msa
+  if (selectedLegal === "Services agreement signed") return msa
   if (selectedLegal === "No NDA") return !nda
-  if (selectedLegal === "No MSA") return !msa
+  if (selectedLegal === "No services agreement") return !msa
   return true
 }
 
@@ -328,13 +328,13 @@ function demoInvitationMatchesLegal(partner: Partner | undefined, selectedLegal:
   const nda = Boolean(partner?.ndaSigned)
   const msa = Boolean(partner?.msaApproved)
   if (selectedLegal === "NDA Signed") return nda
-  if (selectedLegal === "MSA Approved") return msa
+  if (selectedLegal === "Services agreement signed") return msa
   if (selectedLegal === "No NDA") return !nda
-  if (selectedLegal === "No MSA") return !msa
+  if (selectedLegal === "No services agreement") return !msa
   return true
 }
 
-const legalFilters = ["All", "NDA Signed", "MSA Approved", "No NDA", "No MSA"]
+const legalFilters = ["All", "NDA Signed", "Services agreement signed", "No NDA", "No services agreement"]
 const statusFilters = ["All", "Active", "Pending", "New", "Blacklisted"]
 const types = partnerTypes
 
@@ -996,7 +996,7 @@ function PartnerPoolPageInner() {
         await loadPartnerships()
       } else {
         const data = await response.json().catch(() => ({}))
-        alert((data?.error as string) || 'Failed to confirm MSA')
+        alert((data?.error as string) || 'The services agreement could not be marked as signed')
       }
     } catch (error) {
       console.error('Error confirming MSA:', error)
@@ -1406,9 +1406,9 @@ function PartnerPoolPageInner() {
         if (selectedStatus === "New" && p.status !== "new") return false
       }
       if (selectedLegal === "NDA Signed" && !p.ndaSigned) return false
-      if (selectedLegal === "MSA Approved" && !p.msaApproved) return false
+      if (selectedLegal === "Services agreement signed" && !p.msaApproved) return false
       if (selectedLegal === "No NDA" && p.ndaSigned) return false
-      if (selectedLegal === "No MSA" && p.msaApproved) return false
+      if (selectedLegal === "No services agreement" && p.msaApproved) return false
       if (!disciplineMatches(selectedDiscipline, p.discipline, p.tags || [])) return false
       if (showBookmarkedOnly && !p.bookmarked) return false
       return true
@@ -1763,7 +1763,7 @@ function PartnerPoolPageInner() {
                     : "border-border text-foreground/90 hover:border-white/30"
                 )}
               >
-                {(filter === "NDA Signed" || filter === "MSA Approved") && <Shield className="w-3 h-3" />}
+                {(filter === "NDA Signed" || filter === "Services agreement signed") && <Shield className="w-3 h-3" />}
                 {filter}
               </button>
             ))}
@@ -1981,7 +1981,7 @@ function PartnerPoolPageInner() {
             <p className="font-mono text-2xs text-foreground-muted">
               Active vendors {filteredNetworkRows.length} of {allNetworkRows.length}
               {" · "}Invited {filteredInvitedRows.length} of {invitedRows.length}
-              {" · "}Discovered {filteredDiscoveredRows.length} of {discoveredRows.length}
+              {" · "}Not invited yet {filteredDiscoveredRows.length} of {discoveredRows.length}
               {/*
                 Demo only. `partners` is emptied on the production branch of the load effect
                 (setPartners([]) above), so this clause never renders against real data and
@@ -2238,9 +2238,9 @@ function PartnerPoolPageInner() {
                               <span className="text-amber-300">NDA pending</span>
                             )}
                             {p.msaConfirmedAt ? (
-                              <span className="text-success ml-2">MSA signed</span>
+                              <span className="text-success ml-2">Services agreement signed</span>
                             ) : (
-                              <span className="text-foreground-muted ml-2">MSA open</span>
+                              <span className="text-foreground-muted ml-2">Services agreement open</span>
                             )}
                           </div>
                           {/* M4: WHY THIS COLLEAGUE IS CONNECTED TO THIS VENDOR.
@@ -2337,7 +2337,7 @@ function PartnerPoolPageInner() {
                                 variant="outline"
                                 disabled={confirmingMsaFor === p.id}
                                 onClick={() => handleConfirmMsaSigned(p.id)}
-                                aria-label={`Confirm the MSA has been signed by ${title}`}
+                                aria-label={`Confirm the services agreement has been signed by ${title}`}
                                 /* ITEM 7b. Was border-sky-500/40 text-sky-300, a literal with no
                                    token behind it. The design language sanctions success,
                                    warning, destructive and accent; there is no blue token. This
@@ -2347,7 +2347,7 @@ function PartnerPoolPageInner() {
                                    confusion 7a reports. */
                                 className="h-6 px-2 border-border text-foreground [@media(hover:hover)]:hover:bg-white/10"
                               >
-                                {confirmingMsaFor === p.id ? "Saving..." : "MSA signed"}
+                                {confirmingMsaFor === p.id ? "Saving..." : "Services agreement signed"}
                               </Button>
                             )}
                           </div>
@@ -2533,7 +2533,7 @@ function PartnerPoolPageInner() {
           {/* Column C - Discovered */}
           <div className="rounded-xl border border-border bg-card p-5 flex flex-col">
               <div className="flex items-center justify-between mb-1">
-                <h2 className="font-display font-bold text-sm text-foreground">Discovered</h2>
+                <h2 className="font-display font-bold text-sm text-foreground">Not invited yet</h2>
                 <span className="font-mono text-2xs text-foreground-muted">{filteredDiscoveredRows.length}</span>
               </div>
               <p className="text-xs text-foreground-muted mb-4">

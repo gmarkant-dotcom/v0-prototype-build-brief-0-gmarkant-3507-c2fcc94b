@@ -767,7 +767,7 @@ function BidDetailSheetInner({
                       })}
                       {showCoiRow && (
                         <div className="flex items-center justify-between gap-3 text-sm">
-                          <div className="text-foreground">Certificate of Insurance (COI) on file</div>
+                          <div className="text-foreground">Certificate of insurance on file</div>
                           {businessCriteriaRequired.insurance.coi_on_file ? (
                             businessCriteriaGap.missingCoi ? (
                               <span className="inline-flex items-center gap-1 text-amber-300 shrink-0">

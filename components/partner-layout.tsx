@@ -37,12 +37,12 @@ type NavItem = { icon?: string; number?: string; title: string; href: string; to
  */
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
-    label: "HQ",
+    label: "Overview",
     items: [
       { icon: "◇", title: "Summary Dashboard", href: "/partner", tooltip: "Overview of your bid submissions, active projects, and agency relationships" },
       // NO NUMBER, MIRRORING THE LEAD AGENCY SIDE. A number in either nav means a stage of the
       // workflow. A roster of counterparties is not a stage: every stage draws on it and none
-      // of them advances through it. It sits in HQ beside the dashboard, the same position as
+      // of them advances through it. It sits in Overview beside the dashboard, the same position as
       // the agency portal's Vendor Pool, which is this item seen from the other end.
       //
       // href IS UNCHANGED. /partner/network is what it was.
@@ -60,7 +60,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       // /partner/rfps IS UNCHANGED AS A URL. It is the call to action in five vendor emails and
       // the auth callback default; splitting the nav added /partner/bids beside it rather than
       // renaming it. See app/partner/rfps/page.tsx for the enumerated list.
-      { number: "01", title: "Open RFPs", href: "/partner/rfps", tooltip: "RFP invitations sent to you by lead agencies, and the bid form for each" },
+      { number: "01", title: "Open RFPs", href: "/partner/rfps", tooltip: "Requests for proposal (RFPs) that agencies sent you, and the bid form for each" },
       { number: "02", title: "My Bids", href: "/partner/bids", tooltip: "Bids you have submitted, and the history of every outcome including awarded and declined" },
       { number: "03", title: "Onboarding", href: "/partner/onboarding", tooltip: "Kickoff packages and documents from your lead agencies" },
       { number: "04", title: "Delivery & Projects", href: "/partner/projects", tooltip: "The jobs you won, their progress and their payments" },

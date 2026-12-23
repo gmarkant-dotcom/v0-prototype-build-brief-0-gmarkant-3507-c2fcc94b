@@ -172,7 +172,7 @@ export default function ClientProfilesPage() {
               <GlassCard>
                 <p className="text-sm text-foreground-muted">
                   No client profiles yet. Create one for a client you work with repeatedly, and it
-                  will be selectable the next time you start a project or broadcast an RFP.
+                  will be selectable the next time you start a project or send a request.
                   Projects you create are listed below until they are linked to a client.
                 </p>
               </GlassCard>

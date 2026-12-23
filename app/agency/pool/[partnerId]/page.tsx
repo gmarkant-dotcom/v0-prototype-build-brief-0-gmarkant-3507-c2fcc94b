@@ -471,7 +471,7 @@ export default function AgencyPartnerProfilePage() {
                       )}
                     >
                       <Shield className="w-3 h-3 inline mr-1 align-text-bottom" />
-                      <HelpTerm term="msa" theme="dark">{msaOk ? "MSA signed" : "MSA pending"}</HelpTerm>
+                      <HelpTerm term="msa" theme="dark">{msaOk ? "Services agreement signed" : "Services agreement pending"}</HelpTerm>
                     </span>
                   </>
                 )}
