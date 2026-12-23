@@ -34,12 +34,15 @@ export async function claimAwardedGhostPartnershipsByEmail(
   try {
     const { data: ghostRows, error: ghostErr } = await supabase
       .from("partnerships")
-      .select("id")
+      .select("id, status")
       .is("vendor_org_id", null)
       .ilike("partner_email", normalizedEmail)
     if (ghostErr || !ghostRows || ghostRows.length === 0) return
 
     const ghostIds = ghostRows.map((r) => r.id as string)
+    // Owner decision C: a removed vendor rejoins only by accepting. Their account is linked, so the work
+    // awarded to them is visible, and the relationship stays removed.
+    const removedIds = new Set(ghostRows.filter((r) => r.status === "removed").map((r) => r.id as string))
     const { data: assignedRows, error: assignedErr } = await supabase
       .from("project_assignments")
       .select("partnership_id")
@@ -51,7 +54,12 @@ export async function claimAwardedGhostPartnershipsByEmail(
     for (const partnershipId of toClaimIds) {
       const { error: claimErr } = await supabase
         .from("partnerships")
-        .update({ vendor_org_id: partnerId, status: "active", profile_status: "active", updated_at: now })
+        .update({
+          vendor_org_id: partnerId,
+          ...(removedIds.has(partnershipId) ? {} : { status: "active" }),
+          profile_status: "active",
+          updated_at: now,
+        })
         .eq("id", partnershipId)
         .is("vendor_org_id", null)
       if (claimErr) {

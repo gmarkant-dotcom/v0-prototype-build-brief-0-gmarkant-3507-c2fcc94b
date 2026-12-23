@@ -125,19 +125,22 @@ export function partnershipStateLabel(row: PartnershipStateInput): string {
 /**
  * May adding this contact again put a removed row back to `pending`?
  *
- * Only a contact with no linked account who never accepted: for them "added" means exactly what it
+ * Only a contact with no account who never accepted: for them "added" means exactly what it
  * meant the first time, and nothing opens until they accept an invitation. A removed row with an
- * account or an acceptance is a former vendor. What restoring one should do is an open ruling
- * (docs/vendor-removal-report.md, ruling 3), so it is refused in plain words and never reported as
- * added.
+ * account or an acceptance is a former vendor: they rejoin only by accepting a new invitation (owner
+ * decision C, 2026-12-22, lib/server/reinvite-vendor.ts). The bulk ways of adding never send one, so
+ * they skip a former vendor and say why.
  */
 export function canRestoreRemovedContact(row: {
   status?: string | null
   vendor_org_id?: string | null
   accepted_at?: string | null
-}): boolean {
-  return row.status === "removed" && !row.vendor_org_id && !row.accepted_at
+},
+  /** True when the address belongs to a Ligament account, linked to the row or not. */
+  hasAccount = false
+): boolean {
+  return row.status === "removed" && !row.vendor_org_id && !row.accepted_at && !hasAccount
 }
 
 export const REMOVED_VENDOR_NOT_RESTORED =
-  "This vendor was removed from your pool earlier and cannot be added back here. You can find them under Removed contacts."
+  "Removed from your pool earlier. Adding in bulk does not send invitations, so invite them one at a time to bring them back."

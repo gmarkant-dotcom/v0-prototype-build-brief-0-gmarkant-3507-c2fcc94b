@@ -9,6 +9,7 @@ import type { OrgId } from "./entitlements"
 assert.equal(canRestoreRemovedContact({ status: "removed", vendor_org_id: null, accepted_at: null }), true)
 assert.equal(canRestoreRemovedContact({ status: "removed", vendor_org_id: "org", accepted_at: null }), false)
 assert.equal(canRestoreRemovedContact({ status: "removed", vendor_org_id: null, accepted_at: "2026-01-01" }), false)
+assert.equal(canRestoreRemovedContact({ status: "removed", vendor_org_id: null, accepted_at: null }, true), false, "has an account by now")
 for (const status of ["pending", "active", "suspended", "terminated", null]) {
   assert.equal(canRestoreRemovedContact({ status, vendor_org_id: null, accepted_at: null }), false, String(status))
 }
@@ -62,6 +63,8 @@ const add = (db: ReturnType<typeof fakeDb>, dryRun = false) =>
   importPartnerRows(db.client, LEAD, "caller", [{ email: "vendor@example.com" }], "manual", undefined, { dryRun })
 const base = { id: "p1", lead_org_id: LEAD, partner_email: "vendor@example.com", vendor_org_id: null, accepted_at: null }
 
+import { reinvitePatch } from "./server/reinvite-vendor"
+
 async function main() {
   const restored: Row = { ...base, status: "removed" }
   const a = fakeDb([restored])
@@ -78,10 +81,18 @@ async function main() {
       const [r] = await add(b, dryRun)
       assert.equal(r.outcome, "duplicate")
       assert.equal(r.flag, "removed")
+      assert.equal(r.removedRow?.id, "p1", "the Add form is told which row to invite again")
     }
     assert.equal(row.status, "removed")
     assert.equal(b.updates.length, 0)
+    const [bulk] = await importPartnerRows(b.client, LEAD, "caller", [{ email: "vendor@example.com" }], "spreadsheet")
+    assert.deepEqual([bulk.outcome, bulk.flag, bulk.removedRow], ["duplicate", "removed", undefined], "a bulk import invites nobody")
+    assert.equal(row.status, "removed")
   }
+  // The new invitation waits for the vendor: never active, and the old acceptance no longer counts.
+  const patch = reinvitePatch("removed", null, "2026-12-22T00:00:00Z")
+  assert.deepEqual([patch.status, patch.accepted_at, patch.invitation_sent_at], ["pending", null, null])
+  assert.equal("invitation_sent_at" in reinvitePatch("terminated", null, "x"), false, "an ended partnership: unchanged")
 
   const c = fakeDb([{ ...base, status: "pending" }])
   assert.equal((await add(c))[0].outcome, "added")

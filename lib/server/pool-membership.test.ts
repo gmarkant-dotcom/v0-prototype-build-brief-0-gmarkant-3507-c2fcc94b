@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict"
 import type { OrgLookupClient } from "../entitlements"
-import { findEmailsInPool } from "./pool-membership"
+import { findEmailsInPool, findFormerVendorEmails } from "./pool-membership"
 
 type Row = Record<string, unknown>
 
@@ -65,7 +65,14 @@ async function main() {
   }
   for (const [email, inPool] of Object.entries(expected)) assert.equal(found.has(email), inPool, email)
   assert.equal((await findEmailsInPool(client, "org-a", [], new Map())).size, 0, "nothing to look up")
-  console.log(`pool-membership: ${Object.keys(expected).length + 1} checks passed`)
+
+  // A former vendor is named as one: by their organization, or because the address has an account now.
+  // A current row for the same address wins.
+  const former = await findFormerVendorEmails(client, "org-a", emails, PEOPLE)
+  assert.deepEqual([...former], ["owner@former.example"])
+  const withAccount = new Map([["gone@contact.example", "user-without-organization"]])
+  assert.deepEqual([...(await findFormerVendorEmails(client, "org-a", ["gone@contact.example"], withAccount))], ["gone@contact.example"])
+  console.log(`pool-membership: ${Object.keys(expected).length + 3} checks passed`)
 }
 
 main().catch((error) => {

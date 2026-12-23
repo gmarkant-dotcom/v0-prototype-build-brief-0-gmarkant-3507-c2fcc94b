@@ -1202,6 +1202,15 @@ function PartnerPoolPageInner() {
       await loadPartnerships()
       setShowAddPartnerModal(false)
       setEditingPartner(null)
+      // A former vendor is not simply back: they were invited, and the agency should know it.
+      if (json?.reinvited) {
+        setSuccessModal({
+          show: true,
+          title: json.email_sent === false ? 'Invitation Saved, Unable to Email' : 'New Invitation Sent',
+          message: json.message,
+          email: data.email,
+        })
+      }
     } catch (err) {
       setAddPartnerError(err instanceof Error ? err.message : 'Failed to add vendor')
     } finally {
@@ -2637,12 +2646,10 @@ function PartnerPoolPageInner() {
             that set, so the count in the header cannot drift from the rows below it while a
             query is typed. The archive is small by nature and reads in full.
 
-            THERE IS NO RESTORE HERE, AND THAT IS NOT AN OVERSIGHT. PATCH /api/partnerships
-            validates status against ['active','suspended','terminated','removed'] and rejects
-            'pending', so a Discovered contact cannot be put back where it came from without a
-            ruling and a one-line change to that list. Restoring an ex-active vendor and
-            restoring a never-invited contact are also different acts. See
-            docs/vendor-removal-report.md section 3. */}
+            NOTHING HERE PUTS A VENDOR STRAIGHT BACK. "Invite again" opens the ordinary invite form
+            with the address filled in, for a former vendor: one with an account, or who once
+            accepted (owner decision C, 2026-12-22). They rejoin when they accept. A contact who was
+            never a vendor comes back through Add vendor, as before. */}
         {removedRows.length > 0 && (
           <div className="rounded-xl border border-border bg-card p-5 mb-8">
             <button
@@ -2653,7 +2660,7 @@ function PartnerPoolPageInner() {
               <div className="min-w-0">
                 <h2 className="font-display font-bold text-sm text-foreground">Removed contacts</h2>
                 <p className="text-xs text-foreground-muted mt-1">
-                  Kept on record and hidden from the pool. They cannot be sent RFPs.
+                  Kept on record and hidden from the pool. They cannot be sent RFPs. A former vendor rejoins when they accept a new invitation.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-4">
@@ -2684,10 +2691,25 @@ function PartnerPoolPageInner() {
                         <span> · Added {formatDateTime(row.partnershipCreatedAt)}</span>
                       </div>
                     </div>
+                    {(row.partnerId || row.acceptedAt) && row.partnerEmail && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0 ml-auto"
+                        onClick={() => {
+                          setInviteEmail(row.partnerEmail || "")
+                          setInviteMessage("")
+                          setShowInviteModal(true)
+                        }}
+                      >
+                        Invite again
+                      </Button>
+                    )}
                     {row.partnerId && (
                       <Link
                         href={`/agency/pool/${encodeURIComponent(row.partnerId)}`}
-                        className="inline-flex items-center gap-1 font-mono text-2xs text-accent hover:underline px-2 py-1 rounded-md border border-accent/30 hover:bg-accent/10 shrink-0 ml-auto"
+                        className="inline-flex items-center gap-1 font-mono text-2xs text-accent hover:underline px-2 py-1 rounded-md border border-accent/30 hover:bg-accent/10 shrink-0"
                       >
                         View profile
                         <ChevronRight className="w-3 h-3" />

@@ -3,6 +3,10 @@ import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { requireAgencyRole } from "@/lib/api-auth"
 import { importPartnerRows } from "@/lib/server/partner-pool-import"
 import { resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { can, capabilityDeniedMessage } from "@/lib/capabilities"
+import { POOL_INVITE_NOT_EMAILED } from "@/lib/email-outcome-copy"
+import { hasLigamentAccount } from "@/lib/server/account-existence"
+import { reinviteVendor } from "@/lib/server/reinvite-vendor"
 
 export const dynamic = "force-dynamic"
 
@@ -51,9 +55,42 @@ export async function POST(request: NextRequest) {
   if (result.outcome === "self") {
     return NextResponse.json({ error: result.reason || "This is your own account" }, { status: 400 })
   }
+  // Owner decision C: adding a former vendor sends them a new invitation. Same capability as inviting.
+  if (result.removedRow) {
+    const { data: profile } = await auth.supabase.from("profiles").select("role, active_role, is_admin").eq("id", auth.user.id).maybeSingle()
+    if (!can(profile, "vendor.invite")) {
+      return NextResponse.json({ error: capabilityDeniedMessage("vendor.invite") }, { status: 403 })
+    }
+    try {
+      const reinvited = await reinviteVendor(auth.supabase, {
+        partnershipId: result.removedRow.id,
+        from: "removed",
+        vendorOrgId: result.removedRow.vendor_org_id,
+        acceptedAt: result.removedRow.accepted_at,
+        toEmail: result.email,
+        message: null,
+        inviteeHasAccount: Boolean(result.removedRow.vendor_org_id) || (await hasLigamentAccount(result.email)),
+        userId: auth.user.id,
+      })
+      if (!reinvited.ok) {
+        return NextResponse.json({ error: "This vendor changed a moment ago. Refresh the page and try again." }, { status: 409 })
+      }
+      return NextResponse.json({
+        added: true,
+        reinvited: true,
+        email_sent: reinvited.emailSent,
+        message: reinvited.emailSent
+          ? "This vendor was in your pool before, so they were sent a new invitation. They rejoin your pool when they accept it."
+          : POOL_INVITE_NOT_EMAILED,
+        flag: null,
+      })
+    } catch (e) {
+      console.error("[agency/pool/add-partner] reinvite failed", e instanceof Error ? e.message : String((e as { code?: string })?.code ?? e))
+      return NextResponse.json({ error: "Failed to invite this vendor again" }, { status: 500 })
+    }
+  }
   if (result.outcome === "duplicate") {
-    const error = result.flag === "removed" && result.reason ? result.reason : "This email is already in your pool"
-    return NextResponse.json({ error }, { status: 409 })
+    return NextResponse.json({ error: "This email is already in your pool" }, { status: 409 })
   }
 
   return NextResponse.json({ added: true, flag: result.flag ?? null })

@@ -25,7 +25,7 @@ import { getEmailDomain } from "@/lib/email-domains"
 import { incrementAiAnalysis } from "@/lib/usage-tracking"
 import { agencyEntitlementId } from "@/lib/entitlements"
 import { evaluateImportGuard } from "@/lib/server/partner-import-guard"
-import { findEmailsInPool } from "@/lib/server/pool-membership"
+import { findEmailsInPool, findFormerVendorEmails } from "@/lib/server/pool-membership"
 
 type EmailProvider = "google" | "microsoft"
 
@@ -33,6 +33,8 @@ type EnrichedContact = ScoredVendorContact<RawEmailContact> & {
   has_ligament_account: boolean
   profile_id: string | null
   already_in_pool: boolean
+  /** With already_in_pool: a former vendor, removed from the pool. */
+  removed_earlier?: boolean
   is_self_account: boolean
   is_same_domain_flag: boolean
 }
@@ -64,11 +66,16 @@ async function enrichWithLigamentData(
     if (p.email) profileByEmail.set(String(p.email).toLowerCase(), p.id as string)
   }
 
-  const inPool = await findEmailsInPool(service, agencyOrgId, contactEmails, profileByEmail)
+  const [inPool, former] = await Promise.all([
+    findEmailsInPool(service, agencyOrgId, contactEmails, profileByEmail),
+    findFormerVendorEmails(service, agencyOrgId, contactEmails, profileByEmail),
+  ])
 
   return contacts.map((contact) => {
     const profileId = profileByEmail.get(contact.email) || null
-    const alreadyInPool = inPool.has(contact.email.toLowerCase())
+    // A former vendor is not offered either: they come back through an invitation, one at a time.
+    const removedEarlier = former.has(contact.email.toLowerCase())
+    const alreadyInPool = removedEarlier || inPool.has(contact.email.toLowerCase())
     const guard = evaluateImportGuard({
       callerUserId,
       agencyOwnDomains,
@@ -82,6 +89,7 @@ async function enrichWithLigamentData(
       // and the import route ignores a client-sent profile_id anyway (import/route.ts:42-46).
       profile_id: null,
       already_in_pool: alreadyInPool,
+      removed_earlier: removedEarlier,
       is_self_account: guard === "self_account",
       is_same_domain_flag: guard === "same_domain_flag",
     }

@@ -47,8 +47,10 @@ export type PartnerImportRowResult = {
   email: string
   outcome: "added" | "duplicate" | "invalid" | "error" | "self"
   reason?: string
-  /** "removed": a former vendor the agency removed, which adding again does not bring back. */
+  /** "removed": a former vendor the agency removed, who comes back only by accepting a new invitation. */
   flag?: PartnerImportFlag | "removed"
+  /** Set with "removed" for the single Add form, which then sends that invitation. */
+  removedRow?: { id: string; vendor_org_id: string | null; accepted_at: string | null }
 }
 
 type PartnershipNotesShape = {
@@ -163,6 +165,16 @@ function normalizeRow(raw: unknown): { row: PartnerImportRow | null; email: stri
  * Both ids must come from the caller's authenticated session - never accept either from the
  * request payload. 079 split what used to be one argument; see the parameter docs.
  */
+/** The typed details the stored row has no value for. A value already there is never replaced. */
+function blankFields(existing: ExistingPoolRow, row: PartnerImportRow): Record<string, unknown> {
+  const patch: Record<string, unknown> = {}
+  if (!existing.contact_name && row.contactName) patch.contact_name = row.contactName
+  if (!existing.company_name && row.companyName) patch.company_name = row.companyName
+  if (!existing.phone && row.phone) patch.phone = row.phone
+  if (!existing.website && row.website) patch.website = row.website
+  return patch
+}
+
 export async function importPartnerRows(
   service: SupabaseClient,
   /**
@@ -286,9 +298,10 @@ export async function importPartnerRows(
       guard === "same_domain_flag" ? "domain_match_flagged" : matchedProfileId ? "already_on_ligament" : undefined
 
     const matchedOrgId = matchedProfileId ? orgByProfileId.get(matchedProfileId) ?? null : null
-    const existing = matchedOrgId
-      ? existingByPartnerId.get(matchedOrgId) || existingByEmail.get(row.email)
-      : existingByEmail.get(row.email)
+    const byOrg = matchedOrgId ? existingByPartnerId.get(matchedOrgId) : undefined
+    const byEmail = existingByEmail.get(row.email)
+    // Nor does a removed row for their organization hide a current one with the address.
+    const existing = byOrg && !(byOrg.status === "removed" && byEmail && byEmail.status !== "removed") ? byOrg : byEmail
 
     if (existing) {
       if (existing.status === "active") {
@@ -296,9 +309,38 @@ export async function importPartnerRows(
         continue
       }
 
-      const restoring = canRestoreRemovedContact(existing)
+      // A removed contact is put back. A former vendor is not: the spreadsheet import skips them and says
+      // why, and the single Add form (source "manual") invites them again.
+      const restoring = canRestoreRemovedContact(existing, Boolean(matchedProfileId))
       if (existing.status === "removed" && !restoring) {
-        results.push({ email: row.email, outcome: "duplicate", reason: REMOVED_VENDOR_NOT_RESTORED, flag: "removed" })
+        // What was typed into the single form is kept: blank fields are filled and the note is added.
+        if (source === "manual" && !dryRun) {
+          const details = blankFields(existing, row)
+          if (Object.keys(details).length > 0) {
+            const { error } = await service.from("partnerships").update(details).eq("id", existing.id)
+            if (error) {
+              results.push({ email: row.email, outcome: "error", reason: "Failed to update existing contact" })
+              continue
+            }
+          }
+          const notes = mergeNotes(existing.partnership_notes, row, source, matchedProfileId, flag)
+          const { error: noteErr } = notes
+            ? await writePrivateNotes(service, [{ partnershipId: existing.id, leadOrgId: agencyOrgId, notes }])
+            : { error: null }
+          if (noteErr) {
+            results.push({ email: row.email, outcome: "error", reason: "The notes could not be saved, so no invitation was sent" })
+            continue
+          }
+        }
+        results.push({
+          email: row.email,
+          outcome: "duplicate",
+          reason: REMOVED_VENDOR_NOT_RESTORED,
+          flag: "removed",
+          ...(source === "manual"
+            ? { removedRow: { id: existing.id, vendor_org_id: existing.vendor_org_id, accepted_at: existing.accepted_at } }
+            : {}),
+        })
         continue
       }
 
@@ -312,12 +354,9 @@ export async function importPartnerRows(
       const mergedNotes = mergeNotes(existing.partnership_notes, row, source, matchedProfileId, flag)
       const patch: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
+        ...blankFields(existing, row),
       }
       if (restoring) patch.status = "pending"
-      if (!existing.contact_name && row.contactName) patch.contact_name = row.contactName
-      if (!existing.company_name && row.companyName) patch.company_name = row.companyName
-      if (!existing.phone && row.phone) patch.phone = row.phone
-      if (!existing.website && row.website) patch.website = row.website
 
       const { error } = await service.from("partnerships").update(patch).eq("id", existing.id)
       const { error: noteErr } = error || !mergedNotes

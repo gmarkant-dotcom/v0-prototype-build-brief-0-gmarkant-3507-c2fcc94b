@@ -1,4 +1,4 @@
-import { partnershipPoolColumn } from "@/lib/partnership-state"
+import { canRestoreRemovedContact, partnershipPoolColumn } from "@/lib/partnership-state"
 
 /**
  * What inviting a vendor should do, given the rows this agency already has for them.
@@ -12,6 +12,7 @@ export type PoolInviteRow = {
   status: string | null
   vendor_org_id: string | null
   invitation_sent_at?: string | null
+  accepted_at?: string | null
 }
 
 export type PoolInviteDecision =
@@ -35,10 +36,9 @@ function refusal(row: PoolInviteRow): string {
 }
 
 /**
- * `matchedAccount` is true when the vendor's account could be read, so their organization was
- * looked for too.
+ * `hasAccount` is true when the address belongs to a Ligament account.
  */
-export function decidePoolInvite(rows: PoolInviteRow[], matchedAccount: boolean): PoolInviteDecision {
+export function decidePoolInvite(rows: PoolInviteRow[], hasAccount: boolean): PoolInviteDecision {
   const current = rows.find((r) => r.status !== "terminated" && r.status !== "removed")
   if (current) return { action: "refuse", row: current, message: refusal(current) }
 
@@ -46,10 +46,14 @@ export function decidePoolInvite(rows: PoolInviteRow[], matchedAccount: boolean)
   const ended = rows.find((r) => r.status === "terminated")
   if (ended) return { action: "reinvite", row: ended }
 
-  // UNCHANGED ON PURPOSE, pending the owner's ruling on adding back a former vendor: a removed row
-  // refuses, except a removed vendor whose account was matched, who is invited on a new row.
-  const removed = rows.find((r) => r.status === "removed" && !(matchedAccount && r.vendor_org_id))
-  if (removed) return { action: "refuse", row: removed, message: refusal(removed) }
+  // Owner decision C, 2026-12-22: a removed vendor who has an account, or who once accepted, is invited
+  // again on the same row. A second row for them would break the one-row-per-vendor rule. The row that
+  // names their organization comes first.
+  const removed = rows.filter((r) => r.status === "removed")
+  const former = removed.find((r) => r.vendor_org_id) ?? removed.find((r) => !canRestoreRemovedContact(r, hasAccount))
+  if (former) return { action: "reinvite", row: former }
+  // A removed contact with no account who never accepted: unchanged.
+  if (removed[0]) return { action: "refuse", row: removed[0], message: refusal(removed[0]) }
 
   return { action: "create" }
 }

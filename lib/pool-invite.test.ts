@@ -29,10 +29,12 @@ for (const matched of [true, false]) {
     check(`${status} is refused, account matched ${matched}`, act([row(status)], matched), `refuse ${status}`)
   }
   check("declined or ended is invited again", act([row("terminated")], matched), "reinvite terminated")
-  check("a removed contact is refused", act([row("removed", { vendor_org_id: null })], matched), "refuse removed")
+  check("a removed vendor is invited again on the same row", act([row("removed")], matched), "reinvite removed")
+  check("so is one who once accepted, account or not", act([row("removed", { vendor_org_id: null, accepted_at: "2026-01-01" })], matched), "reinvite removed")
 }
-check("a removed vendor, account not matched", act([row("removed")], false), "refuse removed")
-check("a removed vendor, account matched, as before", act([row("removed")], true), "create")
+check("a removed contact with no account who never accepted", act([row("removed", { vendor_org_id: null })], false), "refuse removed")
+check("a removed contact who has an account by now", act([row("removed", { vendor_org_id: null })], true), "reinvite removed")
+check("the row that names their organization is the one used", act([row("removed", { id: "by-email", vendor_org_id: null, accepted_at: "x" }), row("removed")]), "reinvite removed")
 
 // Two rows for one vendor: the live one decides, whatever the order.
 check("ended then active", act([row("terminated"), row("active")]), "refuse active")
@@ -49,7 +51,7 @@ const messages = [
   said(row("suspended")),
   said(row("pending")),
   said(row("pending", { invitation_sent_at: "2026-12-01T00:00:00Z" })),
-  said(row("removed")),
+  said(row("removed", { vendor_org_id: null })),
 ]
 check("each state has its own message", new Set(messages).size, messages.length)
 for (const m of messages) {

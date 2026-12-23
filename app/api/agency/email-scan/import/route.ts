@@ -6,7 +6,7 @@ import { createClient as createServiceClient, type SupabaseClient } from "@supab
 import { agencyEntitlementId, orgIdFromColumn, resolveOrgIdForUser } from "@/lib/entitlements"
 import { evaluateImportGuard, resolveAgencyOwnDomains } from "@/lib/server/partner-import-guard"
 import { exactEmailIlike } from "@/lib/server/account-existence"
-import { canRestoreRemovedContact } from "@/lib/partnership-state"
+import { REMOVED_VENDOR_NOT_RESTORED, canRestoreRemovedContact } from "@/lib/partnership-state"
 
 export const dynamic = "force-dynamic"
 
@@ -27,7 +27,7 @@ async function requireAgency() {
   return { ok: true as const, userId: user.id, userEmail: user.email }
 }
 
-type ImportOutcome = "added" | "skipped" | "self"
+type ImportOutcome = "added" | "skipped" | "removed" | "self"
 
 /**
  * Adds one contact to the agency's pool as a Discovered row - check by vendor_org_id then
@@ -124,7 +124,8 @@ async function importContact(
     if (existing.status === "active") return "skipped"
     if (existing.status === "removed") {
       // Same rule as lib/server/partner-pool-import.ts: a contact comes back, a former vendor does not.
-      if (!canRestoreRemovedContact(existing)) return "skipped"
+      // They are never invited from here.
+      if (!canRestoreRemovedContact(existing, Boolean(matchedProfileId))) return "removed"
       const { error } = await service
         .from("partnerships")
         .update({ status: "pending", updated_at: new Date().toISOString() })
@@ -215,6 +216,7 @@ export async function POST(request: NextRequest) {
 
   let added = 0
   let skipped = 0
+  let removed = 0
   let self = 0
   let errors = 0
 
@@ -222,6 +224,7 @@ export async function POST(request: NextRequest) {
     try {
       const result = await importContact(service, agencyOrgId, auth.userId, agencyOwnDomains, email, nameByEmail.get(email) ?? null)
       if (result === "added") added += 1
+      else if (result === "removed") removed += 1
       else if (result === "self") self += 1
       else skipped += 1
     } catch (err) {
@@ -235,6 +238,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  console.log("[api] success", { route, method: "POST", userId: auth.userId, added, skipped, self, errors })
-  return NextResponse.json({ added, skipped, self, errors })
+  console.log("[api] success", { route, method: "POST", userId: auth.userId, added, skipped, removed, self, errors })
+  return NextResponse.json({ added, skipped, removed, removedReason: removed > 0 ? REMOVED_VENDOR_NOT_RESTORED : null, self, errors })
 }

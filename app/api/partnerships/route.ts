@@ -6,6 +6,7 @@ import { POOL_INVITE_NOT_EMAILED } from '@/lib/email-outcome-copy'
 import { exactEmailIlike, hasLigamentAccount } from '@/lib/server/account-existence'
 import { resolveVendorOrgId } from '@/lib/server/vendor-org'
 import { decidePoolInvite, type PoolInviteRow } from '@/lib/pool-invite'
+import { reinviteVendor, type ReinviteFrom } from '@/lib/server/reinvite-vendor'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
 import { resolveCallerOrgIds, resolveCallerWriteOrgId, resolveOrgIdForUser, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
 import { actingRole } from '@/lib/acting-role'
@@ -594,7 +595,7 @@ export async function POST(request: NextRequest) {
     const poolRows = () =>
       supabase
         .from('partnerships')
-        .select('id, status, vendor_org_id, invitation_sent_at')
+        .select('id, status, vendor_org_id, invitation_sent_at, accepted_at')
         .in('lead_org_id', callerOrgIds)
     const [byEmail, byOrg] = await Promise.all([
       poolRows().ilike('partner_email', exactEmailIlike(normalizedPartnerEmail)),
@@ -615,112 +616,35 @@ export async function POST(request: NextRequest) {
 
     const decision = decidePoolInvite(
       [...(byOrg.data ?? []), ...(byEmail.data ?? [])] as PoolInviteRow[],
-      Boolean(partner)
+      inviteeHasAccount
     )
 
     if (decision.action !== 'create') {
       const existing = decision.row
-      // If partnership was terminated (declined), allow re-invitation by updating status back to pending
+      // Declined, ended or removed: a new invitation on the same row. Active only when they accept.
       if (decision.action === 'reinvite') {
-        const { data: reactivated, error: reactivateError } = await supabase
-          .from('partnerships')
-          .update({ 
-            status: 'pending', 
-            invitation_message: message || null,
-            accepted_at: null,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', existing.id)
-          .select('*')
-          .single()
-        
-        if (reactivateError) throw reactivateError
-        
-        // Get agency name for notification/email
-        const { data: agencyProfile } = await supabase
-          .from('profiles')
-          .select('company_name, full_name')
-          .eq('id', user.id)
-          .single()
-        
-        const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'A lead agency'
-        
-        // Check if partner has an account (existing.vendor_org_id is set from previous invitation)
-        const existingPartnerId = existing.vendor_org_id
-        
-        // Notify the partner of re-invitation if they have an account
-        if (existingPartnerId) {
-          const { notifyPartnershipInvitation } = await import('@/lib/notifications')
-          await notifyPartnershipInvitation(supabase, existingPartnerId, agencyName, reactivated.id)
-        }
-        
-    // Send email for re-invitation
-        const siteUrl = siteBaseUrl()
-        const acceptUrl = inviteeHasAccount
-          ? `${siteUrl}/partner/invitations`
-          : `${siteUrl}/auth/sign-up?invite_type=partnership&email=${encodeURIComponent(normalizedPartnerEmail)}&next=${encodeURIComponent("/partner/invitations")}`
-        let reinviteBody = `${agencyName} would like to reconnect with you on Ligament and has sent a new partnership invitation.`
-        if (message && String(message).trim()) {
-          reinviteBody += `\n\nPersonal message:\n${String(message).trim()}`
-        }
-        let reinviteSent = false
-        try {
-          reinviteSent = await sendTransactionalEmail({
-            to: normalizedPartnerEmail,
-            subject: `${agencyName} has re-invited you to their vendor network on Ligament`,
-            html: buildBrandedEmailHtml({
-              title: "Partnership re-invitation",
-              recipientName: normalizedPartnerEmail,
-              body: reinviteBody,
-              ctaText: inviteeHasAccount ? "View Invitation" : "Accept Invitation",
-              ctaUrl: acceptUrl,
-            }),
-          })
-          if (reinviteSent) {
-            await supabase
-              .from('partnerships')
-              .update({ invitation_sent_at: new Date().toISOString() })
-              .eq('id', reactivated.id)
-          }
-        } catch (emailErr) {
-          console.error('Error sending partnership re-invitation email:', emailErr)
-        }
-
-        // Milestone: vendor.invite. This branch revives a TERMINATED partnership, which is a
-        // fresh invitation to a relationship that had ended rather than a resend of a live
-        // one, so it carries vendor.invite and not vendor.invite_resend. The dedicated
-        // resend route (app/api/agency/pool/resend-invitation/route.ts) is the
-        // vendor.invite_resend site and is not emitting yet. 079: user.id is the company.
-        await recordMilestone(supabase, {
-          eventType: 'vendor.invite',
-          // 079 PARAMETER CLASS: milestone_events.org_id is an organization column, and
-          // since 080 was applied it REFERENCES organizations(id). A user id written here
-          // raises 23503 - this is no longer the silent one. Invisibility is still the
-          // second gate: the RLS policy reads
-          // `org_id IN (SELECT public.current_user_org_ids())`.
-          //
-          // The partnership's own lead, not writeOrgId: the lookup above covers every organization
-          // the caller belongs to, and 124 refuses a row naming another agency's partnership.
-          orgId: orgIdFromColumn(reactivated.lead_org_id),
-          actorId: user.id,
-          vendorOrgId: orgIdFromColumn(existingPartnerId),
-          partnershipId: reactivated.id as string,
-          subjectType: 'partnership',
-          subjectId: reactivated.id as string,
-          payload: {
-            partner_email: normalizedPartnerEmail,
-            reactivated_from: 'terminated',
-            invitee_has_account: inviteeHasAccount,
-          },
+        const reinvited = await reinviteVendor(supabase, {
+          partnershipId: existing.id,
+          from: existing.status as ReinviteFrom,
+          vendorOrgId: existing.vendor_org_id,
+          acceptedAt: existing.accepted_at ?? null,
+          toEmail: normalizedPartnerEmail,
+          message: message ? String(message) : null,
+          inviteeHasAccount,
+          userId: user.id,
         })
-
+        if (!reinvited.ok) {
+          return NextResponse.json({ error: 'This vendor changed a moment ago. Refresh the page and try again.' }, { status: 409 })
+        }
         return NextResponse.json({
-          partnership: reactivated,
-          email_sent: reinviteSent,
-          message: reinviteSent ? 'Partnership invitation re-sent successfully' : POOL_INVITE_NOT_EMAILED
+          partnership: reinvited.partnership,
+          // Which of the two success messages the screen shows: they sign in, or they sign up.
+          partnerExists: inviteeHasAccount,
+          email_sent: reinvited.emailSent,
+          message: reinvited.emailSent ? 'Partnership invitation re-sent successfully' : POOL_INVITE_NOT_EMAILED
         })
       }
-      
+
       return NextResponse.json({ error: decision.message }, { status: 400 })
     }
 

@@ -38,6 +38,8 @@ type ImportResponse = {
   duplicates: number
   invalid: number
   self?: number
+  removed?: number
+  removedReason?: string | null
   errors: { email: string; reason?: string }[]
   flags?: Record<string, string>
 }
@@ -224,7 +226,7 @@ export function SpreadsheetImportPanel({
             it.reason = "This is your own account"
           } else if (flag === "removed") {
             it.bucket = "existing"
-            it.reason = "Removed vendor"
+            it.reason = "Removed earlier: invite them one at a time"
           } else if (flag === "already_on_ligament" || flag === "domain_match_flagged") {
             it.flag = flag
           }
@@ -489,10 +491,15 @@ export function SpreadsheetImportPanel({
               {importResult.added} vendor{importResult.added !== 1 ? "s" : ""} added to your pool
             </p>
             <p className="text-xs text-foreground-muted">
-              {importResult.duplicates} already in your pool or removed earlier, skipped
+              {importResult.duplicates} already in your pool, skipped
               {importResult.invalid > 0 ? `, ${importResult.invalid} invalid skipped` : ""}
               {importResult.errors.length > 0 ? `, ${importResult.errors.length} failed` : ""}
             </p>
+            {(importResult.removed ?? 0) > 0 && (
+              <p className="text-xs text-foreground">
+                {importResult.removed} former vendor{importResult.removed !== 1 ? "s" : ""} skipped. {importResult.removedReason}
+              </p>
+            )}
             {importResult.errors.length > 0 && (
               <div className="text-left rounded-lg border border-red-500/30 bg-red-500/5 p-3 space-y-1 max-h-32 overflow-y-auto">
                 {importResult.errors.map((e, i) => (

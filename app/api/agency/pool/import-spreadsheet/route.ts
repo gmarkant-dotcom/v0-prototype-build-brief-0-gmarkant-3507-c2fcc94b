@@ -59,6 +59,8 @@ export async function POST(request: NextRequest) {
   const invalid = results.filter((r) => r.outcome === "invalid").length
   const self = results.filter((r) => r.outcome === "self").length
   const errors = results.filter((r) => r.outcome === "error")
+  // Former vendors, counted apart from "already in your pool": they are not in it, and were not invited.
+  const removed = results.filter((r) => r.flag === "removed")
 
   // Per-email flag map (already_on_ligament / domain_match_flagged / removed / self) - the review UI
   // (dryRun) uses this to badge rows before import; the done screen (!dryRun) doesn't need
@@ -69,7 +71,9 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     added,
-    duplicates,
+    duplicates: duplicates - removed.length,
+    removed: removed.length,
+    removedReason: removed[0]?.reason ?? null,
     invalid,
     self,
     errors: errors.map((e) => ({ email: e.email, reason: e.reason })),

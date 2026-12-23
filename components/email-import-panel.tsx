@@ -28,6 +28,7 @@ type ScannedContact = {
   has_ligament_account: boolean
   profile_id: string | null
   already_in_pool: boolean
+  removed_earlier?: boolean
   is_self_account: boolean
   is_same_domain_flag: boolean
 }
@@ -150,7 +151,9 @@ function ContactRow({
             <ReviewBadge key={signal}>{signalLabel(signal)}</ReviewBadge>
           ))}
           {contact.is_self_account && <ReviewBadge tone="warning">This is your own account</ReviewBadge>}
-          {!contact.is_self_account && contact.already_in_pool && <ReviewBadge>Already in pool</ReviewBadge>}
+          {!contact.is_self_account && contact.already_in_pool && (
+            <ReviewBadge>{contact.removed_earlier ? "Removed earlier: invite them one at a time" : "Already in pool"}</ReviewBadge>
+          )}
           {!contact.is_self_account && contact.has_ligament_account && !contact.already_in_pool && (
             <ReviewBadge tone="accent">Already on Ligament</ReviewBadge>
           )}
@@ -194,6 +197,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [importing, setImporting] = useState(false)
   const [importedCount, setImportedCount] = useState<number | null>(null)
+  const [formerVendors, setFormerVendors] = useState<{ count: number; reason: string } | null>(null)
   const [disconnectingProvider, setDisconnectingProvider] = useState<Provider | null>(null)
   // Live label during a scan - "Scanning Gmail..." / "Scanning Outlook..." for Scan All,
   // just "Scanning your inbox..." for a single-provider scan.
@@ -528,6 +532,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || "Failed to add vendors")
       setImportedCount(typeof data.added === "number" ? data.added : contacts.length)
+      setFormerVendors(data.removed > 0 ? { count: data.removed, reason: String(data.removedReason ?? "") } : null)
       onImported?.()
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to add vendors")
@@ -778,6 +783,11 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
             <p className="text-xs text-foreground-muted">
               New vendors without a Ligament account appear in Pending Profiles.
             </p>
+            {formerVendors && (
+              <p className="text-xs text-foreground">
+                {formerVendors.count} former vendor{formerVendors.count !== 1 ? "s" : ""} skipped. {formerVendors.reason}
+              </p>
+            )}
             <Button onClick={onDone} className="bg-accent text-accent-foreground hover:bg-accent/90">
               Done
             </Button>
