@@ -455,7 +455,7 @@ function FunnelMetrics({ funnel }: { funnel: DashboardData["funnel"] }) {
    *   Open RFPs             DISTINCT PROJECTS with at least one open scope item (`route.ts:464`),
    *                         NOT open scope items. A project broadcasting three open scopes reads 1.
    *                         >>> THIS NUMBER IS WRONG FOR TWO REASONS. See the block below.
-   *   Bids Received         partner_rfp_responses with submitted_at in the CALENDAR month to
+   *   Bids Received         partner_rfp_responses received (lib/bids-received.ts) in the CALENDAR month to
    *                         date, UTC (`route.ts:467`, monthStartIso at `:98`).
    *   Awarded               project_assignments with status 'awarded' and awarded_at in the
    *                         CALENDAR quarter to date, UTC (`route.ts:470`, quarterStartIso at

@@ -1,3 +1,4 @@
+import { bidsNeedingVersionDate, countBidsReceivedSince } from "@/lib/bids-received"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { requireAgencyRole } from "@/lib/api-auth"
@@ -480,9 +481,23 @@ export async function GET() {
     const openRfps = new Set(openRfpGroups.map((g) => g.projectId)).size
     const monthStart = monthStartIso()
     const quarterStart = quarterStartIso()
-    const bidsReceivedThisMonth = responses.filter(
-      (r) => typeof r.submitted_at === "string" && r.submitted_at >= monthStart
-    ).length
+    // Received in the month, whatever the bid's status is now. See lib/bids-received.ts for why
+    // submitted_at alone is not enough.
+    const undatedBidIds = bidsNeedingVersionDate(responses, monthStart)
+    const firstSubmittedAt = new Map<string, string>()
+    for (let i = 0; i < undatedBidIds.length; i += 100) {
+      const { data: versions, error: versionsErr } = await supabase
+        .from("partner_rfp_response_versions")
+        .select("response_id, submitted_at")
+        .eq("version_number", 1)
+        .in("response_id", undatedBidIds.slice(i, i + 100))
+      if (versionsErr) {
+        console.warn("[dashboard] bid versions unreadable; bids are dated by created_at", { route, code: versionsErr.code })
+        break
+      }
+      for (const v of versions || []) firstSubmittedAt.set(v.response_id as string, v.submitted_at as string)
+    }
+    const bidsReceivedThisMonth = countBidsReceivedSince(responses, firstSubmittedAt, monthStart)
     const awardedThisQuarter = assignments.filter(
       (a) => a.status === "awarded" && typeof a.awarded_at === "string" && (a.awarded_at as string) >= quarterStart
     ).length
