@@ -2023,6 +2023,7 @@ function AgencyRFPContent() {
               agencyId={agencyId ?? ""}
               onChange={setReferenceMaterials}
               seedMaterials={clientSeedMaterials}
+              audience="request"
             />
 
             {/* Output format template + SOW (RFP format drives Generate Master RFP) */}

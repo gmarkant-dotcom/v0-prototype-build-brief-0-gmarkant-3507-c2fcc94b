@@ -20,62 +20,6 @@ export function displayFilenameFromBlobUrl(url: string): string {
   }
 }
 
-/** Path shape from partner upload: `partner-rfp-bids/{partnerId}/{inboxId}/{timestamp}-{safeName}` */
-export function parsePartnerRfpBlobPathFromUrl(blobUrl: string): {
-  partnerId: string
-  inboxId: string
-  fileSegment: string
-} | null {
-  try {
-    const pathname = new URL(blobUrl).pathname.replace(/^\//, "")
-    const parts = pathname.split("/").filter(Boolean)
-    if (parts.length < 4 || parts[0] !== "partner-rfp-bids") return null
-    return {
-      partnerId: parts[1],
-      inboxId: parts[2],
-      fileSegment: parts.slice(3).join("/"),
-    }
-  } catch {
-    return null
-  }
-}
-
-/** Path shape from project docs upload: `projects/{projectId}/.../{timestamp}_{safeName}` */
-export function parseProjectBlobPathFromUrl(blobUrl: string): {
-  projectId: string
-  tail: string
-} | null {
-  try {
-    const pathname = new URL(blobUrl).pathname.replace(/^\//, "")
-    const parts = pathname.split("/").filter(Boolean)
-    if (parts.length < 3 || parts[0] !== "projects") return null
-    return {
-      projectId: parts[1],
-      tail: parts.slice(2).join("/"),
-    }
-  } catch {
-    return null
-  }
-}
-
-/** Path shape from guest RFP bid upload: `rfp-guest-uploads/{token}/{safeName}` */
-export function parseGuestUploadBlobPathFromUrl(blobUrl: string): {
-  token: string
-  fileSegment: string
-} | null {
-  try {
-    const pathname = new URL(blobUrl).pathname.replace(/^\//, "")
-    const parts = pathname.split("/").filter(Boolean)
-    if (parts.length < 3 || parts[0] !== "rfp-guest-uploads") return null
-    return {
-      token: parts[1],
-      fileSegment: parts.slice(2).join("/"),
-    }
-  } catch {
-    return null
-  }
-}
-
 
 // ---------------------------------------------------------------------------
 // Library blobs: the per-organization prefix.

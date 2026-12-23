@@ -1,16 +1,12 @@
-import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
+import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { agencyFileDecision } from "@/lib/server/agency-file-access"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import { logSafeError } from "@/lib/server/log-safe-error"
-import {
-  parsePartnerRfpBlobPathFromUrl,
-  parseProjectBlobPathFromUrl,
-  parseGuestUploadBlobPathFromUrl,
-  displayFilenameFromBlobUrl,
-} from "@/lib/vercel-blob-url"
+import { displayFilenameFromBlobUrl } from "@/lib/vercel-blob-url"
 
 export const dynamic = "force-dynamic"
 
@@ -20,9 +16,8 @@ function safeDispositionFilename(name: string): string {
 }
 
 /**
- * Stream a private Vercel Blob for agency review of partner RFP attachments.
- * Query: ?url=<encodeURIComponent(blobUrl)>
- * Auth: agency user must own the related partner_rfp_inbox row (lead_org_id = auth.uid()).
+ * Stream a stored file to an agency: an attachment of a bid it received, or a document of its project.
+ * Query: ?url=<encodeURIComponent(blobUrl)>. The rule is lib/server/agency-file-access.ts.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -48,13 +43,6 @@ export async function GET(request: NextRequest) {
     }
     blobUrl = ref.target
 
-    const parsedRfp = parsePartnerRfpBlobPathFromUrl(blobUrl)
-    const parsedProject = parseProjectBlobPathFromUrl(blobUrl)
-    const parsedGuestUpload = parseGuestUploadBlobPathFromUrl(blobUrl)
-    if (!parsedRfp && !parsedProject && !parsedGuestUpload) {
-      return NextResponse.json({ error: "Unrecognized blob path" }, { status: 400 })
-    }
-
     const supabase = await createClient()
     const {
       data: { user },
@@ -69,54 +57,14 @@ export async function GET(request: NextRequest) {
     if (refused) return refused
 
     // 079: an organization column is not a user id. Reads scope to the caller's memberships.
-    const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
-
-    if (parsedRfp) {
-      const { data: inbox, error: inboxErr } = await supabase
-        .from("partner_rfp_inbox")
-        .select("id, lead_org_id")
-        .eq("id", parsedRfp.inboxId)
-        .maybeSingle()
-
-      if (inboxErr || !inbox || !callerOwnsOrg(callerOrgIds, inbox.lead_org_id)) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 })
-      }
-
-      const { data: responseRow } = await supabase
-        .from("partner_rfp_responses")
-        .select("id")
-        .in("lead_org_id", callerOrgIds)
-        .eq("inbox_item_id", parsedRfp.inboxId)
-        .eq("vendor_org_id", parsedRfp.partnerId)
-        .maybeSingle()
-
-      if (!responseRow) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 })
-      }
+    const orgIds = await resolveCallerOrgIds(user.id, supabase)
+    const decision = await agencyFileDecision({ session: supabase, orgIds }, ref)
+    if (decision === "unknown_kind") {
+      return NextResponse.json({ error: "Unrecognized blob path" }, { status: 400 })
     }
-
-    if (parsedProject) {
-      const { data: project, error: projectErr } = await supabase
-        .from("projects")
-        .select("id, org_id")
-        .eq("id", parsedProject.projectId)
-        .maybeSingle()
-
-      if (projectErr || !project || !callerOwnsOrg(callerOrgIds, project.org_id)) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 })
-      }
-    }
-
-    if (parsedGuestUpload) {
-      const { data: tokenRow, error: tokenErr } = await supabase
-        .from("rfp_magic_tokens")
-        .select("org_id")
-        .eq("token", parsedGuestUpload.token)
-        .maybeSingle()
-
-      if (tokenErr || !tokenRow || !callerOwnsOrg(callerOrgIds, tokenRow.org_id)) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 })
-      }
+    // 404, not 403, so the answer says nothing about what exists.
+    if (decision !== "allowed") {
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
     const result = await get(blobUrl, {

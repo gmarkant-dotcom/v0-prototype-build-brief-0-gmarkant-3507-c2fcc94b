@@ -179,7 +179,8 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
       ) : (
         <div className="space-y-2">
           {docs.map((doc) => {
-            const url = clientDocumentUrl(doc)
+            // A stored file is private: it opens through the route that checks the caller, by its record.
+            const url = doc.source_type === "url" ? doc.external_url : `/api/agency/library-documents/file?id=${encodeURIComponent(doc.id)}`
             return (
               <div
                 key={doc.id}

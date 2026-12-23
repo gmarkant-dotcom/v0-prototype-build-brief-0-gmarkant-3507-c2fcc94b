@@ -15,26 +15,23 @@ const PRIVATE_BLOB_FOLDERS = new Set([
   'agency-library',
   'agency-onboarding',
   'onboarding-project',
-  'partner-legal',
   'partner-onboarding',
-  'partner-reels',
 ])
 
-// Reference materials are shared with unauthenticated guest vendors on the RFP
-// response page, so they need a publicly-fetchable blob URL (no signed token),
-// unlike NDAs/contracts/other agency documents, which stay private by default.
-// Callers pass "reference-materials/{agencyId}" or "reference-materials/{agencyId}/{projectId}".
+// Reference materials are shown to guests without an account. They are stored privately like every other
+// file (the store takes no public ones) and open for a guest through /api/rfp/guest/file, which checks
+// that the file is listed on that guest's own link. Callers pass "reference-materials/{agencyId}" or "reference-materials/{agencyId}/{projectId}".
 // The client's {agencyId} is NOT used in the stored path: see the per-organization prefix below.
 const REFERENCE_MATERIALS_PREFIX = 'reference-materials'
 const REFERENCE_MATERIALS_PATTERN = /^reference-materials\/[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)?$/
 
-type FolderRouting = { storage: 'supabase-avatar' } | { storage: 'blob-private' } | { storage: 'blob-public' }
+type FolderRouting = { storage: 'supabase-avatar' } | { storage: 'blob-private' } | { storage: 'reference-materials' }
 
 function resolveFolderRouting(folder: string): FolderRouting | null {
   if (SUPABASE_AVATAR_FOLDERS.has(folder)) return { storage: 'supabase-avatar' }
   if (PRIVATE_BLOB_FOLDERS.has(folder)) return { storage: 'blob-private' }
   if (folder.startsWith(REFERENCE_MATERIALS_PREFIX) && REFERENCE_MATERIALS_PATTERN.test(folder)) {
-    return { storage: 'blob-public' }
+    return { storage: 'reference-materials' }
   }
   return null
 }
@@ -119,7 +116,7 @@ export async function POST(request: NextRequest) {
     // pointing at another tenant's file (lib/vercel-blob-url.ts, libraryBlobPathForOrg).
     let storedFolder = folder
     let storedName = file.name
-    const isReferenceMaterials = routing.storage === 'blob-public'
+    const isReferenceMaterials = routing.storage === 'reference-materials'
     if (folder === 'agency-library' || isReferenceMaterials) {
       const orgId = await resolveCallerWriteOrgId(user.id, supabase)
       if (!orgId) {
@@ -132,7 +129,7 @@ export async function POST(request: NextRequest) {
     }
 
     const filename = `${storedFolder}/${user.id}/${timestamp}-${storedName}`
-    const blob = await put(filename, file, { access: routing.storage === 'blob-public' ? 'public' : 'private' })
+    const blob = await put(filename, file, { access: 'private' })
 
     console.log('[api] success', { route, method: 'POST', userId: user.id, role: profile?.role ?? null, pathname: blob.pathname })
     return NextResponse.json({

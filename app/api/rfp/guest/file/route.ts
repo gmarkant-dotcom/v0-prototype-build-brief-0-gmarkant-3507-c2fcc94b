@@ -1,7 +1,9 @@
 import { get } from "@vercel/blob"
 import { type NextRequest, NextResponse } from "next/server"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
-import { displayFilenameFromBlobUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { displayFilenameFromBlobUrl } from "@/lib/vercel-blob-url"
+import { resolveOrgMemberUserIds } from "@/lib/notifications"
+import { guestMayOpen, type GuestLinkRow } from "@/lib/server/guest-file-access"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import { logSafeError } from "@/lib/server/log-safe-error"
 
@@ -35,13 +37,6 @@ export async function GET(request: NextRequest) {
     }
     blobUrl = ref.target
 
-    // The blob's own path must have been uploaded under this exact token - this is what
-    // stops one guest invite link from being used to fetch another invite's attachments.
-    const parsed = parseGuestUploadBlobPathFromUrl(blobUrl)
-    if (!parsed || parsed.token !== token) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
-    }
-
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json({ error: "Missing Supabase service configuration" }, { status: 500 })
     }
@@ -52,7 +47,7 @@ export async function GET(request: NextRequest) {
 
     const { data: tokenRow, error: tokenErr } = await serviceSupabase
       .from("rfp_magic_tokens")
-      .select("expires_at")
+      .select("token, expires_at, org_id, reference_materials")
       .eq("token", token)
       .maybeSingle()
 
@@ -64,8 +59,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid or expired invitation link" }, { status: 400 })
     }
 
+    // Uploaded through this link, or attached to this request by the agency that sent it.
+    const mayOpen = await guestMayOpen(tokenRow as GuestLinkRow, ref, (orgId) => resolveOrgMemberUserIds(serviceSupabase, orgId))
+    if (!mayOpen) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    }
+
     const result = await get(blobUrl, {
-      access: "private",
+      access: ref.access ?? "private",
       ifNoneMatch: request.headers.get("if-none-match") ?? undefined,
     })
     if (!result) {

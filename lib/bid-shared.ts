@@ -1,4 +1,4 @@
-import { isVercelBlobStorageUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { isVercelBlobStorageUrl } from "@/lib/vercel-blob-url"
 import { formatBudgetForDisplay } from "@/lib/rfp-response-fields"
 import type { SendState } from "@/lib/invitation-resend"
 import { withTermsDisclosureDefaults, formatTermsDisclosureSummary } from "@/lib/terms-disclosure"
@@ -159,10 +159,10 @@ export function formatDeadline(raw: string | null | undefined): string | null {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 }
 
-/** Guest RFP bid uploads are stored as private blobs - route them through the
- *  authenticated agency blob-download proxy instead of linking the raw blob URL directly. */
+/** Every uploaded attachment is stored privately, whether a guest or a signed-in vendor sent it, so the
+ *  stored address opens for nobody. The agency's download route checks the caller and streams it. */
 export function attachmentHref(url: string): string {
-  if (isVercelBlobStorageUrl(url) && parseGuestUploadBlobPathFromUrl(url)) {
+  if (isVercelBlobStorageUrl(url)) {
     return `/api/agency/blob-download?url=${encodeURIComponent(url)}`
   }
   return url

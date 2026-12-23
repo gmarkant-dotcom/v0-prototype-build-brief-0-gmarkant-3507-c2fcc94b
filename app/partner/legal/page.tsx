@@ -23,82 +23,15 @@ import {
   withBusinessCriteriaDefaults,
 } from "@/lib/business-criteria"
 import { HelpTerm } from "@/components/help-term"
-import type { GlossaryKey } from "@/lib/glossary"
-
-/** Only nda/msa/coi have glossary entries - W-9 and EIN are tax forms, not glossary terms. */
-const DOCUMENT_GLOSSARY_KEYS: Record<string, GlossaryKey> = {
-  nda: "nda",
-  msa: "msa",
-  coi: "coi",
-}
-
-type Document = {
-  id: string
-  name: string
-  description: string
-  status: "complete" | "pending" | "not_started"
-  uploadedDate?: string
-  expirationDate?: string
-}
-
-// Demo data - only shown when NEXT_PUBLIC_IS_DEMO=true
-const demoRequiredDocuments: Document[] = [
-  {
-    id: "w9",
-    name: "W-9 Form",
-    description: "Required for US-based vendors. Tax identification form.",
-    status: "complete",
-    uploadedDate: "Jan 5, 2026",
-  },
-  {
-    id: "coi",
-    name: "Certificate of Insurance (COI)",
-    description: "General liability insurance certificate. Minimum $1M coverage required.",
-    status: "complete",
-    uploadedDate: "Jan 5, 2026",
-    expirationDate: "Jan 5, 2027",
-  },
-  {
-    id: "nda",
-    name: "Master NDA",
-    description: "Standard non-disclosure agreement covering all engagements.",
-    status: "complete",
-    uploadedDate: "Jan 8, 2026",
-  },
-  {
-    id: "msa",
-    name: "Master Services Agreement",
-    description: "Standard contract terms for all project work.",
-    status: "pending",
-  },
-  {
-    id: "ein",
-    name: "EIN Verification",
-    description: "Employer Identification Number documentation.",
-    status: "not_started",
-  },
-]
-
-// Empty state documents for production
-const emptyDocuments: Document[] = [
-  { id: "w9", name: "W-9 Form", description: "Required for US-based vendors. Tax identification form.", status: "not_started" },
-  { id: "coi", name: "Certificate of Insurance (COI)", description: "General liability insurance certificate. Minimum $1M coverage required.", status: "not_started" },
-  { id: "nda", name: "Master NDA", description: "Standard non-disclosure agreement covering all engagements.", status: "not_started" },
-  { id: "msa", name: "Master Services Agreement", description: "Standard contract terms for all project work.", status: "not_started" },
-  { id: "ein", name: "EIN Verification", description: "Employer Identification Number documentation.", status: "not_started" },
-]
 
 export default function PartnerLegalPage() {
   const isDemo = isDemoMode()
   const router = useRouter()
-  const requiredDocuments = isDemo ? demoRequiredDocuments : emptyDocuments
-  
-  const [documents, setDocuments] = useState(requiredDocuments)
   const [profileId, setProfileId] = useState("")
-  const [uploadingDocId, setUploadingDocId] = useState<string | null>(null)
+  const [uploadingCertificate, setUploadingCertificate] = useState(false)
   const [savingEntityInfo, setSavingEntityInfo] = useState(false)
   const [entityInfoMsg, setEntityInfoMsg] = useState<string | null>(null)
-  const fileInputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
+  const certificateInputRef = useRef<HTMLInputElement>(null)
   const [entityInfo, setEntityInfo] = useState(isDemo ? {
     legalName: "Sample Production Studio LLC",
     entityType: "llc",
@@ -116,6 +49,7 @@ export default function PartnerLegalPage() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [coiSaved, setCoiSaved] = useState(false)
   const [businessCriteria, setBusinessCriteria] = useState<BusinessCriteriaHolds>(emptyBusinessCriteriaHolds())
+  const certificateUrl = businessCriteria.insurance.coi_document_url
   const [savingBusinessCriteria, setSavingBusinessCriteria] = useState(false)
   const [savedBusinessCriteria, setSavedBusinessCriteria] = useState(false)
   const [businessCriteriaMsg, setBusinessCriteriaMsg] = useState<string | null>(null)
@@ -159,9 +93,6 @@ export default function PartnerLegalPage() {
       }
       const loadedCriteria = withBusinessCriteriaDefaults((data as { business_criteria?: unknown } | null)?.business_criteria)
       setBusinessCriteria(loadedCriteria)
-      if (loadedCriteria.insurance.coi_on_file && loadedCriteria.insurance.coi_document_url) {
-        setDocuments((prev) => prev.map((doc) => (doc.id === "coi" ? { ...doc, status: "complete" } : doc)))
-      }
     }
     ensurePartnerAuth()
   }, [isDemo, router])
@@ -235,57 +166,14 @@ export default function PartnerLegalPage() {
       setSavingBusinessCriteria(false)
     }
   }
-  const completedCount = documents.filter(d => d.status === "complete").length
-  const totalCount = documents.length
-  const completionPercentage = Math.round((completedCount / totalCount) * 100)
-
-  const handleFileUpload = async (docId: string, file: File) => {
-    setUploadingDocId(docId)
-    setUploadError(null)
-    
-    try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("folder", "partner-legal")
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}))
-        throw new Error(payload?.error || "Upload failed")
-      }
-      
-      // Update document status
-      setDocuments(prev => prev.map(doc => 
-        doc.id === docId 
-          ? { 
-              ...doc, 
-              status: "complete" as const, 
-              uploadedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-            }
-          : doc
-      ))
-    } catch (error) {
-      console.error("Upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
-    } finally {
-      setUploadingDocId(null)
-    }
-  }
-
   /**
-   * COI is the only Required Documents row wired to real persistence (P10 backlog item covers
-   * the rest, e.g. EIN Verification, which stay local-only status like handleFileUpload above).
    * Uploads through /api/partner/documents/upload (sanitizes the filename before building the
    * blob pathname, unlike the generic /api/upload route), then saves the URL and
    * coi_on_file=true onto profiles.business_criteria in the same action, so the checklist
    * survives a reload.
    */
   const handleCoiUpload = async (file: File) => {
-    setUploadingDocId("coi")
+    setUploadingCertificate(true)
     setUploadError(null)
     setCoiSaved(false)
 
@@ -311,7 +199,7 @@ export default function PartnerLegalPage() {
     } catch (error) {
       console.error("COI upload error:", error)
       setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
-      setUploadingDocId(null)
+      setUploadingCertificate(false)
       return
     }
 
@@ -320,20 +208,8 @@ export default function PartnerLegalPage() {
       insurance: { ...businessCriteria.insurance, coi_on_file: true, coi_document_url: url },
     }
     setBusinessCriteria(updatedCriteria)
-    setDocuments((prev) =>
-      prev.map((doc) =>
-        doc.id === "coi"
-          ? {
-              ...doc,
-              status: "complete" as const,
-              uploadedDate: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-            }
-          : doc
-      )
-    )
-
     if (isDemo) {
-      setUploadingDocId(null)
+      setUploadingCertificate(false)
       return
     }
 
@@ -359,21 +235,7 @@ export default function PartnerLegalPage() {
         "Your file uploaded, but saving it to your profile failed. Click Save business criteria below to finish."
       )
     } finally {
-      setUploadingDocId(null)
-    }
-  }
-
-  const handleUploadClick = (docId: string) => {
-    fileInputRefs.current[docId]?.click()
-  }
-
-  const handleFileChange = (docId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (docId === "coi") {
-      handleCoiUpload(file)
-    } else {
-      handleFileUpload(docId, file)
+      setUploadingCertificate(false)
     }
   }
 
@@ -421,43 +283,14 @@ export default function PartnerLegalPage() {
           <div>
             <h1 className="font-display font-bold text-3xl text-vendor-foreground">Legal & Compliance</h1>
             <p className="text-vendor-muted-strong mt-1">
-              Manage your legal documents, insurance, and compliance requirements.
+              Your company's legal details, insurance, and the criteria agencies ask about.
             </p>
-          </div>
-          <div className="flex items-start gap-4">
-            <div className="text-right">
-              <div className="font-mono text-2xs text-vendor-muted uppercase tracking-wider">Compliance</div>
-              <div className={cn(
-                "font-display font-bold text-3xl",
-                completionPercentage === 100 ? "text-success" : "text-yellow-600"
-              )}>
-                {completionPercentage}%
-              </div>
-            </div>
           </div>
         </div>
         
-        {/* Progress Alert */}
         {uploadError && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
             {uploadError}
-          </div>
-        )}
-        
-        {completionPercentage < 100 && (
-          <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center shrink-0">
-                <span className="text-yellow-600 text-xl">!</span>
-              </div>
-              <div>
-                <h3 className="font-display font-bold text-lg text-yellow-800">Complete your legal setup</h3>
-                <p className="text-sm text-yellow-700 mt-1">
-                  You have {totalCount - completedCount} document{totalCount - completedCount > 1 ? 's' : ''} remaining. 
-                  Complete all requirements to be eligible for all RFP opportunities.
-                </p>
-              </div>
-            </div>
           </div>
         )}
         
@@ -482,10 +315,12 @@ export default function PartnerLegalPage() {
                 Entity Type
               </label>
               <select
+                aria-label="Entity type"
                 value={entityInfo.entityType}
                 onChange={(e) => setEntityInfo(prev => ({ ...prev, entityType: e.target.value }))}
                 className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
               >
+                <option value="">Choose one</option>
                 <option value="llc">LLC</option>
                 <option value="corporation">Corporation (C-Corp)</option>
                 <option value="s_corp">S-Corporation</option>
@@ -541,104 +376,61 @@ export default function PartnerLegalPage() {
           </div>
           {entityInfoMsg ? <p className="text-xs text-vendor-muted-strong mt-3">{entityInfoMsg}</p> : null}
         </div>
-        
-        {/* Required Documents */}
+
+        {/* The one document kept here. Agencies collect their own agreements during onboarding. */}
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
-          <h2 className="font-display font-bold text-lg text-vendor-foreground mb-6">Required documents</h2>
-          
-          <div className="space-y-4">
-            {documents.map((doc) => (
-              <div 
-                key={doc.id}
-                className={cn(
-                  "p-4 rounded-lg border",
-                  doc.status === "complete" && "bg-success/15 border-success/30",
-                  doc.status === "pending" && "bg-yellow-50 border-yellow-200",
-                  doc.status === "not_started" && "bg-vendor-background border-vendor-border"
-                )}
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div>
+              <h2 className="font-display font-bold text-lg text-vendor-foreground">
+                <HelpTerm term="coi" theme="light">Certificate of insurance</HelpTerm>
+              </h2>
+              <p className="text-sm text-vendor-muted-strong mt-1">
+                {certificateUrl
+                  ? "Your certificate is saved. Only you can open it here; agencies see that you have one."
+                  : "Upload the certificate your insurance broker issued. Only you can open it here; agencies see that you have one."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {coiSaved && <span className="text-xs font-medium text-success">Saved</span>}
+              {certificateUrl && (
+                <Button asChild variant="vendor-outline" size="sm">
+                  <a href={`/api/partner/blob-download?url=${encodeURIComponent(certificateUrl)}`}>Download</a>
+                </Button>
+              )}
+              <input
+                type="file"
+                ref={certificateInputRef}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ""
+                  if (file) handleCoiUpload(file)
+                }}
+                accept=".pdf,.docx,.pptx"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Certificate of insurance file"
+              />
+              <Button
+                size="sm"
+                onClick={() => certificateInputRef.current?.click()}
+                disabled={uploadingCertificate}
+                className="bg-vendor-foreground hover:bg-vendor-foreground/90 text-white"
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3">
-                    <div className={cn(
-                      "w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5",
-                      doc.status === "complete" && "bg-success text-accent-foreground",
-                      doc.status === "pending" && "bg-yellow-500 text-white",
-                      doc.status === "not_started" && "bg-gray-300 text-vendor-muted-strong"
-                    )}>
-                      {doc.status === "complete" ? "✓" : doc.status === "pending" ? "…" : "○"}
-                    </div>
-                    <div>
-                      {DOCUMENT_GLOSSARY_KEYS[doc.id] ? (
-                        <HelpTerm
-                          term={DOCUMENT_GLOSSARY_KEYS[doc.id]}
-                          theme="light"
-                          className="font-display font-bold text-sm text-vendor-foreground"
-                        >
-                          {doc.name}
-                        </HelpTerm>
-                      ) : (
-                        <div className="font-display font-bold text-sm text-vendor-foreground">{doc.name}</div>
-                      )}
-                      <div className="text-xs text-vendor-muted-strong mt-0.5">{doc.description}</div>
-                      {doc.uploadedDate && (
-                        <div className="font-mono text-2xs text-vendor-muted mt-2">
-                          Uploaded: {doc.uploadedDate}
-                          {doc.expirationDate && ` • Expires: ${doc.expirationDate}`}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div>
-                    {doc.status === "complete" ? (
-                      <div className="flex items-center gap-2">
-                        {doc.id === "coi" && coiSaved && (
-                          <span className="text-xs font-medium text-success">Saved</span>
-                        )}
-                        <Button variant="ghost" size="sm" className="text-vendor-foreground hover:text-vendor-foreground">
-                          View
-                        </Button>
-                        <Button variant="ghost" size="sm" className="text-vendor-foreground hover:text-vendor-foreground">
-                          Replace
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="relative">
-                        <input
-                          type="file"
-                          ref={(el) => { fileInputRefs.current[doc.id] = el }}
-                          onChange={(e) => handleFileChange(doc.id, e)}
-                          accept=".pdf,.docx,.pptx"
-                          className="sr-only"
-                        />
-                        <Button 
-                          size="sm" 
-                          onClick={() => handleUploadClick(doc.id)}
-                          disabled={uploadingDocId === doc.id}
-                          className={cn(
-                            doc.status === "pending" 
-                              ? "bg-yellow-600 hover:bg-yellow-700" 
-                              : "bg-vendor-foreground hover:bg-vendor-foreground/90",
-                            "text-white"
-                          )}
-                        >
-                          {uploadingDocId === doc.id ? (
-                            <>
-                              <Loader2 className="w-3 h-3 mr-1.5 animate-spin" />
-                              Uploading...
-                            </>
-                          ) : (
-                            doc.status === "pending" ? "Complete Signing" : "Upload"
-                          )}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
+                {uploadingCertificate ? (
+                  <>
+                    <Loader2 className="w-3 h-3 mr-1.5 animate-spin" />
+                    Uploading...
+                  </>
+                ) : certificateUrl ? (
+                  "Replace"
+                ) : (
+                  "Upload"
+                )}
+              </Button>
+            </div>
           </div>
         </div>
-        
+
         {/* Business Criteria: shared header + save action governs both cards below */}
         <div className="space-y-6">
           <div className="flex items-start justify-between gap-4">

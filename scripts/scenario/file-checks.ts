@@ -1,0 +1,229 @@
+/**
+ * Every kind of file: the people who may open it can, and the people who may not cannot. Each check
+ * uploads through the app's own route and opens the file at the address the screen links to.
+ *
+ * The vendors made here are companies of the new kind: their company id is not a person's id.
+ */
+import { attachmentHref } from "../../lib/bid-shared"
+import type { Actor } from "./actors"
+import type { Check, Ctx } from "./scenario"
+import { fail, notRun, pass } from "./checks"
+import { buttonOf, open } from "./invitation-checks"
+
+const NO_CAPTURE = "email capture is only available against the local scenario server (pnpm scenario:serve)"
+const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+const LOG = { logPath: "[a file]" }
+
+type Who = "agencyAdmin" | "agencyMember" | "agencyB" | "vendor2" | Actor | null
+type Expected = [who: Who, name: string, path: string, may: boolean]
+
+const pdf = (c: Ctx, name: string, fields: Record<string, string>) => {
+  const form = new FormData()
+  form.append("file", new Blob([PDF], { type: "application/pdf" }), `${name}-${c.runId}.pdf`)
+  for (const [k, v] of Object.entries(fields)) form.append(k, v)
+  return form
+}
+const actorOf = (c: Ctx, who: Who): Actor | null => (typeof who === "string" ? c.actors[who] : who)
+/** The link the agency's screens put on an attachment. */
+const agencyLink = attachmentHref
+const vendorLink = (url: string) => `/api/partner/blob-download?url=${encodeURIComponent(url)}`
+const guestLink = (token: string, url: string) => `/api/rfp/guest/file?token=${encodeURIComponent(token)}&url=${encodeURIComponent(url)}`
+
+/** Who opened it and who did not, against who should. "Opened" means the file itself came back. */
+async function tryAll(c: Ctx, expected: Expected[]): Promise<string[]> {
+  const problems: string[] = []
+  for (const [who, name, path, may] of expected) {
+    if (!path.startsWith("/")) {
+      if (may) problems.push(`${name} is given the storage address, which opens for nobody`)
+      continue
+    }
+    const res = await c.attemptAs(actorOf(c, who), "GET", path, undefined, LOG)
+    const opened = res.status === 200 && res.text.startsWith("%PDF")
+    if (opened !== may) problems.push(`${name} ${may ? "cannot open it" : "CAN OPEN IT"} (${res.status})`)
+  }
+  return problems
+}
+
+/** Uploads and remembers the file so that clean removes it. */
+async function store(c: Ctx, who: Who, path: string, form: FormData): Promise<string> {
+  const res = await c.attemptAs(actorOf(c, who), "POST", path, form)
+  if (!res.ok || !res.json?.url) throw new Error(`${path} answered ${res.status}: ${res.json?.error ?? res.text.slice(0, 120)}`)
+  c.manifest.blobUrls.push(res.json.url)
+  return res.json.url
+}
+
+async function guestInvite(c: Ctx, suffix: string, scope: string, extra: Record<string, unknown> = {}) {
+  const email = c.testAddress(suffix)
+  const res = await c.attempt("agencyAdmin", "POST", "/api/agency/rfp/magic-link", {
+    project_id: c.ids.projectA,
+    vendor_email: email,
+    vendor_name: "Alex Reed",
+    scope_item_name: scope,
+    scope_item_description: "A small job (test).",
+    require_terms_disclosure: false,
+    ...extra,
+  })
+  if (!res.ok || !res.json?.token) throw new Error(`the guest link answered ${res.status}: ${res.json?.error ?? "no link"}`)
+  return { email, token: res.json.token as string }
+}
+
+const bidAndDocuments: Check = {
+  id: "files.bid-and-onboarding",
+  says: "A new vendor's bid attachment opens for the agency that asked, and the agency's onboarding document opens for that vendor; for nobody else",
+  check: async (c) => {
+    if (!c.emails()) return notRun(NO_CAPTURE)
+    const email = c.testAddress("file-bid")
+    const scope = "Title sequence"
+    const id = `scope-title-${c.runId}`
+    const sent = await c.attempt("agencyAdmin", "POST", "/api/agency/broadcast-rfp", {
+      projectId: c.ids.projectA,
+      requireTermsDisclosure: false,
+      masterRfp: { projectName: "File test", overview: c.f.overview },
+      items: [{ scopeItemId: id, scopeItem: { id, name: scope, description: "A small job (test)." }, partnerIds: [], newRecipients: [{ email }], releaseBudget: false }],
+    })
+    if (!sent.ok) return fail(`sending the request answered ${sent.status}`)
+    const button = buttonOf(c, email)
+    if (!button) return fail("no email with a button was captured")
+    const vendor = await c.addVendor("file-bid", "Lee Marsh", "Marsh Titles (test)")
+    if (vendor.orgId === vendor.userId) return fail("the vendor is not a company of the new kind, so this would prove nothing")
+    await open(c, vendor, button)
+    const inboxId = (await c.find("partner_rfp_inbox", { recipient_email: email }, "id"))[0]?.id as string
+
+    const inBid = await store(c, vendor, "/api/partner/rfp-bid/upload", pdf(c, "bid", { inboxId }))
+    const notInBid = await store(c, vendor, "/api/partner/rfp-bid/upload", pdf(c, "left-out", { inboxId }))
+    const bid = await c.attemptAs(vendor, "POST", `/api/partner/rfps/${inboxId}/response`, {
+      status: "submitted",
+      proposal_text: "One title sequence, two rounds (test).",
+      budget_proposal: JSON.stringify({ amount: 12000, currency: "USD" }),
+      timeline_proposal: JSON.stringify({ duration: 3, unit: "Weeks" }),
+      attachments: [{ type: "work_example", label: "Storyboard (test)", url: inBid }],
+    })
+    if (!bid.ok) return fail(`the bid answered ${bid.status}: ${bid.text.slice(0, 160)}`)
+    const problems = (
+      await tryAll(c, [
+        ["agencyAdmin", "the agency", agencyLink(inBid), true],
+        ["agencyMember", "a colleague at the agency", agencyLink(inBid), true],
+        ["agencyB", "another agency", agencyLink(inBid), false],
+        ["agencyAdmin", "a file left out of the bid: the agency", agencyLink(notInBid), false],
+        [vendor, "the vendor", vendorLink(inBid), true],
+        ["vendor2", "another vendor", vendorLink(inBid), false],
+        [null, "someone signed out", agencyLink(inBid), false],
+      ])
+    ).map((p) => `bid attachment: ${p}`)
+
+    // The agency's document, once this vendor has the work.
+    const response = (await c.find("partner_rfp_responses", { inbox_item_id: inboxId }, "id"))[0]
+    const award = await c.attempt("agencyAdmin", "PATCH", `/api/agency/rfp-responses/${response?.id}`, { status: "awarded" })
+    if (!award.ok) return fail([...problems, `the award answered ${award.status}`].join("; "))
+    const partnership = (await c.find("partnerships", { lead_org_id: c.actors.agencyAdmin.orgId, vendor_org_id: vendor.orgId }, "id"))[0]
+    const assignment = (await c.find("project_assignments", { project_id: c.ids.projectA!, partnership_id: partnership?.id ?? "" }, "id"))[0]
+    const packet = await store(c, "agencyAdmin", "/api/upload", pdf(c, "packet", { folder: "onboarding-project" }))
+    const pack = await c.attempt("agencyAdmin", "POST", `/api/projects/${c.ids.projectA}/onboarding-packages`, {
+      partnershipId: partnership?.id,
+      assignmentId: assignment?.id,
+      kickoffType: "none",
+      documents: [{ documentRole: "project_doc", label: "Call sheet (test)", url: packet }],
+    })
+    if (!pack.ok) return fail([...problems, `the onboarding package answered ${pack.status}: ${pack.text.slice(0, 120)}`].join("; "))
+    const shown = await c.attemptAs(vendor, "GET", `/api/partner/projects/${c.ids.projectA}/active-engagement`)
+    const link = ((shown.json?.engagements as { onboardingDocuments: { url: string }[] }[] | undefined) ?? [])[0]?.onboardingDocuments[0]?.url
+    if (!link) problems.push("onboarding document: the vendor's project page has no link to it")
+    else if (!link.startsWith("/")) problems.push("onboarding document: the vendor's project page links the storage address, which opens for nobody")
+    else
+      problems.push(
+        ...(
+          await tryAll(c, [
+            [vendor, "the vendor", link, true],
+            ["vendor2", "another vendor", link, false],
+          ])
+        ).map((p) => `onboarding document: ${p}`)
+      )
+    return problems.length ? fail(problems.join("; ")) : pass("9 downloads as expected")
+  },
+}
+
+const guestBid: Check = {
+  id: "files.guest-bid",
+  says: "A guest's attachment opens for the guest and the agency, and still opens for the guest after they make an account",
+  check: async (c) => {
+    const { email, token } = await guestInvite(c, "file-guest", "Voice recording")
+    const other = await guestInvite(c, "file-guest2", "Voice recording, second")
+    const url = await store(c, null, "/api/rfp/guest/upload", pdf(c, "guest", { token }))
+    const leftOut = await store(c, null, "/api/rfp/guest/upload", pdf(c, "guest-left-out", { token }))
+    const bid = await c.attemptAs(null, "POST", "/api/rfp/guest/bid", {
+      token,
+      proposal_text: "Two voices, one day (test).",
+      budget_proposal: { amount: 3000, currency: "USD" },
+      timeline_proposal: "One week",
+      attachments: [{ type: "file", label: "Voice sample (test)", url }],
+    })
+    if (!bid.ok) return fail(`the guest bid answered ${bid.status}: ${bid.text.slice(0, 160)}`)
+    const problems = await tryAll(c, [
+      [null, "the guest", guestLink(token, url), true],
+      [null, "another guest", guestLink(other.token, url), false],
+      ["agencyAdmin", "the agency", agencyLink(url), true],
+      ["agencyB", "another agency", agencyLink(url), false],
+      ["agencyAdmin", "a file left out of the bid: the agency", agencyLink(leftOut), false],
+    ])
+    const person = await c.addVendor("file-guest", "Alex Reed", "Reed Voices (test)")
+    if (person.email !== email) return fail("the account does not have the guest's address")
+    await c.attemptAs(person, "GET", "/api/partner/rfps")
+    problems.push(
+      ...(await tryAll(c, [
+        [person, "the guest, now with an account,", vendorLink(url), true],
+        ["vendor2", "another vendor", vendorLink(url), false],
+      ]))
+    )
+    return problems.length ? fail(problems.join("; ")) : pass("7 downloads as expected")
+  },
+}
+
+const materials: Check = {
+  id: "files.reference-materials",
+  says: "A file the agency attaches to a request opens for the guest it was sent to, and for no other guest",
+  check: async (c) => {
+    const folder = `reference-materials/${c.actors.agencyAdmin.orgId}/${c.ids.projectA}`
+    const up = await c.attempt("agencyAdmin", "POST", "/api/upload", pdf(c, "reference", { folder }))
+    if (!up.ok) return fail(`the agency cannot attach a file at all: the upload answered ${up.status} (${up.json?.error ?? ""})`)
+    const url = up.json.url as string
+    c.manifest.blobUrls.push(url)
+    const library = await store(c, "agencyAdmin", "/api/upload", pdf(c, "client", { folder: "agency-library" }))
+    const foreign = await store(c, "agencyB", "/api/upload", pdf(c, "foreign", { folder: "agency-library" }))
+    const file = (label: string, at: string) => ({ type: "file", label, url: at, created_at: new Date().toISOString() })
+    const asked = await guestInvite(c, "file-ref", "Set dressing", { reference_materials: [file("Look book", url), file("Client guide", library), file("Not ours", foreign)] })
+    const other = await guestInvite(c, "file-ref2", "Set dressing, second")
+    const problems = await tryAll(c, [
+      [null, "the guest", guestLink(asked.token, url), true],
+      [null, "a client file attached: the guest", guestLink(asked.token, library), true],
+      [null, "another agency's file, named in the request: the guest", guestLink(asked.token, foreign), false],
+      [null, "a guest who was not sent it", guestLink(other.token, url), false],
+    ])
+    return problems.length ? fail(problems.join("; ")) : pass("4 downloads as expected")
+  },
+}
+
+const libraryAndInsurance: Check = {
+  id: "files.library-and-insurance",
+  says: "A client document opens for the agency that keeps it, and a certificate of insurance for the vendor who uploaded it",
+  check: async (c) => {
+    const url = await store(c, "agencyAdmin", "/api/upload", pdf(c, "library", { folder: "agency-library" }))
+    const saved = await c.attempt("agencyAdmin", "POST", "/api/agency/library-documents", { section: "agency", kind: "other", label: `File test ${c.runId}`, source_type: "file", blob_url: url, file_name: "library.pdf" })
+    const id = saved.json?.document?.id
+    if (!id) return fail(`saving a library document answered ${saved.status}: ${saved.text.slice(0, 160)}`)
+    const vendor = await c.addVendor("file-coi", "Sam Ortiz", "Ortiz Rigging (test)")
+    const certificate = await store(c, vendor, "/api/partner/documents/upload", pdf(c, "certificate", { docId: "coi" }))
+    const path = `/api/agency/library-documents/file?id=${id}`
+    const problems = await tryAll(c, [
+      ["agencyAdmin", "client document: the agency", path, true],
+      ["agencyMember", "client document: a colleague", path, true],
+      ["agencyB", "client document: another agency", path, false],
+      [vendor, "certificate: the vendor", vendorLink(certificate), true],
+      ["vendor2", "certificate: another vendor", vendorLink(certificate), false],
+      ["agencyAdmin", "certificate: an agency", agencyLink(certificate), false],
+    ])
+    await c.attempt("agencyAdmin", "DELETE", `/api/agency/library-documents/${id}`)
+    return problems.length ? fail(problems.join("; ")) : pass("6 downloads as expected")
+  },
+}
+
+export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance]

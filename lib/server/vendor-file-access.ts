@@ -10,6 +10,10 @@
  *     uploaded it. A document marked for the agency only is never opened here.
  *   partner-rfp-bids/{uploaderId}/{inboxId}/...    a bid attachment. Allowed for the person who uploaded
  *     it, and for a colleague in the company whose request for proposal it answers.
+ *   rfp-guest-uploads/{token}/...                  an attachment sent before the vendor had an account.
+ *     Allowed once that guest link was joined to a request addressed to the caller's company.
+ *   partner-documents/{uploaderId}/...             a vendor's own paper, such as its certificate of
+ *     insurance. Allowed for the person who uploaded it.
  *
  * A project document is found by its path, and EVERY row naming that path must be one the caller may
  * open. A vendor may add document rows to a project it works on, so one row in its favour proves
@@ -38,7 +42,7 @@ type DocumentRow = {
 type Caller = {
   /** The caller's signed-in client. */
   session: SupabaseClient
-  /** Reads document rows only. */
+  /** Reads document rows, and which request a guest link was joined to. Nothing else. */
   service: SupabaseClient
   userId: string
   /** From resolveCallerOrgIds(). */
@@ -50,7 +54,28 @@ export async function vendorFileDecision(caller: Caller, ref: StoredBlobRef): Pr
   const [folder, second, third] = ref.segments
   if (folder === "projects" && ref.segments.length >= 3) return projectDocument(caller, ref)
   if (folder === "partner-rfp-bids" && ref.segments.length >= 4) return bidAttachment(caller, second, third)
+  if (folder === "rfp-guest-uploads" && ref.segments.length >= 3) return guestAttachment(caller, second)
+  if (folder === "partner-documents" && ref.segments.length >= 3) return second === caller.userId ? "allowed" : "refused"
   return "unknown_kind"
+}
+
+async function guestAttachment(caller: Caller, token: string): Promise<FileDecision> {
+  if (caller.orgIds.length === 0) return "refused"
+  const { data: link, error } = await caller.service
+    .from("rfp_magic_tokens")
+    .select("attached_inbox_id")
+    .eq("token", token)
+    .maybeSingle()
+  if (error) throw new Error(`guest link lookup failed: ${error.code ?? "unknown"}`)
+  if (!link?.attached_inbox_id) return "refused"
+  const { data: inbox, error: inboxErr } = await caller.session
+    .from("partner_rfp_inbox")
+    .select("id")
+    .eq("id", link.attached_inbox_id)
+    .in("vendor_org_id", [...caller.orgIds])
+    .maybeSingle()
+  if (inboxErr) throw new Error(`inbox lookup failed: ${inboxErr.code ?? "unknown"}`)
+  return inbox ? "allowed" : "refused"
 }
 
 async function projectDocument(caller: Caller, ref: StoredBlobRef): Promise<FileDecision> {

@@ -91,7 +91,9 @@ unchanged, and nothing left mentions the run. Do not run another scenario comman
 **`pnpm scenario:show`** (no network) lists the runs still on staging, the sign-in addresses and the
 file that holds the passwords.
 
-`smoke --only invitation` sets up the first stage and runs that one group of checks, at the same time.
+`smoke --only <group>` sets up the first stage and runs that one group of checks, at the same time. The
+groups are `ONLY_GROUPS` in `scripts/scenario/scenario.ts`: `invitation`, and `files` (who may open each
+kind of file, and who may not).
 
 `create`, `trace` and `smoke` can run side by side: each makes its own accounts.
 

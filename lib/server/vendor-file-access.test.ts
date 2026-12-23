@@ -78,7 +78,18 @@ async function decide(path: string, opts: { docs?: Row[]; awarded?: boolean; org
     opts.awarded ? [PROJECT] : [],
     opts.failing ?? null
   )
-  const service = client({ project_documents: opts.docs ?? [] }, [], opts.failing ?? null)
+  const service = client(
+    {
+      project_documents: opts.docs ?? [],
+      rfp_magic_tokens: [
+        { token: "joined", attached_inbox_id: MY_INBOX },
+        { token: "not-joined", attached_inbox_id: null },
+        { token: "theirs", attached_inbox_id: OTHER_INBOX },
+      ],
+    },
+    [],
+    opts.failing ?? null
+  )
   return vendorFileDecision({ session, service, userId: ME, orgIds: (opts.orgs ?? [MY_ORG]) as unknown as Args[0]["orgIds"] }, ref)
 }
 
@@ -112,9 +123,14 @@ async function main() {
   check("another company's person, our request", await decide(`partner-rfp-bids/${STRANGER}/${MY_INBOX}/1-bid.pdf`), "refused")
   check("a colleague's, on another company's request", await decide(`partner-rfp-bids/${COLLEAGUE}/${OTHER_INBOX}/1-bid.pdf`), "refused")
 
-  for (const path of [`agency-library/${ME}/1-a.pdf`, `rfp-guest-uploads/fictional/a.pdf`, `partner-documents/${ME}/a.pdf`]) {
-    check(`not a kind this route opens: ${path}`, await decide(path), "unknown_kind")
-  }
+  check("sent as a guest, now joined to my company's request", await decide("rfp-guest-uploads/joined/a.pdf"), "allowed")
+  check("sent as a guest, not joined to a request yet", await decide("rfp-guest-uploads/not-joined/a.pdf"), "refused")
+  check("another company's, sent as a guest", await decide("rfp-guest-uploads/theirs/a.pdf"), "refused")
+  check("a guest link that does not exist", await decide("rfp-guest-uploads/fictional/a.pdf"), "refused")
+  check("my own certificate", await decide(`partner-documents/${ME}/coi/1-a.pdf`), "allowed")
+  check("somebody else's certificate", await decide(`partner-documents/${STRANGER}/coi/1-a.pdf`), "refused")
+
+  check("not a kind this route opens: the agency's library", await decide(`agency-library/${ME}/1-a.pdf`), "unknown_kind")
   for (const failing of ["project_documents", "project_assignments"]) {
     await assert.rejects(decide(mine, { docs: [onMine], failing }))
     passed++

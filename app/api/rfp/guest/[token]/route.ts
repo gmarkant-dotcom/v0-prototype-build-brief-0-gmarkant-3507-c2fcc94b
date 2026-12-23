@@ -17,6 +17,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { escapeLikePattern, exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
+import { guestReferenceMaterials } from "@/lib/server/guest-file-access"
 import { unwrapOne } from "@/lib/org-contact"
 
 export const dynamic = "force-dynamic"
@@ -250,28 +251,6 @@ function guestTokenView(row: GuestTokenRow) {
     response_deadline: row.response_deadline ?? null,
     close_bidding_at_deadline: row.close_bidding_at_deadline ?? null,
   }
-}
-
-/** Reference materials: only the three keys the screen renders, from either stored shape. */
-function guestReferenceMaterials(raw: unknown): { type: string; label: string; url: string }[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === "object" && Array.isArray((raw as { materials?: unknown }).materials)
-      ? ((raw as { materials: unknown[] }).materials)
-      : []
-  const out: { type: string; label: string; url: string }[] = []
-  for (const item of list) {
-    if (!item || typeof item !== "object") continue
-    const m = item as Record<string, unknown>
-    const url = typeof m.url === "string" ? m.url : ""
-    if (!url) continue
-    out.push({
-      type: m.type === "file" ? "file" : "link",
-      label: typeof m.label === "string" ? m.label : "",
-      url,
-    })
-  }
-  return out
 }
 
 /** The submitted bid, minus its row id and updated_at, which the screen never reads. */

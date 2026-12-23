@@ -42,9 +42,11 @@ interface ReferenceMaterialsInputProps {
    *  agency can see, reorder and remove them like anything else they attached. Idempotent by
    *  URL: re-selecting the same client, or re-rendering, adds nothing twice. */
   seedMaterials?: ReferenceMaterial[]
+  /** "request": the request goes to vendors with accounts too, who are not shown these files. */
+  audience?: "guests" | "request"
 }
 
-export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMaterials }: ReferenceMaterialsInputProps) {
+export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMaterials, audience = "guests" }: ReferenceMaterialsInputProps) {
   const [items, setItems] = useState<InternalItem[]>([])
   const [linkUrl, setLinkUrl] = useState("")
   const [linkLabel, setLinkLabel] = useState("")
@@ -156,7 +158,9 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
       <div>
         <div className="font-display font-bold text-sm text-foreground">Reference Materials</div>
         <p className="font-mono text-2xs text-foreground-muted mt-0.5">
-          Add files or links to share context with vendors.
+          {audience === "request"
+            ? "Vendors who answer through a guest link can open these. Vendors who answer in their own Ligament account do not see them yet, so put what they need in the request itself."
+            : "Add files or links for the vendor to open from the request."}
         </p>
       </div>
 
@@ -219,7 +223,7 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
                 <div className="flex-1 min-w-0">
                   <div className="font-display font-bold text-sm text-foreground truncate">{item.label}</div>
                   <div className="font-mono text-2xs text-foreground-muted truncate">
-                    {item.uploading ? "Uploading…" : item.url}
+                    {item.uploading ? "Uploading…" : item.type === "file" ? "File" : item.url}
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

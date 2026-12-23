@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { Camera, Loader2, Upload, Zap } from "lucide-react"
+import { Camera, Loader2, Zap } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
@@ -158,9 +158,7 @@ export default function PartnerProfilePage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [companyLogoUrl, setCompanyLogoUrl] = useState("")
   const [uploadingLogo, setUploadingLogo] = useState(false)
-  const [isUploadingReel, setIsUploadingReel] = useState(false)
   const [reelUrl, setReelUrl] = useState("")
-  const [isUploadingCapabilitiesOverview, setIsUploadingCapabilitiesOverview] = useState(false)
   const [capabilitiesOverviewUrl, setCapabilitiesOverviewUrl] = useState("")
   const [workExamples, setWorkExamples] = useState<WorkExampleItem[]>([])
   const [showAddWorkExample, setShowAddWorkExample] = useState(false)
@@ -169,7 +167,6 @@ export default function PartnerProfilePage() {
     url: "",
     file_url: "",
   })
-  const [uploadingWorkExampleId, setUploadingWorkExampleId] = useState<string | null>(null)
   const [activePartnershipOptions, setActivePartnershipOptions] = useState<ActivePartnershipOption[]>([])
   const [partnershipContextById, setPartnershipContextById] = useState<Record<string, PartnershipContextForm>>({})
   const [selectedPartnershipId, setSelectedPartnershipId] = useState("")
@@ -177,9 +174,6 @@ export default function PartnerProfilePage() {
   const [contextSaved, setContextSaved] = useState(false)
   const locationInputRef = useRef<HTMLInputElement>(null)
   const autocompleteRef = useRef<any>(null)
-  const reelInputRef = useRef<HTMLInputElement>(null)
-  const capabilitiesInputRef = useRef<HTMLInputElement>(null)
-  const newWorkExampleInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const ensurePartnerAuth = async () => {
@@ -471,33 +465,6 @@ export default function PartnerProfilePage() {
     }
   }
 
-  const handleReelUpload = async (file: File) => {
-    setIsUploadingReel(true)
-    setUploadError(null)
-    try {
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("folder", "partner-reels")
-
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}))
-        throw new Error(payload?.error || "Upload failed")
-      }
-      const result = await response.json()
-      setReelUrl(result.url)
-    } catch (error) {
-      console.error("Upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
-    } finally {
-      setIsUploadingReel(false)
-    }
-  }
-
   const uploadLogo = async (file: File) => {
     setUploadingLogo(true)
     setUploadError(null)
@@ -516,57 +483,6 @@ export default function PartnerProfilePage() {
       setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
     } finally {
       setUploadingLogo(false)
-    }
-  }
-
-  const uploadProfileAsset = async (file: File, folder: string): Promise<string> => {
-    const uploadData = new FormData()
-    uploadData.append("file", file)
-    uploadData.append("folder", folder)
-
-    const response = await fetch("/api/upload", {
-      method: "POST",
-      body: uploadData,
-    })
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}))
-      throw new Error(payload?.error || "Upload failed")
-    }
-    const result = await response.json()
-    return String(result.url || "")
-  }
-
-  const handleCapabilitiesOverviewUpload = async (file: File) => {
-    setIsUploadingCapabilitiesOverview(true)
-    setUploadError(null)
-    try {
-      const url = await uploadProfileAsset(file, "partner-capabilities-overview")
-      setCapabilitiesOverviewUrl(url)
-    } catch (error) {
-      console.error("Capabilities overview upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
-    } finally {
-      setIsUploadingCapabilitiesOverview(false)
-    }
-  }
-
-  const handleWorkExampleFileUpload = async (workExampleId: string, file: File) => {
-    setUploadingWorkExampleId(workExampleId)
-    setUploadError(null)
-    try {
-      const url = await uploadProfileAsset(file, "partner-work-examples")
-      if (workExampleId === "__new__") {
-        setNewWorkExample((prev) => ({ ...prev, file_url: url }))
-      } else {
-        setWorkExamples((prev) =>
-          prev.map((w) => (w.id === workExampleId ? { ...w, file_url: url } : w)),
-        )
-      }
-    } catch (error) {
-      console.error("Work example upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
-    } finally {
-      setUploadingWorkExampleId(null)
     }
   }
 
@@ -1459,7 +1375,7 @@ export default function PartnerProfilePage() {
           <div className="space-y-6">
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
-                Primary Reel URL or Upload
+                Link to your reel
               </label>
               <div className="flex gap-2">
                 <Input
@@ -1469,37 +1385,6 @@ export default function PartnerProfilePage() {
                   placeholder="https://vimeo.com/your-reel"
                   className="border-vendor-border flex-1 text-vendor-foreground placeholder:text-vendor-muted"
                 />
-                <div className="relative">
-                  <input
-                    type="file"
-                    ref={reelInputRef}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) handleReelUpload(file)
-                    }}
-                    accept="video/*"
-                    className="sr-only"
-                  />
-                  <Button
-                    type="button"
-                    variant="vendor-outline"
-                    onClick={() => reelInputRef.current?.click()}
-                    disabled={isUploadingReel}
-                    className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
-                  >
-                    {isUploadingReel ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Uploading...
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-4 h-4 mr-2" />
-                        Upload Video
-                      </>
-                    )}
-                  </Button>
-                </div>
               </div>
             </div>
 
@@ -1508,44 +1393,16 @@ export default function PartnerProfilePage() {
                 Capabilities Overview
               </label>
               <p className="text-sm text-vendor-muted-strong mb-2">
-                Upload a PDF or document that summarizes your capabilities.
+                A link to a document that summarizes what you do.
               </p>
               <div className="flex gap-2">
                 <Input
                   value={capabilitiesOverviewUrl}
                   onChange={(e) => setCapabilitiesOverviewUrl(e.target.value)}
-                  placeholder="Capabilities overview file URL"
+                  type="url"
+                  placeholder="https://example.com/capabilities.pdf"
                   className="border-vendor-border flex-1 text-vendor-foreground placeholder:text-vendor-muted"
                 />
-                <input
-                  type="file"
-                  ref={capabilitiesInputRef}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) handleCapabilitiesOverviewUpload(file)
-                  }}
-                  accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.rtf,.key"
-                  className="sr-only"
-                />
-                <Button
-                  type="button"
-                  variant="vendor-outline"
-                  onClick={() => capabilitiesInputRef.current?.click()}
-                  disabled={isUploadingCapabilitiesOverview}
-                  className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
-                >
-                  {isUploadingCapabilitiesOverview ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-4 h-4 mr-2" />
-                      Upload File
-                    </>
-                  )}
-                </Button>
               </div>
             </div>
 
@@ -1577,43 +1434,6 @@ export default function PartnerProfilePage() {
                       placeholder="https://example.com/work-item"
                       className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
                     />
-                    <div className="flex gap-2">
-                      <Input
-                        value={newWorkExample.file_url}
-                        onChange={(e) => setNewWorkExample((prev) => ({ ...prev, file_url: e.target.value }))}
-                        placeholder="Uploaded file URL (optional)"
-                        className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted flex-1"
-                      />
-                      <input
-                        type="file"
-                        ref={newWorkExampleInputRef}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0]
-                          if (file) handleWorkExampleFileUpload("__new__", file)
-                        }}
-                        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.rtf,.key"
-                        className="sr-only"
-                      />
-                      <Button
-                        type="button"
-                        variant="vendor-outline"
-                        onClick={() => newWorkExampleInputRef.current?.click()}
-                        disabled={uploadingWorkExampleId === "__new__"}
-                        className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
-                      >
-                        {uploadingWorkExampleId === "__new__" ? (
-                          <>
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                            Uploading...
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="w-4 h-4 mr-2" />
-                            Upload
-                          </>
-                        )}
-                      </Button>
-                    </div>
                     <div className="flex gap-2">
                       <Button
                         type="button"
@@ -1661,7 +1481,8 @@ export default function PartnerProfilePage() {
                         placeholder="URL"
                         className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
                       />
-                      <div className="flex gap-2">
+                      {/* Only for examples saved with a second link; new ones have the one above. */}
+                      {example.file_url ? (
                         <Input
                           value={example.file_url}
                           onChange={(e) =>
@@ -1669,41 +1490,10 @@ export default function PartnerProfilePage() {
                               prev.map((w) => (w.id === example.id ? { ...w, file_url: e.target.value } : w)),
                             )
                           }
-                          placeholder="Uploaded file URL (optional)"
-                          className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted flex-1"
+                          aria-label="Second link"
+                          className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
                         />
-                        <input
-                          id={`work-example-file-${example.id}`}
-                          type="file"
-                          className="sr-only"
-                          accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.rtf,.key"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0]
-                            if (file) handleWorkExampleFileUpload(example.id, file)
-                          }}
-                        />
-                        <Button
-                          type="button"
-                          variant="vendor-outline"
-                          className="border-vendor-border text-vendor-foreground hover:bg-vendor-background"
-                          disabled={uploadingWorkExampleId === example.id}
-                          onClick={() =>
-                            (document.getElementById(`work-example-file-${example.id}`) as HTMLInputElement | null)?.click()
-                          }
-                        >
-                          {uploadingWorkExampleId === example.id ? (
-                            <>
-                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                              Uploading...
-                            </>
-                          ) : (
-                            <>
-                              <Upload className="w-4 h-4 mr-2" />
-                              Upload
-                            </>
-                          )}
-                        </Button>
-                      </div>
+                      ) : null}
                       <div className="flex justify-end">
                         <Button
                           type="button"

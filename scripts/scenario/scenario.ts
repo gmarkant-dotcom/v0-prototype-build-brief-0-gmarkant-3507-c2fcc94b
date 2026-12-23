@@ -14,6 +14,7 @@ import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
 import { IDENTITY_CHECKS } from "./identity-checks"
+import { FILE_CHECKS } from "./file-checks"
 import { INVITATION_CHECKS } from "./invitation-checks"
 import { SECURITY_CHECKS } from "./security-checks"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
@@ -1480,12 +1481,13 @@ export const SCENARIO: Stage[] = [
       ...IDENTITY_CHECKS,
       ...SECURITY_CHECKS,
       ...INVITATION_CHECKS,
+      ...FILE_CHECKS,
     ],
   },
 ]
 
 /** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
-export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS }
+export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS }
 
 export function stagesUpTo(stage: StageName): Stage[] {
   const idx = STAGES.indexOf(stage)

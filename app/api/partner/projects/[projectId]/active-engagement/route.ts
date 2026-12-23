@@ -287,7 +287,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
       const pkg = await latestPackage(projectId, partnershipId)
       const rawDocs = pkg?.onboarding_package_documents
       const docs = (rawDocs || []).slice().sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0))
-      const onboardingDocuments = docs.map((d) => ({ label: d.label, url: d.url }))
+      // Never the stored address: files are private, so it opens for nobody. This route checks and streams.
+      const onboardingDocuments = docs.map((d) => ({ label: d.label, url: `/api/partner/onboarding/file?documentId=${d.id}` }))
 
       const forAssignment = responsesForAssignment(responses, projectId, partnershipId, user.id)
 

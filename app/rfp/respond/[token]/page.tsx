@@ -18,7 +18,7 @@ import { buildBidTimeline } from "@/lib/bid-timeline"
 import { SwitchAccountButton } from "@/components/switch-account-button"
 import { readJourney, withJourney } from "@/lib/auth-journey"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
-import { isVercelBlobStorageUrl, parseGuestUploadBlobPathFromUrl } from "@/lib/vercel-blob-url"
+import { isVercelBlobStorageUrl } from "@/lib/vercel-blob-url"
 import { formatBudgetForDisplay, formatTimelineForDisplay, parseBudgetProposal, currencySymbolFor, BUDGET_CURRENCY_OPTIONS } from "@/lib/rfp-response-fields"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import type { ReferenceMaterial } from "@/components/reference-materials-input"
@@ -186,7 +186,7 @@ function labelFromUrl(url: string): string {
 /** Guest RFP bid uploads are stored as private blobs - route them through the
  *  token-validated guest file proxy instead of linking the raw blob URL directly. */
 function guestAttachmentHref(token: string, url: string): string {
-  if (isVercelBlobStorageUrl(url) && parseGuestUploadBlobPathFromUrl(url)) {
+  if (isVercelBlobStorageUrl(url)) {
     return `/api/rfp/guest/file?token=${encodeURIComponent(token)}&url=${encodeURIComponent(url)}`
   }
   return url
@@ -989,7 +989,7 @@ export default function GuestRfpRespondPage() {
                   {referenceMaterials.map((material, i) => (
                     <a
                       key={`${material.url}-${i}`}
-                      href={material.url}
+                      href={guestAttachmentHref(token, material.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-3 p-3 rounded-lg border border-border/40 bg-white/5 hover:border-accent/40 transition-colors"
