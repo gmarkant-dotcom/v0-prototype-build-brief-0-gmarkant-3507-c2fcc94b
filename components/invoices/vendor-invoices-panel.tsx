@@ -354,7 +354,7 @@ function InvoiceForm({
         <label className={label} htmlFor={`${id}-file`}>
           Invoice file
         </label>
-        <input id={`${id}-file`} ref={file} type="file" accept={ACCEPT} className="block w-full text-sm text-vendor-foreground" />
+        <input id={`${id}-file`} ref={file} type="file" accept={ACCEPT} className="block w-full text-sm text-vendor-foreground file:mr-3 file:rounded-md file:border file:border-solid file:border-vendor-border file:bg-vendor-surface file:px-3 file:py-1.5 file:text-sm file:text-vendor-foreground" />
         <p className="text-xs text-vendor-muted mt-1">
           One {UPLOAD_TYPES_TEXT} file, up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB.
         </p>
