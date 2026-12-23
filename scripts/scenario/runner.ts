@@ -16,7 +16,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { Actor, Api, type ApiResult } from "./actors"
 import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
-import { addIds, loadManifest, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
+import { addIds, loadManifest, loadSecrets, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
 import { checkBlobStore, checkTarget } from "./safety"
 import { ACTORS, fixtures, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
@@ -114,35 +114,42 @@ function readCaptured(dir: string | null, runId: string): Captured[] | null {
     .filter((e) => e.recipients.some((r) => r.address.includes(runId)))
 }
 
-/** Account creation (service role use #1). */
+type PersonDef = { key: string; label: string; side: "agency" | "vendor"; fullName: string; company: string }
+
+/** One account, made as sign-up makes it (service role use #1). Its ids are recorded the moment they exist. */
+async function createAccount(service: SupabaseClient, m: Manifest, def: PersonDef, email: string): Promise<{ actor: Actor; password: string }> {
+  const password = crypto.randomBytes(18).toString("base64url")
+  const { data, error } = await service.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { role: def.side === "vendor" ? "partner" : "agency", full_name: def.fullName, company_name: def.company },
+  })
+  if (error || !data.user) throw new Error(`Could not create ${def.label}: ${error?.message}`)
+  m.userIds.push(data.user.id)
+  saveManifest(m)
+  const actor = new Actor({ key: def.key, label: def.label, side: def.side, email, password })
+  actor.userId = data.user.id
+  const { data: mem, error: memErr } = await service.from("org_members").select("org_id, role").eq("user_id", data.user.id)
+  if (memErr || !mem?.length) throw new Error(`${def.label} has no organization after sign-up: handle_new_user() did not run (${memErr?.message ?? "no row"})`)
+  actor.ownOrgId = mem[0].org_id as string
+  actor.orgId = actor.ownOrgId
+  m.orgIds.push(actor.ownOrgId)
+  saveManifest(m)
+  return { actor, password }
+}
+
+/** The five accounts of the scenario. */
 async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: Manifest): Promise<Record<ActorKey, Actor>> {
   const actors = {} as Record<ActorKey, Actor>
   const secrets: Record<string, string> = {}
   // All five at once. Every id is recorded the moment it exists, and all five are waited for even
   // when one fails, so clean can always find what was made.
   const createOne = async (def: (typeof ACTORS)[number]): Promise<void> => {
-    const email = actorEmail(cfg.testEmailBase!, m.runId, def.key)
-    const password = crypto.randomBytes(18).toString("base64url")
+    const { actor, password } = await createAccount(service, m, def, actorEmail(cfg.testEmailBase!, m.runId, def.key))
     secrets[def.key] = password
-    const { data, error } = await service.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { role: def.side === "vendor" ? "partner" : "agency", full_name: def.fullName, company_name: def.company },
-    })
-    if (error || !data.user) throw new Error(`Could not create ${def.label}: ${error?.message}`)
-    m.userIds.push(data.user.id)
-    saveManifest(m)
-    const actor = new Actor({ key: def.key, label: def.label, side: def.side, email, password })
-    actor.userId = data.user.id
-    const { data: mem, error: memErr } = await service.from("org_members").select("org_id, role").eq("user_id", data.user.id)
-    if (memErr || !mem?.length) throw new Error(`${def.label} has no organization after sign-up: handle_new_user() did not run (${memErr?.message ?? "no row"})`)
-    actor.ownOrgId = mem[0].org_id as string
-    actor.orgId = actor.ownOrgId
-    m.orgIds.push(actor.ownOrgId)
     actors[def.key] = actor
     saveSecrets(m.runId, secrets)
-    saveManifest(m)
   }
   const made = await Promise.allSettled(ACTORS.map(createOne))
   for (const r of made) if (r.status === "rejected") throw r.reason
@@ -240,6 +247,23 @@ export async function runScenario(mode: Mode, stage: StageName): Promise<RunOutc
       console.log(`  repair: ${text}`)
     },
     emails: () => readCaptured(pre.captureDir, runId),
+    testAddress(suffix) {
+      const address = actorEmail(cfg.testEmailBase!, runId, suffix)
+      if (decideRecipient(address, cfg.emailAllow, []) !== "allow") throw new Error(`Test address ${address} is not on SCENARIO_EMAIL_ALLOW.`)
+      return address
+    },
+    async addVendor(suffix, fullName, company) {
+      const def = { key: suffix, label: `Vendor ${suffix}`, side: "vendor" as const, fullName, company }
+      const { actor, password } = await createAccount(service, m, def, this.testAddress(suffix))
+      saveSecrets(runId, { ...loadSecrets(runId), [suffix]: password })
+      await actor.signIn(cfg)
+      return actor
+    },
+    async attemptAs(actor, method, p, body, opts) {
+      const res = await api.call(actor, method, p, body, opts)
+      checkStop()
+      return res
+    },
   }
 
   for (const s of stagesUpTo(stage)) {

@@ -19,6 +19,10 @@ export type ApiResult = {
   ok: boolean
   json: any
   text: string
+  /** Where a redirect goes. Redirects are never followed. */
+  location: string | null
+  /** The cookies the answer sets, as sent. */
+  setCookies: string[]
 }
 
 export type CallLog = { actor: string; method: string; path: string; status: number; ms: number }
@@ -84,10 +88,12 @@ export class Api {
     private readonly bypassSecret?: string
   ) {}
 
-  async call(actor: Actor | null, method: string, path: string, body?: unknown): Promise<ApiResult> {
+  /** `extraCookies` are sent beside the actor's own session. `logPath` replaces the path in the saved call log. */
+  async call(actor: Actor | null, method: string, path: string, body?: unknown, opts: { extraCookies?: string[]; logPath?: string } = {}): Promise<ApiResult> {
     const started = Date.now()
     const headers: Record<string, string> = { origin: this.baseUrl }
-    if (actor) headers.cookie = actor.cookieHeader()
+    const cookies = [...(actor ? [actor.cookieHeader()] : []), ...(opts.extraCookies ?? [])]
+    if (cookies.length) headers.cookie = cookies.join("; ")
     if (this.bypassSecret) headers["x-vercel-protection-bypass"] = this.bypassSecret
     let payload: BodyInit | undefined
     if (body instanceof FormData) {
@@ -104,7 +110,7 @@ export class Api {
     } catch {
       json = null
     }
-    this.log.push({ actor: actor?.key ?? "anonymous", method, path, status: res.status, ms: Date.now() - started })
-    return { status: res.status, ok: res.ok, json, text }
+    this.log.push({ actor: actor?.key ?? "anonymous", method, path: opts.logPath ?? path, status: res.status, ms: Date.now() - started })
+    return { status: res.status, ok: res.ok, json, text, location: res.headers.get("location"), setCookies: res.headers.getSetCookie() }
   }
 }
