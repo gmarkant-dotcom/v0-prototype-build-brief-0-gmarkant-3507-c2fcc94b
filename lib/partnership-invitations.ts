@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { OrgId } from "@/lib/entitlements"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 /**
  * What the call resolved to, for a caller that needs to point at the row afterwards.
@@ -55,13 +56,14 @@ export async function markPartnershipInvited(
     existingVendorOrgId = (data as { vendor_org_id: string | null } | null)?.vendor_org_id ?? null
   }
   if (!existingId) {
-    const { data } = await supabase
+    const { data: byEmail } = await supabase
       .from("partnerships")
-      .select("id, vendor_org_id")
+      .select("id, vendor_org_id, partner_email")
       .eq("lead_org_id", agencyId)
-      .ilike("partner_email", email)
+      .ilike("partner_email", exactEmailIlike(email))
       .limit(1)
       .maybeSingle()
+    const data = sameEmail(byEmail?.partner_email as string | null | undefined, email) ? byEmail : null
     existingId = (data as { id: string } | null)?.id ?? null
     existingVendorOrgId = (data as { vendor_org_id: string | null } | null)?.vendor_org_id ?? null
   }

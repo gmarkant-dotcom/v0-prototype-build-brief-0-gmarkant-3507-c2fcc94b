@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { notifyPartnershipInvitation, notifyPartnershipAccepted } from '@/lib/notifications'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { POOL_INVITE_NOT_EMAILED } from '@/lib/email-outcome-copy'
-import { exactEmailIlike, hasLigamentAccount } from '@/lib/server/account-existence'
+import { hasLigamentAccount } from '@/lib/server/account-existence'
+import { exactEmailIlike, sameEmail } from '@/lib/email-match'
 import { resolveVendorOrgId } from '@/lib/server/vendor-org'
 import { decidePoolInvite, type PoolInviteRow } from '@/lib/pool-invite'
 import { reinviteVendor, type ReinviteFrom } from '@/lib/server/reinvite-vendor'
@@ -291,12 +292,14 @@ export async function GET(request: NextRequest) {
       // Also get partnerships by email (for invitations sent before account creation)
       let byEmailData: typeof byId = []
       if (partnerProfile?.email) {
-        const { data: byEmail, error: byEmailError } = await supabase
+        const { data: byEmailRows, error: byEmailError } = await supabase
           .from('partnerships')
           .select('*')
-          .ilike('partner_email', partnerProfile.email.trim())
+          .ilike('partner_email', exactEmailIlike(partnerProfile.email))
           .is('vendor_org_id', null) // Only get unclaimed email invitations
           .order('created_at', { ascending: false })
+        // The read only narrows. Only an invitation sent to this exact address is shown or claimed.
+        const byEmail = (byEmailRows ?? []).filter((row) => sameEmail(row.partner_email, partnerProfile.email))
 
         if (byEmailError) {
           console.error('[api] GET /partnerships partner branch ilike partner_email query failed', {
@@ -306,7 +309,7 @@ export async function GET(request: NextRequest) {
             message: byEmailError.message,
             code: byEmailError.code,
           })
-        } else if (byEmail && byEmail.length > 0) {
+        } else if (byEmail.length > 0) {
           byEmailData = byEmail
 
           // 079 GHOST CLAIM. This wrote `vendor_org_id: user.id`, which is a USER id in a
@@ -546,7 +549,7 @@ export async function POST(request: NextRequest) {
       const { data: partnerByEmail, error: partnerLookupErr } = await supabase
         .from('profiles')
         .select('id, email')
-        .ilike('email', partnerEmail)
+        .ilike('email', exactEmailIlike(partnerEmail))
         .maybeSingle()
 
       if (partnerLookupErr) {
@@ -558,7 +561,7 @@ export async function POST(request: NextRequest) {
         })
         return NextResponse.json({ error: 'Failed to look up vendor' }, { status: 500 })
       }
-      partner = partnerByEmail
+      partner = sameEmail(partnerByEmail?.email, partnerEmail) ? partnerByEmail : null
     }
 
     // There is deliberately no check on the invitee's `profiles.role` here. There used to be

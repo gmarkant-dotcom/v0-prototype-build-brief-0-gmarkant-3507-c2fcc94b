@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { OrgId } from "@/lib/entitlements"
 import { notifyPartnershipAccepted } from "@/lib/notifications"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 export type PartnershipResolution = { partnershipId: string } | { error: string }
 
@@ -8,6 +9,33 @@ export type PartnershipResolution = { partnershipId: string } | { error: string 
  *  claim-and-activate branches below must leave its status alone. */
 function isEndedByAgency(status: string | null | undefined): boolean {
   return status === "suspended" || status === "terminated"
+}
+
+type MatchingRow = { id: string; vendor_org_id: string | null; status: string | null }
+
+/** One of this agency's partnership rows for this vendor: by the vendor's organization first, then
+ *  by the exact address. Two queries rather than one filter written as text, so the address is never
+ *  read as a pattern or as part of the filter. */
+async function findMatchingRow(
+  supabase: SupabaseClient,
+  agencyId: OrgId,
+  vendorOrgId: OrgId | null,
+  email: string | null
+): Promise<{ row: MatchingRow | null; error: string | null }> {
+  const agencyRows = () =>
+    supabase.from("partnerships").select("id, vendor_org_id, status, partner_email").eq("lead_org_id", agencyId)
+  if (vendorOrgId) {
+    const { data, error } = await agencyRows().eq("vendor_org_id", vendorOrgId).limit(1)
+    if (error) return { row: null, error: error.message }
+    if (data?.[0]) return { row: data[0] as unknown as MatchingRow, error: null }
+  }
+  if (email) {
+    const { data, error } = await agencyRows().ilike("partner_email", exactEmailIlike(email)).limit(1)
+    if (error) return { row: null, error: error.message }
+    const row = data?.[0]
+    if (row && sameEmail(row.partner_email as string | null, email)) return { row: row as unknown as MatchingRow, error: null }
+  }
+  return { row: null, error: null }
 }
 
 /**
@@ -73,22 +101,11 @@ export async function resolvePartnershipForAward(
   // c. Any other row matching vendor_org_id or email (ghost/discovered, or claimed-but-still-
   // pending from the passive bid-submission auto-add flow, which never activates status on
   // its own) - claim and activate it.
-  const orParts: string[] = []
-  if (partnerIdForResolution) orParts.push(`vendor_org_id.eq.${partnerIdForResolution}`)
-  if (normalizedEmail) orParts.push(`partner_email.ilike.${normalizedEmail}`)
-  let existingRow: { id: string; vendor_org_id: string | null; status?: string | null } | null = null
-  if (orParts.length > 0) {
-    const { data: rows, error: findErr } = await supabase
-      .from("partnerships")
-      .select("id, vendor_org_id, status")
-      .eq("lead_org_id", agencyId)
-      .or(orParts.join(","))
-      .limit(1)
-    if (findErr) {
-      return { error: findErr.message }
-    }
-    existingRow = (rows && rows[0]) || null
+  const found = await findMatchingRow(supabase, agencyId, partnerIdForResolution, normalizedEmail)
+  if (found.error) {
+    return { error: found.error }
   }
+  const existingRow = found.row
 
   if (existingRow && isEndedByAgency(existingRow.status)) {
     // SUSPENDED AND TERMINATED ARE NOT A STATE TO CLAIM AND ACTIVATE. This branch exists for a
@@ -130,18 +147,12 @@ export async function resolvePartnershipForAward(
   // d. Create - re-check immediately before inserting to close the race window against a
   // concurrent award/claim (e.g. a double-click, or the same vendor being claimed elsewhere
   // between the lookup above and this insert).
-  if (orParts.length > 0) {
-    const { data: recheckRows, error: recheckErr } = await supabase
-      .from("partnerships")
-      .select("id, vendor_org_id, status")
-      .eq("lead_org_id", agencyId)
-      .or(orParts.join(","))
-      .limit(1)
+  {
+    const { row: recheckRow, error: recheckErr } = await findMatchingRow(supabase, agencyId, partnerIdForResolution, normalizedEmail)
     if (recheckErr) {
-      return { error: recheckErr.message }
+      return { error: recheckErr }
     }
-    const recheckRow = recheckRows && recheckRows[0]
-    if (recheckRow && isEndedByAgency(recheckRow.status as string | null | undefined)) {
+    if (recheckRow && isEndedByAgency(recheckRow.status)) {
       return { partnershipId: recheckRow.id as string }
     }
     if (recheckRow) {

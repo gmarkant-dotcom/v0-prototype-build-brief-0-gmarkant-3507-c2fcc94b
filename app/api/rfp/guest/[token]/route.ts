@@ -14,7 +14,7 @@ import { selectVendorResponse } from "@/lib/server/rfp-response-private"
 import { validateTermsDisclosure } from "@/lib/terms-disclosure"
 import { notifyBidSubmitted } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
-import { exactEmailIlike } from "@/lib/server/account-existence"
+import { escapeLikePattern, exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { buildGuestBidContent } from "@/lib/guest-bid-row"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 
@@ -69,13 +69,15 @@ async function classifyGuestVendorForPool(
     if (!existingPartnership) {
       const byEmail = await supabase
         .from("partnerships")
-        .select("id, vendor_org_id")
+        .select("id, vendor_org_id, partner_email")
         .eq("lead_org_id", agencyId)
-        .ilike("partner_email", vendorEmail)
+        .ilike("partner_email", exactEmailIlike(vendorEmail))
         .limit(1)
         .maybeSingle()
       if (byEmail.error) throw byEmail.error
-      existingPartnership = byEmail.data as { id: string; vendor_org_id: string | null } | null
+      existingPartnership = sameEmail(byEmail.data?.partner_email as string | null | undefined, vendorEmail)
+        ? (byEmail.data as { id: string; vendor_org_id: string | null })
+        : null
     }
 
     if (!existingPartnership) {
@@ -112,12 +114,12 @@ async function classifyGuestVendorForPool(
     if (domain) {
       const { data: domainMatch, error: domainErr } = await supabase
         .from("profiles")
-        .select("id")
-        .ilike("email", `%@${domain}`)
+        .select("id, email")
+        .ilike("email", `%@${escapeLikePattern(domain)}`)
         .limit(1)
         .maybeSingle()
       if (domainErr) throw domainErr
-      if (domainMatch?.id) {
+      if (domainMatch?.id && getEmailDomain((domainMatch.email as string | null) ?? "") === domain) {
         poolStatus = "domain_match_flagged"
         domainMatchProfileId = domainMatch.id as string
       }
@@ -130,13 +132,13 @@ async function classifyGuestVendorForPool(
   // lands in Discovered, not Invited.
   const { data: existingGhost, error: ghostLookupErr } = await supabase
     .from("partnerships")
-    .select("id")
+    .select("id, partner_email")
     .eq("lead_org_id", agencyId)
-    .ilike("partner_email", vendorEmail)
+    .ilike("partner_email", exactEmailIlike(vendorEmail))
     .limit(1)
     .maybeSingle()
   if (ghostLookupErr) throw ghostLookupErr
-  if (!existingGhost) {
+  if (!sameEmail(existingGhost?.partner_email as string | null | undefined, vendorEmail)) {
     const { error: insertErr } = await supabase.from("partnerships").insert({
       lead_org_id: agencyId,
       vendor_org_id: null,
@@ -436,11 +438,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       const vendorEmail = (tokenRow.vendor_email || "").trim().toLowerCase()
       const { data: matchedProfile } = await supabase
         .from("profiles")
-        .select("id")
+        .select("id, email")
         .ilike("email", exactEmailIlike(vendorEmail))
         .limit(1)
         .maybeSingle()
-      const is_existing_partner = Boolean(vendorEmail && matchedProfile?.id)
+      const is_existing_partner = Boolean(matchedProfile?.id) && sameEmail(matchedProfile?.email as string | null | undefined, vendorEmail)
       console.log("[api] success", { route, method: "GET", token, status: "submitted" })
       return NextResponse.json({
         status: "submitted",
@@ -625,12 +627,13 @@ export async function POST(req: Request) {
     const terms_disclosure = termsValidation.value
 
     const vendorEmail = (tokenRow.vendor_email || "").trim().toLowerCase()
-    const { data: matchedProfile, error: matchedProfileErr } = await supabase
+    const { data: profileRow, error: matchedProfileErr } = await supabase
       .from("profiles")
-      .select("id, company_name, full_name, display_name")
+      .select("id, email, company_name, full_name, display_name")
       .ilike("email", exactEmailIlike(vendorEmail))
       .limit(1)
       .maybeSingle()
+    const matchedProfile = sameEmail(profileRow?.email as string | null | undefined, vendorEmail) ? profileRow : null
     if (matchedProfileErr) {
       console.error("[api] failure", { route, method: "POST", code: 500, message: matchedProfileErr.message })
     }
@@ -942,13 +945,14 @@ export async function POST(req: Request) {
       // The partnership the classification above created or found, read back independently
       // rather than by widening classifyGuestVendorForPool()'s return type - it is what makes
       // the row reachable by the vendor on their own feed. Same key the classifier uses.
-      const { data: milestonePartnership } = await supabase
+      const { data: partnershipRow } = await supabase
         .from("partnerships")
-        .select("id")
+        .select("id, partner_email")
         .eq("lead_org_id", tokenRow.org_id)
-        .ilike("partner_email", vendorEmail)
+        .ilike("partner_email", exactEmailIlike(vendorEmail))
         .limit(1)
         .maybeSingle()
+      const milestonePartnership = sameEmail(partnershipRow?.partner_email as string | null | undefined, vendorEmail) ? partnershipRow : null
 
       await recordMilestone(supabase, {
         eventType: "bid.submit",

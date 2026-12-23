@@ -6,7 +6,8 @@
 import assert from "node:assert/strict"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { OrgId } from "./entitlements"
-import { exactEmailIlike, escapeLikePattern, normalizeEmail, sameEmail } from "./email-match"
+import { exactEmailIlike, escapeLikePattern, normalizeEmail, quotedFilterValue, sameEmail } from "./email-match"
+import { resolvePartnershipForAward } from "./award-partnership-resolution"
 import { attachMagicTokenToPartnerInbox, type MagicTokenForAttach } from "./magic-token-attach"
 import { claimAwardedGhostPartnershipsByEmail } from "./partnership-award-claim"
 
@@ -147,6 +148,20 @@ async function main() {
     const byId = Object.fromEntries(db.tables.partnerships.map((r) => [r.id, r.vendor_org_id]))
     check("own award claimed, the other person's left alone", byId, { own: VENDOR, other: null })
   }
+
+  // --- an award finds the vendor's own partnership row, by exact address -------------------------
+  {
+    const AGENCY = "agency-org" as unknown as OrgId
+    const db = fakeDatabase({
+      partnerships: [
+        { id: "other", lead_org_id: AGENCY, partner_email: "annaxlee@example.test", vendor_org_id: null, status: "terminated" },
+        { id: "own", lead_org_id: AGENCY, partner_email: "Anna_Lee@example.test", vendor_org_id: null, status: "terminated" },
+      ],
+    })
+    const params = { agencyId: AGENCY, partnerIdForResolution: null, vendorEmail: "anna_lee@example.test", vendorDisplayName: "Anna" }
+    check("award resolves to the exact address", await resolvePartnershipForAward(db.client, params), { partnershipId: "own" })
+  }
+  check("filter value quoted", quotedFilterValue('a"b\\c,d)@example.test'), '"a\\"b\\\\c,d)@example.test"')
 
   console.log(`email-match: ${passed} assertions passed`)
 }

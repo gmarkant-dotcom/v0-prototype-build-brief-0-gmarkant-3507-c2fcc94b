@@ -3,6 +3,7 @@ import type { OrgId } from "@/lib/entitlements"
 import { broadcastCuesPartnership } from "@/lib/feature-flags"
 import type { BroadcastCueNote } from "@/lib/broadcast-cue-shape"
 import { writePrivateNotes } from "@/lib/server/partnership-private-notes"
+import { quotedFilterValue } from "@/lib/email-match"
 
 /**
  * BROADCASTING AN RFP CUES AN INVITATION TO PARTNER. It does not create the partnership.
@@ -166,7 +167,7 @@ export async function cuePartnershipInvitations(
     .or(
       [
         orgIds.length > 0 ? `vendor_org_id.in.(${orgIds.join(",")})` : null,
-        emails.length > 0 ? `partner_email.in.(${emails.map((e) => `"${e}"`).join(",")})` : null,
+        emails.length > 0 ? `partner_email.in.(${emails.map(quotedFilterValue).join(",")})` : null,
       ]
         .filter(Boolean)
         .join(",")

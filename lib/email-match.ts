@@ -40,3 +40,9 @@ export function escapeLikePattern(value: string): string {
 export function exactEmailIlike(email: string): string {
   return escapeLikePattern(email.trim())
 }
+
+/** One value inside a filter written as text (.or(), in.(...)): quoted, so a comma, bracket or
+ *  quotation mark in it stays part of the value. Not for ilike: use two queries instead. */
+export function quotedFilterValue(value: string): string {
+  return `"${value.replace(/[\\"]/g, "\\$&")}"`
+}

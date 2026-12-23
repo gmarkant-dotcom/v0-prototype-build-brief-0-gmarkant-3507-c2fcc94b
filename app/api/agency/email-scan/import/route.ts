@@ -5,7 +5,7 @@ import { readPrivateNotes, resolveNotes, writePrivateNotes } from "@/lib/server/
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js"
 import { agencyEntitlementId, orgIdFromColumn, resolveOrgIdForUser } from "@/lib/entitlements"
 import { evaluateImportGuard, resolveAgencyOwnDomains } from "@/lib/server/partner-import-guard"
-import { exactEmailIlike } from "@/lib/server/account-existence"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { REMOVED_VENDOR_NOT_RESTORED, canRestoreRemovedContact } from "@/lib/partnership-state"
 
 export const dynamic = "force-dynamic"
@@ -59,11 +59,12 @@ async function importContact(
 ): Promise<ImportOutcome> {
   const { data: matchedProfile } = await service
     .from("profiles")
-    .select("id")
+    .select("id, email")
     .ilike("email", exactEmailIlike(email))
     .limit(1)
     .maybeSingle()
-  const matchedProfileId = (matchedProfile?.id as string | undefined) || null
+  const matchedProfileId =
+    (sameEmail(matchedProfile?.email as string | null | undefined, email) && (matchedProfile?.id as string | undefined)) || null
 
   const guard = evaluateImportGuard({ callerUserId, agencyOwnDomains, matchedProfileId, contactEmail: email })
   if (guard === "self_account") return "self"
@@ -93,12 +94,12 @@ async function importContact(
   if (!existing) {
     const byEmail = await service
       .from("partnerships")
-      .select("id, vendor_org_id, status, accepted_at, partnership_notes")
+      .select("id, vendor_org_id, status, accepted_at, partnership_notes, partner_email")
       .eq("lead_org_id", agencyOrgId)
-      .ilike("partner_email", email)
+      .ilike("partner_email", exactEmailIlike(email))
       .limit(1)
       .maybeSingle()
-    existing = byEmail.data as typeof existing
+    existing = sameEmail(byEmail.data?.partner_email as string | null | undefined, email) ? (byEmail.data as typeof existing) : null
   }
 
   // 105: the notes live in partnership_private_notes; the column selected above is the legacy

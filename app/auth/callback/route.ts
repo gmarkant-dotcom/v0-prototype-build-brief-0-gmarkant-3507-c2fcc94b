@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { SupabaseClient, User, createClient as createServiceClient } from "@supabase/supabase-js"
 import { resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { normalizeCompanyName } from "@/lib/company-identity"
+import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 
 // Helper function to sync user profile after auth
 async function syncUserProfile(supabase: any, user: any) {
@@ -198,12 +199,12 @@ async function claimPartnershipInvitations(
 
   // Find out whether there is anything to claim BEFORE resolving the organization, so that
   // a user with no pending invitation is never failed for a lookup they did not need.
-  const { data: pending, error: pendingErr } = await supabase
+  const { data: candidates, error: pendingErr } = await supabase
     .from("partnerships")
-    .select("id")
+    .select("id, partner_email")
     .is("vendor_org_id", null)
     .in("status", ["pending", "active"])
-    .ilike("partner_email", email)
+    .ilike("partner_email", exactEmailIlike(email))
 
   if (pendingErr) {
     console.error("[auth/callback] claimPartnershipInvitations: pending lookup failed", {
@@ -214,7 +215,9 @@ async function claimPartnershipInvitations(
     return { ok: false, reason: "lookup_failed" }
   }
 
-  if (!pending || pending.length === 0) return { ok: true }
+  // The read only narrows. Only an invitation sent to this exact address is claimed, by its id.
+  const pending = (candidates ?? []).filter((row) => sameEmail(row.partner_email as string | null, email))
+  if (pending.length === 0) return { ok: true }
 
   // The caller's OWN organization. Never a counterparty set: a vendor claims an invitation
   // into the organization they are a member of and nowhere else.
@@ -232,7 +235,7 @@ async function claimPartnershipInvitations(
     .update({ vendor_org_id: claimOrgId, profile_status: "active", updated_at: new Date().toISOString() })
     .is("vendor_org_id", null)
     .in("status", ["pending", "active"])
-    .ilike("partner_email", email)
+    .in("id", pending.map((row) => row.id as string))
 
   if (claimErr) {
     console.error("[auth/callback] claimPartnershipInvitations: claim update failed", {
