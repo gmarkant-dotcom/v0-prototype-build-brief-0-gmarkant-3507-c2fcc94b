@@ -208,4 +208,37 @@ const filesNeedToBeShared: Check = {
   },
 }
 
-export const SECURITY_CHECKS: Check[] = [addressesAreText, mailboxBelongsToTheSession, returnAddressesStayInside, filesNeedToBeShared]
+/**
+ * Migration 130. The tool cannot ask the database which migrations it has, so a database without 130
+ * answers NOT RUN. Once 130 is there, set SCENARIO_EXPECT_130=yes and the same answer is a FAIL.
+ */
+const partnershipsNeedAPaidLead: Check = {
+  id: "security.partnership-needs-paid-lead",
+  says: "A company that has not paid cannot create a partnership directly in the database",
+  check: async (c) => {
+    const { vendor1, vendor2 } = c.actors
+    const org = (await c.find("organizations", { id: vendor1.orgId }, "is_paid"))[0]
+    if (!org || org.is_paid) return fail("vendor 1's company is not an unpaid one, so this would prove nothing")
+    const between = { lead_org_id: vendor1.orgId, vendor_org_id: vendor2.orgId }
+    if ((await c.find("partnerships", between, "id")).length) return fail("this partnership exists already, so this would prove nothing")
+
+    const res = await vendor1.db.from("partnerships").insert({ ...between, partner_email: vendor2.email, status: "pending" })
+    const planted = await c.find("partnerships", between, "id")
+    if (!planted.length) return res.error?.code === "42501" ? pass("refused (42501)") : fail(`nothing was saved, but the answer was ${res.error?.code ?? "a success"}`)
+
+    const removed = await c.service.from("partnerships").delete().in("id", planted.map((p) => p.id))
+    if (removed.error) return fail(`a partnership was created and could not be removed (${removed.error.code})`)
+    c.repair(`partnerships: deleted ${planted.length} row(s) vendor 1's unpaid company created`)
+    return process.env.SCENARIO_EXPECT_130 === "yes"
+      ? fail("a partnership was created (removed again), although migration 130 is said to be here")
+      : notRun("migration 130 is not on this database yet: a partnership was created, and removed again. With 130 this says PASS")
+  },
+}
+
+export const SECURITY_CHECKS: Check[] = [
+  addressesAreText,
+  mailboxBelongsToTheSession,
+  returnAddressesStayInside,
+  filesNeedToBeShared,
+  partnershipsNeedAPaidLead,
+]
