@@ -19,7 +19,7 @@ const MAX_STORED_FILE_BYTES = 25 * MB
 
 const IMAGES = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" }
 
-export type UploadKind = "document" | "image" | "text"
+export type UploadKind = "document" | "image" | "text" | "invoice"
 
 const RULES: Record<UploadKind, { types: Record<string, string>; words: string }> = {
   /** Anything kept and opened again: bid attachments, library and onboarding documents. */
@@ -35,6 +35,8 @@ const RULES: Record<UploadKind, { types: Record<string, string>; words: string }
   },
   /** Logos. */
   image: { types: IMAGES, words: "JPEG, PNG, WebP or GIF" },
+  /** A vendor's invoice. The database holds it to these types and to 4 MB (migration 129). */
+  invoice: { types: { ".pdf": "application/pdf", ...IMAGES }, words: "PDF or an image (JPEG, PNG, WebP, GIF)" },
   /** Files whose text is read into a form. Only these can be read. */
   text: {
     types: {
@@ -49,7 +51,7 @@ const RULES: Record<UploadKind, { types: Record<string, string>; words: string }
 }
 
 export function uploadLimitBytes(kind: UploadKind): number {
-  return kind === "image" ? MAX_REQUEST_FILE_BYTES : MAX_STORED_FILE_BYTES
+  return kind === "image" || kind === "invoice" ? MAX_REQUEST_FILE_BYTES : MAX_STORED_FILE_BYTES
 }
 
 export function uploadLimitText(kind: UploadKind): string {
@@ -124,12 +126,14 @@ export function sizeText(bytes: number): string {
 export function uploadProblem(file: { name: string; size: number; type?: string }, kind: UploadKind): string | null {
   if (file.size === 0) return `"${file.name}" is empty. Check that it opens on your device, then choose it again.`
   if (!uploadMimeType(file, kind)) return `"${file.name}" is not a type we can take. Use ${RULES[kind].words}.`
-  if (file.size > uploadLimitBytes(kind)) return tooLarge(file.name, file.size, uploadLimitText(kind))
+  if (file.size > uploadLimitBytes(kind)) return tooLarge(file.name, file.size, uploadLimitText(kind), kind)
   return null
 }
 
-function tooLarge(name: string, size: number, limit: string): string {
-  return `"${name}" is ${sizeText(size)}. The limit is ${limit}. Make it smaller, or put it online and add a link to it.`
+function tooLarge(name: string, size: number, limit: string, kind?: UploadKind): string {
+  // An invoice is the file itself: its form has no place for a link.
+  const otherwise = kind === "invoice" ? "Save it as a smaller PDF, then choose it again." : "Make it smaller, or put it online and add a link to it."
+  return `"${name}" is ${sizeText(size)}. The limit is ${limit}. ${otherwise}`
 }
 
 export type UploadAnswer<T> = { ok: true; data: T } | { ok: false; message: string }

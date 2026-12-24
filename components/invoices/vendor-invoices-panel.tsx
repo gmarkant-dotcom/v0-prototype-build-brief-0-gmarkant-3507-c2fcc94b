@@ -5,14 +5,15 @@ import useSWR, { useSWRConfig } from "swr"
 import { FileText, Loader2, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { MAX_UPLOAD_BYTES } from "@/lib/budget/feeder/constants"
-import { UPLOAD_TYPES_TEXT } from "@/lib/budget/feeder/file-type"
 import { centsToDecimalString } from "@/lib/budget/money"
 import { formatDateOnly } from "@/lib/budget/hooks"
 import { isDemoMode } from "@/lib/demo-data"
 import { checkClaim, formatInvoiceAmount, INVOICE_STATUS_LABEL, INVOICES_NOT_ENABLED, MAX_INVOICE_NOTE, MAX_INVOICE_NUMBER, type InvoiceStatus } from "@/lib/invoices/invoices"
 import type { InvoiceableProject, VendorInvoice, VendorInvoices } from "@/lib/invoices/api-types"
+import { sayError } from "@/lib/say-error"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { cn, formatDateTime } from "@/lib/utils"
+import { useShowSection } from "@/lib/use-show-section"
 
 /**
  * THE VENDOR'S INVOICES: send one, see where each stands, take one back, answer a returned one.
@@ -24,7 +25,6 @@ import { cn, formatDateTime } from "@/lib/utils"
  */
 
 const URL_BASE = "/api/partner/invoices"
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/jpeg,image/png,image/webp,image/gif"
 const FIRST_ROWS = 10
 const label = "font-mono text-2xs uppercase tracking-wider text-vendor-muted block mb-1.5"
 const field = "w-full rounded-lg border border-vendor-border bg-vendor-surface px-3 py-2 text-sm text-vendor-foreground placeholder:text-vendor-muted/70"
@@ -36,22 +36,23 @@ const BADGE: Record<InvoiceStatus, string> = {
   withdrawn: "bg-gray-100 text-gray-700 border-gray-300",
 }
 
-class LoadError extends Error {}
-
 async function load(url: string): Promise<VendorInvoices> {
   const res = await fetch(url, { credentials: "same-origin", cache: "no-store" })
-  if (!res.ok) throw new LoadError(res.status === 401 ? "Your session has ended. Sign in again." : "Your invoices could not be loaded.")
-  return res.json()
+  const body = await res.json().catch(() => null)
+  if (!res.ok || !body) throw new Error(typeof body?.error === "string" ? body.error : "")
+  return body
 }
 
 const keyOf = (p: InvoiceableProject) => `${p.projectId}:${p.partnershipId}`
 
-export function VendorInvoicesPanel({ projectId, className }: { projectId?: string; className?: string }) {
+/** `always`: the invoices page itself, which says what to do next even when there is nothing yet. */
+export function VendorInvoicesPanel({ projectId, className, always = false }: { projectId?: string; className?: string; always?: boolean }) {
   const demo = isDemoMode()
   const { data, error, isLoading, mutate: reload } = useSWR(demo ? null : projectId ? `${URL_BASE}?projectId=${encodeURIComponent(projectId)}` : URL_BASE, load, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   })
+  const section = useShowSection<HTMLElement>("invoices", !isLoading)
   const { mutate } = useSWRConfig()
   const refresh = () => mutate((key) => typeof key === "string" && key.startsWith(URL_BASE))
 
@@ -63,7 +64,7 @@ export function VendorInvoicesPanel({ projectId, className }: { projectId?: stri
 
   if (demo) return null
   const shell = (children: React.ReactNode) => (
-    <section className={cn("space-y-3", className)} aria-label="Invoices">
+    <section ref={section} className={cn("scroll-mt-44 space-y-3", className)} aria-label="Invoices">
       {children}
     </section>
   )
@@ -84,7 +85,7 @@ export function VendorInvoicesPanel({ projectId, className }: { projectId?: stri
       <>
         {heading}
         <p role="alert" className="text-sm text-red-600">
-          {error instanceof LoadError ? error.message : "Your invoices could not be loaded."}{" "}
+          {sayError(error, "Failed to load your invoices")}{" "}
           <button type="button" className="underline" onClick={() => void reload()}>
             Try again
           </button>
@@ -101,7 +102,7 @@ export function VendorInvoicesPanel({ projectId, className }: { projectId?: stri
     )
   }
   // The list of every project says nothing until there is something to invoice or to show.
-  if (!projectId && data.projects.length === 0 && data.invoices.length === 0) return null
+  if (!always && !projectId && data.projects.length === 0 && data.invoices.length === 0) return null
 
   async function withdraw(invoice: VendorInvoice) {
     setBusy(true)
@@ -109,10 +110,10 @@ export function VendorInvoicesPanel({ projectId, className }: { projectId?: stri
     try {
       const res = await fetch(`${URL_BASE}/${encodeURIComponent(invoice.id)}/withdraw`, { method: "POST", credentials: "same-origin" })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new LoadError(typeof body?.error === "string" ? body.error : "That was not saved. Please try again.")
+      if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : "")
       setMessage({ ok: true, text: `Invoice ${invoice.invoiceNumber} was withdrawn. You can send a new one.` })
     } catch (e) {
-      setMessage({ ok: false, text: e instanceof LoadError ? e.message : "Could not reach the server. Check your connection and try again." })
+      setMessage({ ok: false, text: sayError(e, "Failed to withdraw the invoice") })
     } finally {
       setConfirming(null)
       setBusy(false)
@@ -163,7 +164,11 @@ export function VendorInvoicesPanel({ projectId, className }: { projectId?: stri
 
       {data.invoices.length === 0 ? (
         <p className="text-sm text-vendor-muted">
-          {data.projects.length > 0 ? "No invoices sent yet." : "You can send an invoice once work on this project is awarded to your company."}
+          {data.projects.length > 0
+            ? "No invoices sent yet. Choose Send an invoice when you have work to bill."
+            : projectId
+              ? "You can send an invoice here once the agency awards you work on this project."
+              : "Nothing to invoice yet. When an agency awards you work, you send its invoices here and see where each one stands."}
         </p>
       ) : (
         <ul className="space-y-2">
@@ -280,6 +285,8 @@ function InvoiceForm({
   const [milestone, setMilestone] = useState(corrects?.milestoneId ?? "")
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  // One for as long as the form is open, so a second click on Send is the same invoice (app/api/partner/invoices).
+  const [sendId] = useState(() => crypto.randomUUID())
   const selected = projects.find((p) => keyOf(p) === project)
 
   async function send(e: React.FormEvent) {
@@ -290,32 +297,21 @@ function InvoiceForm({
     if (!claim.ok) return setError(claim.message)
     const chosen = file.current?.files?.[0]
     if (!chosen) return setError("Choose the invoice file.")
-    if (chosen.size > MAX_UPLOAD_BYTES) return setError(`The file is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`)
-
-    const body = new FormData()
-    body.append("file", chosen)
-    body.append("projectId", selected.projectId)
-    body.append("partnershipId", selected.partnershipId)
-    body.append("amount", amount)
-    body.append("invoiceNumber", number)
-    body.append("invoiceDate", date)
-    body.append("note", note)
-    if (milestone) body.append("milestoneId", milestone)
-    if (corrects) body.append("correctsInvoiceId", corrects.id)
     setSending(true)
-    try {
-      const res = await fetch(URL_BASE, { method: "POST", body, credentials: "same-origin" })
-      const answer = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setError(typeof answer?.error === "string" ? answer.error : "The invoice was not sent. Please try again.")
-        return
-      }
-      await onSent(`Invoice ${claim.claim.invoiceNumber} was sent to ${selected.agencyName}. It is waiting for review.`)
-    } catch {
-      setError("Could not reach the server. Check the list below before you send it again.")
-    } finally {
-      setSending(false)
-    }
+    const answer = await sendUpload(URL_BASE, chosen, "invoice", {
+      sendId,
+      projectId: selected.projectId,
+      partnershipId: selected.partnershipId,
+      amount,
+      invoiceNumber: number,
+      invoiceDate: date,
+      note,
+      ...(milestone ? { milestoneId: milestone } : {}),
+      ...(corrects ? { correctsInvoiceId: corrects.id } : {}),
+    })
+    setSending(false)
+    if (!answer.ok) return setError(answer.message)
+    await onSent(`Invoice ${claim.claim.invoiceNumber} was sent to ${selected.agencyName}. It is waiting for review.`)
   }
 
   return (
@@ -354,9 +350,9 @@ function InvoiceForm({
         <label className={label} htmlFor={`${id}-file`}>
           Invoice file
         </label>
-        <input id={`${id}-file`} ref={file} type="file" accept={ACCEPT} className="block w-full text-sm text-vendor-foreground file:mr-3 file:rounded-md file:border file:border-solid file:border-vendor-border file:bg-vendor-surface file:px-3 file:py-1.5 file:text-sm file:text-vendor-foreground" />
+        <input id={`${id}-file`} ref={file} type="file" accept={uploadAccept("invoice")} className="block w-full text-sm text-vendor-foreground file:mr-3 file:rounded-md file:border file:border-solid file:border-vendor-border file:bg-vendor-surface file:px-3 file:py-1.5 file:text-sm file:text-vendor-foreground" />
         <p className="text-xs text-vendor-muted mt-1">
-          One {UPLOAD_TYPES_TEXT} file, up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB.
+          One file. {uploadHint("invoice")}
         </p>
       </div>
 

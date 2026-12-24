@@ -3,7 +3,7 @@
 > **UPDATED 2026-12-23 (feat/129-vendor-invoices). THIS BANNER SUPERSEDES THE ONES BELOW.**
 > **Migration 128 is applied to production and staging, on 2026-12-23 (164 public policies). Everything
 > from 071 to 128 is applied except 073 and 101, which must never be. 129 (vendor invoices, phase 2 of the
-> actuals feeder) is AUTHORED, NOT APPLIED: `docs/129-vendor-invoices-report.md`. Next free number: 130.**
+> actuals feeder) is applied too, since 2026-12-24: `docs/129-vendor-invoices-report.md`. Next free number: 130.**
 
 > **UPDATED 2026-12-22 (fix/numbers-and-bugs). SUPERSEDED BY THE BANNER ABOVE.**
 > **Migrations 122, 123, 124, 125, 126 and 127 are ALL applied to production, on 2026-12-22. With them,

@@ -108,6 +108,9 @@ groups are `ONLY_GROUPS` in `scripts/scenario/scenario.ts`:
 | `mail` | how every email reads |
 | `reports` | a refused email and a contact message are seen by somebody at Ligament |
 
+One more group, `invoice` (`LATE_GROUPS`), needs awarded work first. It sets up every stage, then runs the invoice
+checks one after another, because each leaves something for the next.
+
 **`pnpm scenario:stranger`** (the same as `smoke --only stranger`) is a scenario of its own. Nobody is prepared for
 it: an agency and its vendors sign up, the agency meets the wall, is approved, and gets to a paid and closed
 project, through the app's routes and the buttons in the captured emails. After every step it compares who

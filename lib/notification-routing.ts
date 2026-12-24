@@ -40,6 +40,8 @@
  * notification ever pointed at it. This module cannot widen anything because it reads nothing.
  */
 
+import { agencyInvoicePath, vendorInvoicePath } from "@/lib/invoices/invoices"
+
 export type NotificationViewerSide = "agency" | "vendor"
 
 /** The shape the bell already holds. Deliberately structural, so nothing has to be imported. */
@@ -174,7 +176,7 @@ function candidateDestination(n: RoutableNotification): string | null {
     case "invoice_accepted":
     case "invoice_returned": {
       const projectId = readId(n.data, "projectId")
-      return projectId ? `/partner/projects/${encodeURIComponent(projectId)}` : "/partner/projects"
+      return projectId ? vendorInvoicePath(projectId) : "/partner/payments"
     }
 
     // ── Agency-addressed ────────────────────────────────────────────────────
@@ -200,7 +202,7 @@ function candidateDestination(n: RoutableNotification): string | null {
 
     case "invoice_submitted": {
       const projectId = readId(n.data, "projectId")
-      return projectId ? `/agency/budgeting/${encodeURIComponent(projectId)}?tab=documents` : "/agency/budgeting"
+      return projectId ? agencyInvoicePath(projectId) : "/agency/budgeting"
     }
 
     // ── Everything else ─────────────────────────────────────────────────────

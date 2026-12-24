@@ -41,7 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
       const { data, error } = await client.rpc("return_vendor_invoice", { p_invoice_id: invoice.id, p_reason: reason })
       if (error) return invoiceDbError("return", error, WORDS)
       const already = Boolean((data as { already?: boolean } | null)?.already)
-      if (!already) await invoiceReturned(client, await invoiceEvent(client, invoice, session.userId), reason)
+      if (!already) await invoiceReturned(client, await invoiceEvent(client, invoice, session.userId))
       return NextResponse.json({ status: "returned", already }, { headers: noStore })
     }
 

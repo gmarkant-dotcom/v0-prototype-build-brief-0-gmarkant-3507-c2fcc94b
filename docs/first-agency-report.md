@@ -92,6 +92,7 @@ Other checks: 6 guards and 52 test files pass, `pnpm build` and `tsc` pass.
 | Onboarding document | the vendor it was sent to | another vendor |
 | Client or library document | the agency and a colleague | another agency |
 | Certificate of insurance | the vendor who uploaded it | another vendor, any agency |
+| Vendor's invoice, waiting, withdrawn, returned or accepted | the vendor, the project's agency and a colleague there | another vendor, another agency, anyone signed out |
 
 Vendors who answer in an account do not see reference files yet. That needs a migration; the page says so.
 

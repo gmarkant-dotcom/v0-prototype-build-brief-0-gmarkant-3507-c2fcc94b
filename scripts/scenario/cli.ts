@@ -13,7 +13,7 @@
  *
  * The target gate (safety.ts) runs first in every command that uses the network, before the first call.
  */
-import { ONLY_GROUPS, STAGES, type StageName } from "./scenario"
+import { LATE_GROUPS, ONLY_GROUPS, STAGES, type StageName } from "./scenario"
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -43,11 +43,11 @@ async function main(): Promise<number> {
       }
       const { runScenario, printSummary } = await import("./runner")
       const only = arg("only")
-      if (only && (command !== "smoke" || !(ONLY_GROUPS[only] || only === "stranger"))) {
-        console.error(`--only goes with smoke and must be one of: ${Object.keys(ONLY_GROUPS).join(", ")}, stranger`)
+      if (only && (command !== "smoke" || !(ONLY_GROUPS[only] || LATE_GROUPS[only] || only === "stranger"))) {
+        console.error(`--only goes with smoke and must be one of: ${Object.keys({ ...ONLY_GROUPS, ...LATE_GROUPS }).join(", ")}, stranger`)
         return 2
       }
-      const outcome = await runScenario(command, (stageArg as StageName) || (only ? "draft" : "delivery"), only)
+      const outcome = await runScenario(command, (stageArg as StageName) || (only && !LATE_GROUPS[only] ? "draft" : "delivery"), only)
       printSummary(outcome, command)
       if (command === "smoke") return outcome.failed ? 1 : 0
       return outcome.stoppedAt ? 1 : 0

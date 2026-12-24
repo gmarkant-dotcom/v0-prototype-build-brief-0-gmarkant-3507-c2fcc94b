@@ -11,6 +11,8 @@ import { list } from "@vercel/blob"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 import { expectNothingVisible, fail, notRun, pass, type CheckResult } from "./checks"
 import { loadConfig } from "./config"
+import { buttonOf } from "./invitation-checks"
+import { mailProblems } from "./mail-checks"
 import type { ActorKey, Check, Ctx } from "./scenario"
 
 type Outcome = Pick<CheckResult, "status" | "detail">
@@ -121,6 +123,20 @@ function expectTold(before: Told, after: Told, people: ActorKey[], problem: (t: 
   }
 }
 
+/** The newest email of this kind: whose name it carries, where its button leads, and what it must not say. */
+function mailIs(c: Ctx, to: ActorKey, subject: RegExp, company: string, button: string, problem: (t: string) => void, secrets: string[] = []) {
+  const mail = c.emails()?.filter((e) => subject.test(e.subject ?? "") && e.recipients.some((r) => r.address === c.actors[to].email)).at(-1)
+  if (!mail) return
+  const all = `${mail.subject} ${mail.html} ${mail.text}`
+  for (const p of mailProblems(mail)) problem(`the email to ${to}: ${p}`)
+  if (!mail.subject?.startsWith(`${company} `)) problem(`the email to ${to} is from "${mail.subject?.slice(0, 40)}", not ${company}`)
+  if (buttonOf(c, c.actors[to].email, subject) !== button) problem(`its button leads to ${buttonOf(c, c.actors[to].email, subject)}`)
+  for (const s of ["1,250", "1250.00", "$", ...secrets]) if (all.includes(s)) problem(`the email to ${to} says "${s}"`)
+}
+const nameOf = async (c: Ctx, key: ActorKey) => (await c.find("organizations", { id: c.actors[key].orgId }, "name"))[0].name as string
+const AGENCY_BUTTON = (c: Ctx) => `/agency/budgeting/${projectA(c)}?tab=documents&show=invoices`
+const VENDOR_BUTTON = (c: Ctx) => `/partner/projects/${projectA(c)}?show=invoices`
+
 const SENT = /sent (an|a corrected) invoice for/i
 const ACCEPTED = /accepted your invoice for/i
 const RETURNED = /returned your invoice for/i
@@ -162,6 +178,7 @@ export const INVOICE_CHECKS: Check[] = [
     const waiting = dash.json?.attention?.invoicesWaiting as { projectId: string; count: number }[] | undefined
     if (waiting?.length !== 1 || waiting[0].projectId !== c.ids.projectA || waiting[0].count !== 1) problem(`the dashboard shows ${JSON.stringify(waiting)}`)
     expectTold(tellBefore, await told(c, "invoice_submitted", SENT), ["agencyAdmin", "agencyMember"], problem)
+    mailIs(c, "agencyMember", SENT, await nameOf(c, "vendor1"), AGENCY_BUTTON(c), problem, ["First invoice"])
     const events = await c.find("milestone_events", { event_type: "invoice.submit", subject_id: projectA(c) })
     if (events.length !== 1 || JSON.stringify(events[0].payload) !== "{}") problem(`the feed has ${events.length} line(s), payload ${JSON.stringify(events[0]?.payload)}`)
   }),
@@ -171,7 +188,8 @@ export const INVOICE_CHECKS: Check[] = [
     const tries: [string, Record<string, string | null>][] = [
       ["a text file named .pdf", { file: "hello" }],
       ["an empty file", { file: "" }],
-      ["a file type that is not accepted", { fileName: "invoice.svg" }],
+      ["a file type that is not accepted", { fileName: "invoice.svg", file: '<svg xmlns="http://www.w3.org/2000/svg"/>' }],
+      ["a key for this sending that is not one", { sendId: "again" }],
       ["an amount of zero", { amount: "0" }],
       ["a negative amount", { amount: "-5" }],
       ["no number", { invoiceNumber: null }],
@@ -205,7 +223,75 @@ export const INVOICE_CHECKS: Check[] = [
     if (await asVendor(c, "vendor2", id)) problem("vendor 2's page lists it")
   }),
 
-  check("file-is-private", "The file opens for the vendor and for every member of the agency, and for nobody else", async (c, problem) => {
+  check("two-clicks", "The same sending twice, at once or later, is one invoice, one file and one email; a changed one is another", async (c, problem) => {
+    const [before, files] = [await told(c, "invoice_submitted", SENT), await filesOfA(c)]
+    const sendId = randomUUID()
+    const again = (over: Record<string, string> = {}) => send(c, "vendor1", "TWICE-1", { sendId, ...over })
+    const answers = [...(await Promise.all([again(), again()])), await again()]
+    const ids = new Set(answers.map((r) => r.json?.invoiceId))
+    if (answers.some((r) => !r.ok) || ids.size !== 1) problem(`the three answers were ${answers.map((r) => `${r.status} ${r.text.slice(0, 80)}`).join(" | ")}`)
+    if (answers.filter((r) => r.json?.already !== true).length !== 1) problem("not exactly one of them sent it")
+    if ((await c.find("vendor_invoices", { invoice_number: "TWICE-1", project_id: projectA(c) })).length !== 1) problem("not one row")
+    const now = await filesOfA(c)
+    if (files !== null && now !== files + 1) problem(`${files} file(s) before, ${now} after`)
+    expectTold(before, await told(c, "invoice_submitted", SENT), ["agencyAdmin", "agencyMember"], problem)
+    const file = await c.attempt("vendor1", "GET", `/api/partner/invoices/${[...ids][0]}/file`)
+    if (file.status !== 200) problem(`its file answered ${file.status}`)
+    const changed = await again({ amount: "1,300.00" })
+    if (changed.status !== 201 || ids.has(changed.json?.invoiceId)) problem(`a corrected amount answered ${changed.status}`)
+    // Somebody else with the same key gets nothing of it.
+    const other = await send(c, "vendor2", "TWICE-1", { sendId })
+    if (![201, 403].includes(other.status) || ids.has(other.json?.invoiceId)) problem(`vendor 2 with the same key was answered ${other.status}`)
+    if (other.json?.invoiceId) await withdraw(c, "vendor2", other.json.invoiceId)
+    await Promise.all([withdraw(c, "vendor1", [...ids][0]), withdraw(c, "vendor1", changed.json?.invoiceId)])
+  }),
+
+  check("file-kinds", "A file is taken for what it is: a PDF with no ending and a photograph called .png are kept and open", async (c, problem) => {
+    const plain = await sent(c, "vendor1", "KIND-1", { fileName: "invoice" })
+    const res = await c.attempt("vendor1", "GET", `/api/partner/invoices/${plain}/file`)
+    if (res.status !== 200 || !res.text.startsWith("%PDF")) problem(`the PDF with no ending answered ${res.status}`)
+    if ((await row(c, plain)).content_type !== "application/pdf") problem("it was not kept as a PDF")
+    const form = invoiceForm(c, "vendor1", "KIND-2")
+    form.set("file", new Blob([Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1])], { type: "image/png" }), "photo.png")
+    const photo = await c.attempt("vendor1", "POST", "/api/partner/invoices", form)
+    if (photo.status !== 201 || (await row(c, photo.json.invoiceId)).content_type !== "image/jpeg") problem(`the photograph answered ${photo.status}: ${photo.text.slice(0, 120)}`)
+    await withdraw(c, "vendor1", plain)
+    if (photo.json?.invoiceId) await withdraw(c, "vendor1", photo.json.invoiceId)
+  }),
+
+  check("file-is-private", "The file opens for the vendor and for every member of the agency, and for nobody else, whether it waits, was withdrawn, returned or accepted", async (c, problem) => {
+    const make = async (number: string, then?: (id: string) => Promise<{ ok: boolean; status: number }>) => {
+      const made = await sent(c, "vendor1", number, { amount: "1.00" })
+      const done = await then?.(made)
+      if (done && !done.ok) problem(`${number} answered ${done.status}`)
+      return made
+    }
+    const states = {
+      submitted: await make("FILE-WAITS"),
+      withdrawn: await make("FILE-WITHDRAWN", (i) => withdraw(c, "vendor1", i)),
+      returned: await make("FILE-RETURNED", (i) => giveBack(c, "agencyAdmin", i, "Test return.")),
+      accepted: await make("FILE-ACCEPTED", (i) => accept(c, "agencyAdmin", i, "1.00")),
+    }
+    for (const [state, made] of Object.entries(states)) {
+      const [mine, theirs] = [`/api/partner/invoices/${made}/file`, `${agencyUrl(c)}/${made}/file`]
+      if ((await row(c, made)).status !== state) problem(`it is not ${state}`)
+      const opens = async (key: ActorKey | null, url: string) => {
+        const res = key ? await c.attempt(key, "GET", url) : await c.attemptAs(null, "GET", url)
+        return res.status === 200 && res.text.startsWith("%PDF")
+      }
+      const allowed: [ActorKey, string][] = [["vendor1", mine], ["agencyAdmin", theirs], ["agencyMember", theirs]]
+      const refused: [ActorKey | null, string][] = [["vendor2", mine], ["agencyB", theirs], ["agencyB", mine], ["vendor1", theirs], ["agencyAdmin", mine], [null, mine], [null, theirs]]
+      for (const [who, url] of allowed) if (!(await opens(who, url))) problem(`${state}: ${who} cannot open it`)
+      for (const [who, url] of refused) if (await opens(who, url)) problem(`${state}: ${who ?? "somebody signed out"} opened it`)
+      // The other doors for files lead nowhere near it.
+      const path = (await c.find("source_documents", { id: (await row(c, made)).document_id }, "blob_path"))[0].blob_path as string
+      for (const [who, door] of [["vendor2", "/api/partner/blob-download"], ["agencyB", "/api/agency/blob-download"]] as const) if (await opens(who, `${door}?${new URLSearchParams({ url: path })}`)) problem(`${state}: ${who} opened it by its stored address`)
+    }
+    await withdraw(c, "vendor1", states.submitted)
+    const [entry] = await entriesOf(c, states.accepted)
+    const undone = await c.attempt("agencyAdmin", "POST", `/api/agency/budget/projects/${projectA(c)}/ledger/${entry?.id}/void`, { reason: "test" })
+    if (!undone.ok) problem(`voiding the accepted one answered ${undone.status}`)
+
     const id = c.ids.invoiceV1 as string
     const want = PDF(`${c.runId} INV-1`)
     for (const [key, url] of [
@@ -318,6 +404,7 @@ export const INVOICE_CHECKS: Check[] = [
     const twice = await giveBack(c, "agencyAdmin", id, "another reason")
     if (!twice.ok || twice.json?.already !== true) problem(`returning twice answered ${twice.status}`)
     expectTold(before, await told(c, "invoice_returned", RETURNED), ["vendor1"], problem)
+    mailIs(c, "vendor1", RETURNED, await nameOf(c, "agencyAdmin"), VENDOR_BUTTON(c), problem, ["The date is missing"])
     const seen = await asVendor(c, "vendor1", id)
     if (seen?.status !== "returned" || seen.returnReason !== reason) problem(`the vendor sees ${seen?.status}, "${seen?.returnReason}"`)
     if ((await entriesOf(c, id)).length) problem("it has a ledger entry")
@@ -367,6 +454,8 @@ export const INVOICE_CHECKS: Check[] = [
 
   check("accept-once", "Rules 4, 6, 10: two colleagues at once make one accepted entry, the milestone becomes invoiced, the vendor is told once", async (c, problem) => {
     const id = c.ids.invoiceV1 as string
+    const feedOf = async () => (await c.actors.vendor1.db.from("milestone_events").select("id, payload").eq("event_type", "invoice.accept").eq("subject_id", projectA(c))).data ?? []
+    const earlier = new Set((await feedOf()).map((r) => r.id))
     const wrong = await accept(c, "agencyAdmin", id, "1250.01")
     if (wrong.status !== 400) problem(`another amount answered ${wrong.status}`)
     const outside = await accept(c, "agencyB", id)
@@ -382,14 +471,15 @@ export const INVOICE_CHECKS: Check[] = [
     const [m] = await c.find("payment_milestones", { id: c.ids.milestoneA as string })
     if (m?.status !== "invoiced" || m.paid_at) problem(`the milestone is ${m?.status}`)
     expectTold(before, await told(c, "invoice_accepted", ACCEPTED), ["vendor1"], problem)
+    mailIs(c, "vendor1", ACCEPTED, await nameOf(c, "agencyAdmin"), VENDOR_BUTTON(c), problem)
     const seen = await asVendor(c, "vendor1", id)
     if (seen?.status !== "accepted") problem(`the vendor sees ${seen?.status}`)
     const late = await withdraw(c, "vendor1", id)
     if (late.status !== 409) problem(`withdrawing it afterwards answered ${late.status}`)
     const hidden = await expectNothingVisible(c.actors.vendor1, "ledger_entries", { project_id: projectA(c) })
     if (hidden.status === "FAIL") problem(hidden.detail)
-    const feed = await c.actors.vendor1.db.from("milestone_events").select("payload").eq("event_type", "invoice.accept").eq("subject_id", projectA(c))
-    if (feed.data?.length !== 1 || JSON.stringify(feed.data[0].payload) !== "{}") problem(`the vendor's feed has ${feed.data?.length ?? 0} line(s), ${JSON.stringify(feed.data)}`)
+    const feed = (await feedOf()).filter((r) => !earlier.has(r.id))
+    if (feed.length !== 1 || JSON.stringify(feed[0].payload) !== "{}") problem(`the vendor's feed has ${feed.length} new line(s), ${JSON.stringify(feed)}`)
   }),
 
   check("void-afterwards", "Rule 4: voiding the entry takes it out of the budget; the vendor still sees Accepted; accepting again makes no second entry", async (c, problem) => {
@@ -423,6 +513,11 @@ export const INVOICE_CHECKS: Check[] = [
 
   check("after-the-relationship", "Rules 8, 9: a suspended, ended or removed vendor still sees its invoices, sends one, and both sides are told", async (c, problem) => {
     const set = (status: string) => c.attempt("agencyAdmin", "PATCH", "/api/partnerships", { partnershipId: c.ids.partnershipA2, status })
+    // In the full smoke a check before these awarded vendor 2; run alone, this is the first to need it.
+    if (!(await c.find("project_assignments", { project_id: projectA(c), partnership_id: c.ids.partnershipA2 as string, status: "awarded" })).length) {
+      const award = await c.attempt("agencyAdmin", "PATCH", `/api/agency/rfp-responses/${c.ids.bidV2}`, { status: "awarded" })
+      if (!award.ok) problem(`awarding vendor 2 answered ${award.status}`)
+    }
     for (const status of ["suspended", "terminated", "removed"]) {
       const res = await set(status)
       if (!res.ok) {
@@ -437,12 +532,14 @@ export const INVOICE_CHECKS: Check[] = [
       }
       const id = post.json.invoiceId as string
       expectTold(subBefore, await told(c, "invoice_submitted", SENT), ["agencyAdmin", "agencyMember"], (t) => problem(`${status}: ${t}`))
+      mailIs(c, "agencyAdmin", SENT, await nameOf(c, "vendor2"), AGENCY_BUTTON(c), (t) => problem(`${status}: ${t}`))
       if (!(await asVendor(c, "vendor2", id))) problem(`${status}: the vendor does not see it`)
       const file = await c.attempt("vendor2", "GET", `/api/partner/invoices/${id}/file`)
       if (file.status !== 200) problem(`${status}: its own file answered ${file.status}`)
       const back = await giveBack(c, "agencyAdmin", id, "Test return.")
       if (!back.ok) problem(`${status}: returning answered ${back.status}`)
       expectTold(retBefore, await told(c, "invoice_returned", RETURNED), ["vendor2"], (t) => problem(`${status}: ${t}`))
+      mailIs(c, "vendor2", RETURNED, await nameOf(c, "agencyAdmin"), VENDOR_BUTTON(c), (t) => problem(`${status}: ${t}`))
     }
     // Back as it was: invited again, and accepted by the vendor.
     const invited = await c.attempt("agencyAdmin", "POST", "/api/partnerships", { partnerEmail: c.actors.vendor2.email })

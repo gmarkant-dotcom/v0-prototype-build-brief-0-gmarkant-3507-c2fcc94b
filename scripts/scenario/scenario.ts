@@ -120,7 +120,7 @@ export type Ctx = {
   note(text: string): void
   repair(text: string): void
   /** Emails captured for this run, or null when capture is not available (remote target). */
-  emails(): { subject: string | null; html?: string | null; recipients: { field: string; address: string; decision: string }[] }[] | null
+  emails(): { subject: string | null; html?: string | null; text?: string | null; recipients: { field: string; address: string; decision: string }[] }[] | null
   /** An address for one more fictional person of this run. Throws when the recipient list does not allow it. */
   testAddress(suffix: string): string
   /** One more fictional vendor, with its own company, signed in. Recorded, so clean removes it. */
@@ -1554,6 +1554,8 @@ export const SCENARIO: Stage[] = [
 
 /** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
 export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS, access: ACCESS_CHECKS, start: START_CHECKS, twice: TWICE_CHECKS, mail: MAIL_CHECKS, reports: REPORT_CHECKS }
+/** Groups that need the whole story first, and whose checks follow on from each other. */
+export const LATE_GROUPS: Record<string, Check[]> = { invoice: INVOICE_CHECKS }
 
 /**
  * The story of two companies nobody prepared, run on its own with `smoke --only stranger`. It has none of the

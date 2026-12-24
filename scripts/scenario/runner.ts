@@ -18,7 +18,7 @@ import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
 import { addIds, loadManifest, loadSecrets, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
 import { checkBlobStore, checkTarget, oldKindRefusal } from "./safety"
-import { ACTORS, fixtures, ONLY_GROUPS, STRANGER, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
+import { ACTORS, fixtures, LATE_GROUPS, ONLY_GROUPS, STRANGER, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
 import { diffReadings, printDiff, readAll, TABLES, type Reading } from "./trace"
 
@@ -352,9 +352,9 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
       }
       // Expectations only read, so they run together. Checks attack and repair, so they run in order.
       const expect = only ? [] : s.expect
-      const checks = only && !story ? (s.name === stage ? ONLY_GROUPS[only] : []) : s.checks
+      const checks = only && !story ? (s.name === stage ? (ONLY_GROUPS[only] ?? LATE_GROUPS[only]) : []) : s.checks
       // A group run with --only is written so that its checks do not touch each other: at the same time.
-      const expected = await Promise.all((only && !story ? checks : expect).map(evaluate))
+      const expected = await Promise.all((only && ONLY_GROUPS[only] ? checks : expect).map(evaluate))
       for (const [n, x] of [...expect, ...checks].entries()) {
         const r = n < expected.length ? expected[n] : await evaluate(x)
         results.push({ id: x.id, stage: s.name, title: x.says, ...r, knownBug: x.knownBug })

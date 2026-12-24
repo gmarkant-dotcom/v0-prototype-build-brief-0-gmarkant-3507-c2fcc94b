@@ -22,6 +22,8 @@ check("a program", uploadProblem(file("setup.exe"), "document")?.includes("not a
 check("a page", uploadProblem(file("page.html", 10, "text/html"), "document") !== null, true)
 check("no ending", uploadProblem(file("README"), "document") !== null, true)
 check("a capital ending", uploadProblem(file("SCAN.PDF"), "document"), null)
+check("an invoice is small, and is told so without speaking of a link", uploadProblem(file("invoice.pdf", MAX_REQUEST_FILE_BYTES + 1), "invoice")?.replace(/^.* The limit/, "The limit"), "The limit is 4 MB. Save it as a smaller PDF, then choose it again.")
+check("an invoice is not a Word file", uploadProblem(file("invoice.docx"), "invoice") !== null, true)
 check("a document is not a logo", uploadProblem(file("logo.pdf"), "image") !== null, true)
 check("slides cannot be read as text", uploadProblem(file("brief.pptx"), "text") !== null, true)
 check("the type comes from the name when the browser gives none", uploadMimeType(file("a.docx"), "document"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")

@@ -30,9 +30,9 @@ export const MAX_RETURN_REASON = 1000
 /** US dollars only, as the feeder does today. */
 export const formatInvoiceAmount = (cents: number) => `$${formatCents(cents)}`
 
-/** Where each side sees its invoices. */
-export const agencyInvoicePath = (projectId: string) => `/agency/budgeting/${encodeURIComponent(projectId)}?tab=documents`
-export const vendorInvoicePath = (projectId: string) => `/partner/projects/${encodeURIComponent(projectId)}`
+/** Where each side sees its invoices: the page, and on it the section (lib/use-show-section.ts). */
+export const agencyInvoicePath = (projectId: string) => `/agency/budgeting/${encodeURIComponent(projectId)}?tab=documents&show=invoices`
+export const vendorInvoicePath = (projectId: string) => `/partner/projects/${encodeURIComponent(projectId)}?show=invoices`
 
 export type InvoiceClaim = { amountCents: number; invoiceNumber: string; invoiceDate: string; note: string | null }
 export type InvoiceField = "amount" | "invoiceNumber" | "invoiceDate" | "note"

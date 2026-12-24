@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto"
 import { BlobNotFoundError, get, head } from "@vercel/blob"
 import { NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -127,7 +128,7 @@ export async function vendorSession(): Promise<{ ok: true; value: VendorSession 
   const { data: profile, error } = await client.from("profiles").select("role, active_role").eq("id", user.id).single()
   if (error || (profile?.role !== "partner" && profile?.active_role !== "partner")) return { ok: false, response: refuse(403, "Vendors only") }
   const orgIds = await resolveCallerOrgIds(user.id, client)
-  if (orgIds.length === 0) return { ok: false, response: refuse(403, "Your account is not linked to an organization yet.") }
+  if (orgIds.length === 0) return { ok: false, response: refuse(403, "Your account is not linked to a company yet. Write to us from the contact page.") }
   return { ok: true, value: { client, userId: user.id, orgIds } }
 }
 
@@ -287,6 +288,19 @@ export async function submitInvoice(
     p_corrects_invoice_id: input.correctsInvoiceId,
   })
   return { invoiceId: (data as { invoice_id?: string } | null)?.invoice_id ?? null, error }
+}
+
+/**
+ * The document id of one sending. The form makes one key when it opens, so a second click, or a second try
+ * after a lost answer, is the same document, and the database takes a document once. It is mixed with the
+ * person and with everything that was sent: a changed invoice is another one, and nobody can aim at a
+ * document of somebody else.
+ */
+export function documentIdFor(userId: string, sendId: string | null, sent: unknown): string {
+  if (!sendId) return randomUUID()
+  const h = createHash("sha256").update(JSON.stringify([userId, sendId.toLowerCase(), sent])).digest("hex")
+  // The marks of a version 8 id: a number made from other data.
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
 /** Did the row land although the answer was lost? null when that cannot be told either. */

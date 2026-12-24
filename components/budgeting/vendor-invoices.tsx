@@ -20,6 +20,7 @@ import {
 } from "@/lib/invoices/invoices"
 import type { AgencyInvoice } from "@/lib/invoices/api-types"
 import { formatDateTime } from "@/lib/utils"
+import { useShowSection } from "@/lib/use-show-section"
 
 /**
  * INVOICES VENDORS SENT (migration 129). Agency portal, on the project's Documents tab.
@@ -59,6 +60,7 @@ export function WaitingInvoicesBanner({ projectId, onReview }: { projectId: stri
 export function VendorInvoicesPanel({ projectId }: { projectId: string }) {
   const invoices = useVendorInvoices(projectId)
   const refresh = useRefreshProject(projectId)
+  const section = useShowSection<HTMLElement>("invoices", !invoices.isLoading)
   const base = `${projectBase(projectId)}/invoices`
   const [reading, setReading] = useState<string | null>(null)
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null)
@@ -131,7 +133,7 @@ export function VendorInvoicesPanel({ projectId }: { projectId: string }) {
   )
 
   return (
-    <section className="rounded-lg border border-border bg-white/5 p-4 space-y-4" aria-label="Vendor invoices">
+    <section ref={section} className="scroll-mt-6 rounded-lg border border-border bg-white/5 p-4 space-y-4" aria-label="Vendor invoices">
       <div>
         <div className={labelClass}>Vendor invoices</div>
         <p className="text-sm text-foreground-muted">
