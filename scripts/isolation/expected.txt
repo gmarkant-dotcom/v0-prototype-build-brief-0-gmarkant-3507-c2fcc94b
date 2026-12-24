@@ -1,0 +1,720 @@
+tables tested | 68
+invited vendor, not accepted | add | notifications | yes
+invited vendor, not accepted | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+invited vendor, not accepted | read | partnerships, pending | 1 of 1 | partner_email payment_terms_requests profile_status status
+invited vendor, not accepted | change | partnerships, pending | payment_terms_requests updated_at
+invited vendor, not accepted | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+vendor whose relationship ended | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+vendor whose relationship ended | read | partnerships, terminated | 1 of 1 | partner_email payment_terms_requests profile_status status
+vendor whose relationship ended | change | partnerships, terminated | payment_terms_requests updated_at
+VENDOR | read | assignment_agreements | 1 of 1 | agreement_type external_document_url signed_by status template_label
+VENDOR | read | invitation_requests | 1 of 1 | agency_email agency_name message status
+VENDOR | read | msa_agreements | 1 of 1 | document_url status
+VENDOR | add | notifications | yes
+VENDOR | read | onboarding_deployments | 1 of 1 | custom_message document_ids
+VENDOR | read | onboarding_package_documents | 1 of 1 | document_role label sort_order url
+VENDOR | read | onboarding_packages | 1 of 1 | custom_message kickoff_availability kickoff_type kickoff_url status
+VENDOR | read | org_members, the vendor's | 2 of 2 | role
+VENDOR | delete | org_members, the vendor's | yes
+VENDOR | read | organization_legal_details, the vendor's | 1 of 1 | legal_address legal_ein
+VENDOR | change | organization_legal_details, the vendor's | created_at legal_address legal_ein legal_entity_name legal_entity_type legal_state_of_incorporation updated_at updated_by(value refused)
+VENDOR | add | organization_legal_details, the vendor's | value refused
+VENDOR | read | organization_legal_details, the agency's | 1 of 1 | legal_address legal_ein
+VENDOR | read | organizations, the vendor's | 1 of 1 | is_lead_agency is_paid is_vendor name
+VENDOR | change | organizations, the vendor's | name
+VENDOR | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+VENDOR | read | partner_access_requests | 1 of 1 | request_message status
+VENDOR | read | partner_rfp_inbox | 1 of 1 | agency_company_name client_name_released close_bidding_at_deadline estimated_budget invite_token master_rfp_json nda_gate_enforced partner_intent recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_name status timeline
+VENDOR | change | partner_rfp_inbox | agency_nda_notified_at intent_set_at partner_intent(value refused) updated_at viewed_at
+VENDOR | read | partner_rfp_response_versions | 1 of 1 | attachments budget_proposal change_notes proposal_text status_at_submission timeline_proposal version_number
+VENDOR | read | partner_rfp_responses | 1 of 1 | agency_feedback attachments budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text status terms_disclosure timeline_proposal
+VENDOR | change | partner_rfp_responses | budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text terms_disclosure timeline_proposal updated_at
+VENDOR | read | partner_status_updates | 1 of 1 | agency_set_by budget_status completion_pct is_resolved notes status
+VENDOR | read | partnership_profile_context | 1 of 1 | bio capabilities credentials payment_terms reel_url
+VENDOR | change | partnership_profile_context | bio capabilities created_at credentials payment_terms reel_url updated_at
+VENDOR | add | partnership_profile_context | value refused
+VENDOR | read | partnerships, active | 1 of 1 | company_name contact_name invitation_message msa_confirmed_by nda_confirmed_by partner_email payment_terms_requests phone profile_status status website
+VENDOR | change | partnerships, active | payment_terms_requests updated_at
+VENDOR | read | payment_milestone_receipts | 1 of 1 | confirmed_amount confirmed_by confirmed_currency
+VENDOR | read | payment_milestones | 1 of 1 | amount currency due_date status title
+VENDOR | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+VENDOR | read | profiles, the vendor's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+VENDOR | change | profiles, the vendor's | agency_type avatar_url bio business_criteria capabilities capabilities_overview_url company_linkedin_url company_logo_url company_name company_website created_at credentials default_nda_url default_terms display_name full_name is_discoverable location meeting_url notification_preferences personal_linkedin_url rate_info reel_url title updated_at website work_examples
+VENDOR | add | profiles, the vendor's | value refused
+VENDOR | read | project_assignments | 1 of 1 | status
+VENDOR | read | project_messages | 1 of 1 | content message_type read_by
+VENDOR | read | vendor_invoices | 1 of 1 | amount byte_size content_sha256 content_type invoice_date invoice_number note status submitted_by
+VENDOR colleague | read | assignment_agreements | 1 of 1 | agreement_type external_document_url signed_by status template_label
+VENDOR colleague | read | invitation_requests | 1 of 1 | agency_email agency_name message status
+VENDOR colleague | read | msa_agreements | 1 of 1 | document_url status
+VENDOR colleague | add | notifications | yes
+VENDOR colleague | read | onboarding_deployments | 1 of 1 | custom_message document_ids
+VENDOR colleague | read | onboarding_package_documents | 1 of 1 | document_role label sort_order url
+VENDOR colleague | read | onboarding_packages | 1 of 1 | custom_message kickoff_availability kickoff_type kickoff_url status
+VENDOR colleague | read | org_members, the vendor's | 2 of 2 | role
+VENDOR colleague | read | organization_legal_details, the vendor's | 1 of 1 | legal_address legal_ein
+VENDOR colleague | change | organization_legal_details, the vendor's | created_at legal_address legal_ein legal_entity_name legal_entity_type legal_state_of_incorporation updated_at updated_by(value refused)
+VENDOR colleague | add | organization_legal_details, the vendor's | value refused
+VENDOR colleague | read | organization_legal_details, the agency's | 1 of 1 | legal_address legal_ein
+VENDOR colleague | read | organizations, the vendor's | 1 of 1 | is_lead_agency is_paid is_vendor name
+VENDOR colleague | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+VENDOR colleague | read | partner_access_requests | 1 of 1 | request_message status
+VENDOR colleague | read | partner_rfp_inbox | 1 of 1 | agency_company_name client_name_released close_bidding_at_deadline estimated_budget invite_token master_rfp_json nda_gate_enforced partner_intent recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_name status timeline
+VENDOR colleague | change | partner_rfp_inbox | agency_nda_notified_at intent_set_at partner_intent(value refused) updated_at viewed_at
+VENDOR colleague | read | partner_rfp_response_versions | 1 of 1 | attachments budget_proposal change_notes proposal_text status_at_submission timeline_proposal version_number
+VENDOR colleague | read | partner_rfp_responses | 1 of 1 | agency_feedback attachments budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text status terms_disclosure timeline_proposal
+VENDOR colleague | change | partner_rfp_responses | budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text terms_disclosure timeline_proposal updated_at
+VENDOR colleague | read | partner_status_updates | 1 of 1 | agency_set_by budget_status completion_pct is_resolved notes status
+VENDOR colleague | read | partnerships, active | 1 of 1 | company_name contact_name invitation_message msa_confirmed_by nda_confirmed_by partner_email payment_terms_requests phone profile_status status website
+VENDOR colleague | change | partnerships, active | payment_terms_requests updated_at
+VENDOR colleague | read | payment_milestone_receipts | 1 of 1 | confirmed_amount confirmed_by confirmed_currency
+VENDOR colleague | read | payment_milestones | 1 of 1 | amount currency due_date status title
+VENDOR colleague | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+VENDOR colleague | read | profiles, the vendor's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+VENDOR colleague | read | project_assignments | 1 of 1 | status
+VENDOR colleague | read | project_messages | 1 of 1 | content message_type read_by
+VENDOR colleague | read | vendor_invoices | 1 of 1 | amount byte_size content_sha256 content_type invoice_date invoice_number note status submitted_by
+AGENCY colleague | read | agency_library_documents | 1 of 1 | blob_path blob_url external_url file_name file_size file_type kind label section source_type
+AGENCY colleague | change | agency_library_documents | blob_path blob_url created_at external_url file_name file_size file_type kind(value refused) label section(value refused) source_type(value refused) updated_at
+AGENCY colleague | delete | agency_library_documents | yes
+AGENCY colleague | add | agency_library_documents | yes
+AGENCY colleague | read | agency_partner_invitations | 1 of 1 | invitation_message partner_email status
+AGENCY colleague | change | agency_partner_invitations | accepted_at confirmed_at created_at invitation_message invited_at partner_email status(value refused) updated_at vendor_org_id
+AGENCY colleague | add | agency_partner_invitations | yes
+AGENCY colleague | read | assignment_agreements | 1 of 1 | agreement_type external_document_url signed_by status template_label
+AGENCY colleague | change | assignment_agreements | agreement_type(value refused) created_at external_document_url template_label updated_at
+AGENCY colleague | delete | assignment_agreements | yes
+AGENCY colleague | read | bid_comparisons | 1 of 1 | narrative response_ids response_ids_hash scope_description
+AGENCY colleague | change | bid_comparisons | generated_at narrative response_ids response_ids_hash scope_description
+AGENCY colleague | delete | bid_comparisons | yes
+AGENCY colleague | add | bid_comparisons | value refused
+AGENCY colleague | read | bid_decompositions | 1 of 1 | line_items narrative_summary scope_type
+AGENCY colleague | change | bid_decompositions | generated_at line_items narrative_summary scope_type
+AGENCY colleague | delete | bid_decompositions | yes
+AGENCY colleague | add | bid_decompositions | value refused
+AGENCY colleague | read | bid_evaluation_scores | 1 of 1 | ai_rationale ai_score criterion_name_snapshot human_notes human_score is_overridden weight
+AGENCY colleague | change | bid_evaluation_scores | ai_rationale ai_score created_at criterion_name_snapshot human_notes human_score is_overridden rfp_criterion_key(value refused) weight
+AGENCY colleague | delete | bid_evaluation_scores | yes
+AGENCY colleague | add | bid_evaluation_scores | value refused
+AGENCY colleague | read | bid_evaluations | 1 of 1 | ai_recommendation composite_score ranked_recommendation ranked_recommendation_group status
+AGENCY colleague | change | bid_evaluations | ai_recommendation composite_score created_at ranked_recommendation ranked_recommendation_group status(value refused) updated_at
+AGENCY colleague | delete | bid_evaluations | yes
+AGENCY colleague | add | bid_evaluations | value refused
+AGENCY colleague | read | bid_scoring_criteria | 1 of 1 | category default_weight description is_active name sort_order
+AGENCY colleague | change | bid_scoring_criteria | category created_at default_weight description is_active name sort_order updated_at
+AGENCY colleague | delete | bid_scoring_criteria | only while nothing points at it
+AGENCY colleague | add | bid_scoring_criteria | value refused
+AGENCY colleague | read | bid_scoring_templates | 1 of 1 | criteria_weights description is_default name
+AGENCY colleague | change | bid_scoring_templates | created_at criteria_weights description is_default name
+AGENCY colleague | delete | bid_scoring_templates | only while nothing points at it
+AGENCY colleague | add | bid_scoring_templates | value refused
+AGENCY colleague | read | budget_category_merges | 1 of 1 | ids and dates
+AGENCY colleague | add | budget_category_merges | value refused
+AGENCY colleague | read | budget_document_ingests | 1 of 1 | attempts byte_size content_sha256 content_type entries_found pages_failed pages_total state uploaded_by
+AGENCY colleague | change | budget_document_ingests | updated_at
+AGENCY colleague | read | budget_lines | 1 of 1 | estimate fee_or_cost multiplier name quantity unit_label unit_rate
+AGENCY colleague | change | budget_lines | archived_at category_id(value refused) created_at estimate fee_or_cost(value refused) multiplier name quantity unit_label unit_rate
+AGENCY colleague | add | budget_lines | yes
+AGENCY colleague | read | budget_project_categories | 1 of 1 | fee_or_cost name
+AGENCY colleague | change | budget_project_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY colleague | delete | budget_project_categories | only while nothing points at it
+AGENCY colleague | add | budget_project_categories | yes
+AGENCY colleague | read | budget_template_categories | 1 of 1 | fee_or_cost name
+AGENCY colleague | change | budget_template_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY colleague | delete | budget_template_categories | yes
+AGENCY colleague | add | budget_template_categories | yes
+AGENCY colleague | read | client_cash_flow | 1 of 1 | amount currency expected_date label status
+AGENCY colleague | change | client_cash_flow | amount created_at currency expected_date label received_at status(value refused)
+AGENCY colleague | delete | client_cash_flow | yes
+AGENCY colleague | add | client_cash_flow | yes
+AGENCY colleague | read | clients | 1 of 1 | default_business_criteria default_evaluation_criteria name notes
+AGENCY colleague | change | clients | created_at default_business_criteria default_evaluation_criteria name notes updated_at
+AGENCY colleague | delete | clients | yes
+AGENCY colleague | add | clients | yes
+AGENCY colleague | read | delivery_review_private | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback on_budget_notes on_time_notes would_work_again
+AGENCY colleague | change | delivery_review_private | ai_delta_summary budget_variance_pct client_feedback created_at on_budget_notes on_time_notes updated_at would_work_again(value refused)
+AGENCY colleague | add | delivery_review_private | value refused
+AGENCY colleague | read | delivery_review_scores | 1 of 1 | notes score weight
+AGENCY colleague | change | delivery_review_scores | created_at notes score weight
+AGENCY colleague | delete | delivery_review_scores | yes
+AGENCY colleague | add | delivery_review_scores | value refused
+AGENCY colleague | read | delivery_reviews | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback composite_score on_budget on_budget_notes on_time on_time_notes overall_satisfaction status would_work_again
+AGENCY colleague | delete | delivery_reviews | yes
+AGENCY colleague | read | file_opens | 1 of 1 | action file_name kind
+AGENCY colleague | read | invitation_counts | 1 of 1 | day sent
+AGENCY colleague | read | ledger_entries | 1 of 1 | amount category_confidence category_reasoning entry_date payee_name review_state reviewed_by
+AGENCY colleague | change | ledger_entries | amount budget_line_id(value refused) category_id(value refused) created_at duplicate_of(value refused) entry_date payee_name suspected_duplicate_of(value refused) void_reason voided_at
+AGENCY colleague | read | milestone_events | 1 of 1 | actor_email actor_side event_type payload subject_type
+AGENCY colleague | read | money_history | 1 of 1 | action actor_side after before kind project_name
+AGENCY colleague | read | msa_agreements | 1 of 1 | document_url status
+AGENCY colleague | change | msa_agreements | created_at document_url signed_at status(value refused) updated_at
+AGENCY colleague | delete | msa_agreements | yes
+AGENCY colleague | add | msa_agreements | yes
+AGENCY colleague | add | notifications | yes
+AGENCY colleague | read | onboarding_deployments | 1 of 1 | custom_message document_ids
+AGENCY colleague | change | onboarding_deployments | created_at custom_message deployed_at document_ids
+AGENCY colleague | delete | onboarding_deployments | yes
+AGENCY colleague | add | onboarding_deployments | yes
+AGENCY colleague | read | onboarding_package_documents | 1 of 1 | document_role label sort_order url
+AGENCY colleague | change | onboarding_package_documents | created_at label sort_order url
+AGENCY colleague | delete | onboarding_package_documents | yes
+AGENCY colleague | add | onboarding_package_documents | yes
+AGENCY colleague | read | onboarding_packages | 1 of 1 | custom_message kickoff_availability kickoff_type kickoff_url status
+AGENCY colleague | change | onboarding_packages | custom_message kickoff_availability kickoff_url partner_reviewed_at status(value refused) updated_at
+AGENCY colleague | delete | onboarding_packages | yes
+AGENCY colleague | add | onboarding_packages | yes
+AGENCY colleague | read | org_members, the agency's | 3 of 3 | role
+AGENCY colleague | read | organization_legal_details, the vendor's | 1 of 1 | legal_address legal_ein
+AGENCY colleague | read | organization_legal_details, the agency's | 1 of 1 | legal_address legal_ein
+AGENCY colleague | change | organization_legal_details, the agency's | created_at legal_address legal_ein legal_entity_name legal_entity_type legal_state_of_incorporation updated_at updated_by(value refused)
+AGENCY colleague | add | organization_legal_details, the agency's | value refused
+AGENCY colleague | read | organizations, the vendor's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY colleague | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY colleague | read | partner_access_requests | 1 of 1 | request_message status
+AGENCY colleague | change | partner_access_requests | reviewed_at updated_at
+AGENCY colleague | read | partner_rfp_inbox | 1 of 1 | agency_company_name client_name_released close_bidding_at_deadline estimated_budget invite_token master_rfp_json nda_gate_enforced partner_intent recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_name status timeline
+AGENCY colleague | change | partner_rfp_inbox | agency_company_name agency_nda_notified_at claimed_at client_name_released close_bidding_at_deadline closed_at created_at estimated_budget intent_set_at invite_token invite_token_expires_at nda_confirmed_at nda_gate_enforced partner_intent(value refused) recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status(value refused) timeline updated_at viewed_at
+AGENCY colleague | read | partner_rfp_response_private | 1 of 1 | ai_summary_detailed ai_summary_short composite_score
+AGENCY colleague | change | partner_rfp_response_private | ai_summary_detailed ai_summary_generated_at ai_summary_short composite_score created_at updated_at
+AGENCY colleague | add | partner_rfp_response_private | value refused
+AGENCY colleague | read | partner_rfp_response_versions | 1 of 1 | attachments budget_proposal change_notes proposal_text status_at_submission timeline_proposal version_number
+AGENCY colleague | read | partner_rfp_responses | 1 of 1 | agency_feedback attachments budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text status terms_disclosure timeline_proposal
+AGENCY colleague | change | partner_rfp_responses | agency_feedback budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses created_at declined_at feedback_updated_at meeting_requested_at partner_display_name payment_terms proposal_sections proposal_text shortlisted_at status(value refused) submitted_at terms_disclosure timeline_proposal updated_at vendor_org_id
+AGENCY colleague | read | partner_status_updates | 1 of 1 | agency_set_by budget_status completion_pct is_resolved notes status
+AGENCY colleague | change | partner_status_updates | is_resolved updated_at
+AGENCY colleague | read | partner_vouches | 1 of 1 | ids and dates
+AGENCY colleague | delete | partner_vouches | yes
+AGENCY colleague | add | partner_vouches | value refused
+AGENCY colleague | read | partnership_owners | 1 of 1 | added_by
+AGENCY colleague | read | partnership_private_notes | 1 of 1 | notes
+AGENCY colleague | change | partnership_private_notes | created_at notes updated_at
+AGENCY colleague | add | partnership_private_notes | value refused
+AGENCY colleague | read | partnership_private_reliability | 1 of 1 | reliability_summary
+AGENCY colleague | change | partnership_private_reliability | created_at reliability_summary reliability_summary_generated_at updated_at
+AGENCY colleague | add | partnership_private_reliability | value refused
+AGENCY colleague | read | partnerships, active | 1 of 1 | company_name contact_name invitation_message msa_confirmed_by nda_confirmed_by partner_email payment_terms_requests phone profile_status status website
+AGENCY colleague | change | partnerships, active | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague | add | partnerships, active | value refused
+AGENCY colleague | read | partnerships, pending | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY colleague | change | partnerships, pending | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague | add | partnerships, pending | value refused
+AGENCY colleague | read | partnerships, terminated | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY colleague | change | partnerships, terminated | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague | add | partnerships, terminated | value refused
+AGENCY colleague | read | payment_milestone_private | 1 of 1 | notes
+AGENCY colleague | change | payment_milestone_private | notes updated_at
+AGENCY colleague | delete | payment_milestone_private | yes
+AGENCY colleague | add | payment_milestone_private | value refused
+AGENCY colleague | read | payment_milestone_receipts | 1 of 1 | confirmed_amount confirmed_by confirmed_currency
+AGENCY colleague | read | payment_milestones | 1 of 1 | amount currency due_date status title
+AGENCY colleague | change | payment_milestones | created_at due_date paid_at status(value refused) title updated_at
+AGENCY colleague | add | payment_milestones | yes
+AGENCY colleague | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY colleague | read | profiles, the vendor's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY colleague | read | project_assignment_private | 1 of 1 | notes
+AGENCY colleague | change | project_assignment_private | notes updated_at
+AGENCY colleague | delete | project_assignment_private | yes
+AGENCY colleague | add | project_assignment_private | value refused
+AGENCY colleague | read | project_assignments | 1 of 1 | status
+AGENCY colleague | change | project_assignments | awarded_at invited_at responded_at status(value refused) updated_at
+AGENCY colleague | delete | project_assignments | only while nothing points at it
+AGENCY colleague | add | project_assignments | value refused
+AGENCY colleague | read | project_documents | 1 of 1 | blob_path blob_url document_type file_size file_type name uploaded_by visibility
+AGENCY colleague | read | project_leads | 1 of 1 | role
+AGENCY colleague | change | project_leads | ended_at started_at
+AGENCY colleague | add | project_leads | yes
+AGENCY colleague | read | project_messages | 1 of 1 | content message_type read_by
+AGENCY colleague | read | projects | 1 of 1 | budget_range client_name description end_date name start_date status
+AGENCY colleague | change | projects | budget_range client_name created_at description end_date name start_date status(value refused) updated_at
+AGENCY colleague | delete | projects | only while nothing points at it
+AGENCY colleague | add | projects | yes
+AGENCY colleague | read | rfp_magic_tokens | 1 of 1 | budget_categories business_criteria_required client_name_released close_bidding_at_deadline evaluation_criteria pool_status reference_materials require_terms_disclosure response_deadline scope_item_description scope_item_name status token vendor_email vendor_name
+AGENCY colleague | change | rfp_magic_tokens | budget_categories business_criteria_required client_name_released close_bidding_at_deadline created_at domain_match_profile_id evaluation_criteria expires_at pool_status require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status submitted_at token vendor_email vendor_name
+AGENCY colleague | delete | rfp_magic_tokens | yes
+AGENCY colleague | add | rfp_magic_tokens | value refused
+AGENCY colleague | read | rfp_record_lines | 1 of 1 | estimated_budget released_budget scope_item_description scope_item_key scope_item_name sort_order
+AGENCY colleague | read | rfp_records | 1 of 1 | backfill_note budget_categories business_criteria_required client_name_snapshot close_bidding_at_deadline created_by evaluation_criteria master_rfp nda_link output_template_config require_terms_disclosure response_deadline show_client_to_vendors source total_budget
+AGENCY colleague | change | rfp_records | archived_at close_bidding_at_deadline response_deadline show_client_to_vendors updated_at
+AGENCY colleague | add | rfp_records | yes
+AGENCY colleague | read | source_documents | 1 of 1 | blob_path file_name kind uploader_side visible_to_vendor
+AGENCY colleague | change | source_documents | archived_at created_at file_name visible_to_vendor
+AGENCY colleague | read | usage_tracking | 1 of 1 | ai_analyses_count analyses_limit month_start other_ai_calls plan_tier
+AGENCY colleague | read | vendor_expertise_assignments | 1 of 1 | created_by
+AGENCY colleague | delete | vendor_expertise_assignments | yes
+AGENCY colleague | read | vendor_expertise_tags | 1 of 1 | created_by label normalized_label
+AGENCY colleague | read | vendor_invoice_readings | 1 of 1 | amount attempts confidence currency invoice_date invoice_number reasoning requested_by state
+AGENCY colleague | change | vendor_invoice_readings | requested_by(value refused)
+AGENCY colleague | add | vendor_invoice_readings | value refused
+AGENCY colleague | read | vendor_invoices | 1 of 1 | amount byte_size content_sha256 content_type invoice_date invoice_number note status submitted_by
+AGENCY colleague, code entered | read | agency_library_documents | 1 of 1 | blob_path blob_url external_url file_name file_size file_type kind label section source_type
+AGENCY colleague, code entered | change | agency_library_documents | blob_path blob_url created_at external_url file_name file_size file_type kind(value refused) label section(value refused) source_type(value refused) updated_at
+AGENCY colleague, code entered | delete | agency_library_documents | yes
+AGENCY colleague, code entered | add | agency_library_documents | yes
+AGENCY colleague, code entered | read | agency_partner_invitations | 1 of 1 | invitation_message partner_email status
+AGENCY colleague, code entered | change | agency_partner_invitations | accepted_at confirmed_at created_at invitation_message invited_at partner_email status(value refused) updated_at vendor_org_id
+AGENCY colleague, code entered | add | agency_partner_invitations | yes
+AGENCY colleague, code entered | read | assignment_agreements | 1 of 1 | agreement_type external_document_url signed_by status template_label
+AGENCY colleague, code entered | change | assignment_agreements | agreement_type(value refused) created_at external_document_url template_label updated_at
+AGENCY colleague, code entered | delete | assignment_agreements | yes
+AGENCY colleague, code entered | read | bid_comparisons | 1 of 1 | narrative response_ids response_ids_hash scope_description
+AGENCY colleague, code entered | change | bid_comparisons | generated_at narrative response_ids response_ids_hash scope_description
+AGENCY colleague, code entered | delete | bid_comparisons | yes
+AGENCY colleague, code entered | add | bid_comparisons | value refused
+AGENCY colleague, code entered | read | bid_decompositions | 1 of 1 | line_items narrative_summary scope_type
+AGENCY colleague, code entered | change | bid_decompositions | generated_at line_items narrative_summary scope_type
+AGENCY colleague, code entered | delete | bid_decompositions | yes
+AGENCY colleague, code entered | add | bid_decompositions | value refused
+AGENCY colleague, code entered | read | bid_evaluation_scores | 1 of 1 | ai_rationale ai_score criterion_name_snapshot human_notes human_score is_overridden weight
+AGENCY colleague, code entered | change | bid_evaluation_scores | ai_rationale ai_score created_at criterion_name_snapshot human_notes human_score is_overridden rfp_criterion_key(value refused) weight
+AGENCY colleague, code entered | delete | bid_evaluation_scores | yes
+AGENCY colleague, code entered | add | bid_evaluation_scores | value refused
+AGENCY colleague, code entered | read | bid_evaluations | 1 of 1 | ai_recommendation composite_score ranked_recommendation ranked_recommendation_group status
+AGENCY colleague, code entered | change | bid_evaluations | ai_recommendation composite_score created_at ranked_recommendation ranked_recommendation_group status(value refused) updated_at
+AGENCY colleague, code entered | delete | bid_evaluations | yes
+AGENCY colleague, code entered | add | bid_evaluations | value refused
+AGENCY colleague, code entered | read | bid_scoring_criteria | 1 of 1 | category default_weight description is_active name sort_order
+AGENCY colleague, code entered | change | bid_scoring_criteria | category created_at default_weight description is_active name sort_order updated_at
+AGENCY colleague, code entered | delete | bid_scoring_criteria | only while nothing points at it
+AGENCY colleague, code entered | add | bid_scoring_criteria | value refused
+AGENCY colleague, code entered | read | bid_scoring_templates | 1 of 1 | criteria_weights description is_default name
+AGENCY colleague, code entered | change | bid_scoring_templates | created_at criteria_weights description is_default name
+AGENCY colleague, code entered | delete | bid_scoring_templates | only while nothing points at it
+AGENCY colleague, code entered | add | bid_scoring_templates | value refused
+AGENCY colleague, code entered | read | budget_category_merges | 1 of 1 | ids and dates
+AGENCY colleague, code entered | add | budget_category_merges | value refused
+AGENCY colleague, code entered | read | budget_document_ingests | 1 of 1 | attempts byte_size content_sha256 content_type entries_found pages_failed pages_total state uploaded_by
+AGENCY colleague, code entered | change | budget_document_ingests | updated_at
+AGENCY colleague, code entered | read | budget_lines | 1 of 1 | estimate fee_or_cost multiplier name quantity unit_label unit_rate
+AGENCY colleague, code entered | change | budget_lines | archived_at category_id(value refused) created_at estimate fee_or_cost(value refused) multiplier name quantity unit_label unit_rate
+AGENCY colleague, code entered | add | budget_lines | yes
+AGENCY colleague, code entered | read | budget_project_categories | 1 of 1 | fee_or_cost name
+AGENCY colleague, code entered | change | budget_project_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY colleague, code entered | delete | budget_project_categories | only while nothing points at it
+AGENCY colleague, code entered | add | budget_project_categories | yes
+AGENCY colleague, code entered | read | budget_template_categories | 1 of 1 | fee_or_cost name
+AGENCY colleague, code entered | change | budget_template_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY colleague, code entered | delete | budget_template_categories | yes
+AGENCY colleague, code entered | add | budget_template_categories | yes
+AGENCY colleague, code entered | read | client_cash_flow | 1 of 1 | amount currency expected_date label status
+AGENCY colleague, code entered | change | client_cash_flow | amount created_at currency expected_date label received_at status(value refused)
+AGENCY colleague, code entered | delete | client_cash_flow | yes
+AGENCY colleague, code entered | add | client_cash_flow | yes
+AGENCY colleague, code entered | read | clients | 1 of 1 | default_business_criteria default_evaluation_criteria name notes
+AGENCY colleague, code entered | change | clients | created_at default_business_criteria default_evaluation_criteria name notes updated_at
+AGENCY colleague, code entered | delete | clients | yes
+AGENCY colleague, code entered | add | clients | yes
+AGENCY colleague, code entered | read | delivery_review_private | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback on_budget_notes on_time_notes would_work_again
+AGENCY colleague, code entered | change | delivery_review_private | ai_delta_summary budget_variance_pct client_feedback created_at on_budget_notes on_time_notes updated_at would_work_again(value refused)
+AGENCY colleague, code entered | add | delivery_review_private | value refused
+AGENCY colleague, code entered | read | delivery_review_scores | 1 of 1 | notes score weight
+AGENCY colleague, code entered | change | delivery_review_scores | created_at notes score weight
+AGENCY colleague, code entered | delete | delivery_review_scores | yes
+AGENCY colleague, code entered | add | delivery_review_scores | value refused
+AGENCY colleague, code entered | read | delivery_reviews | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback composite_score on_budget on_budget_notes on_time on_time_notes overall_satisfaction status would_work_again
+AGENCY colleague, code entered | delete | delivery_reviews | yes
+AGENCY colleague, code entered | read | file_opens | 1 of 1 | action file_name kind
+AGENCY colleague, code entered | read | invitation_counts | 1 of 1 | day sent
+AGENCY colleague, code entered | read | ledger_entries | 1 of 1 | amount category_confidence category_reasoning entry_date payee_name review_state reviewed_by
+AGENCY colleague, code entered | change | ledger_entries | amount budget_line_id(value refused) category_id(value refused) created_at duplicate_of(value refused) entry_date payee_name suspected_duplicate_of(value refused) void_reason voided_at
+AGENCY colleague, code entered | read | milestone_events | 1 of 1 | actor_email actor_side event_type payload subject_type
+AGENCY colleague, code entered | read | money_history | 1 of 1 | action actor_side after before kind project_name
+AGENCY colleague, code entered | read | msa_agreements | 1 of 1 | document_url status
+AGENCY colleague, code entered | change | msa_agreements | created_at document_url signed_at status(value refused) updated_at
+AGENCY colleague, code entered | delete | msa_agreements | yes
+AGENCY colleague, code entered | add | msa_agreements | yes
+AGENCY colleague, code entered | add | notifications | yes
+AGENCY colleague, code entered | read | onboarding_deployments | 1 of 1 | custom_message document_ids
+AGENCY colleague, code entered | change | onboarding_deployments | created_at custom_message deployed_at document_ids
+AGENCY colleague, code entered | delete | onboarding_deployments | yes
+AGENCY colleague, code entered | add | onboarding_deployments | yes
+AGENCY colleague, code entered | read | onboarding_package_documents | 1 of 1 | document_role label sort_order url
+AGENCY colleague, code entered | change | onboarding_package_documents | created_at label sort_order url
+AGENCY colleague, code entered | delete | onboarding_package_documents | yes
+AGENCY colleague, code entered | add | onboarding_package_documents | yes
+AGENCY colleague, code entered | read | onboarding_packages | 1 of 1 | custom_message kickoff_availability kickoff_type kickoff_url status
+AGENCY colleague, code entered | change | onboarding_packages | custom_message kickoff_availability kickoff_url partner_reviewed_at status(value refused) updated_at
+AGENCY colleague, code entered | delete | onboarding_packages | yes
+AGENCY colleague, code entered | add | onboarding_packages | yes
+AGENCY colleague, code entered | read | org_members, the agency's | 3 of 3 | role
+AGENCY colleague, code entered | read | organization_legal_details, the vendor's | 1 of 1 | legal_address legal_ein
+AGENCY colleague, code entered | read | organization_legal_details, the agency's | 1 of 1 | legal_address legal_ein
+AGENCY colleague, code entered | change | organization_legal_details, the agency's | created_at legal_address legal_ein legal_entity_name legal_entity_type legal_state_of_incorporation updated_at updated_by(value refused)
+AGENCY colleague, code entered | add | organization_legal_details, the agency's | value refused
+AGENCY colleague, code entered | read | organizations, the vendor's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY colleague, code entered | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY colleague, code entered | read | partner_access_requests | 1 of 1 | request_message status
+AGENCY colleague, code entered | change | partner_access_requests | reviewed_at updated_at
+AGENCY colleague, code entered | read | partner_rfp_inbox | 1 of 1 | agency_company_name client_name_released close_bidding_at_deadline estimated_budget invite_token master_rfp_json nda_gate_enforced partner_intent recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_name status timeline
+AGENCY colleague, code entered | change | partner_rfp_inbox | agency_company_name agency_nda_notified_at claimed_at client_name_released close_bidding_at_deadline closed_at created_at estimated_budget intent_set_at invite_token invite_token_expires_at nda_confirmed_at nda_gate_enforced partner_intent(value refused) recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status(value refused) timeline updated_at viewed_at
+AGENCY colleague, code entered | read | partner_rfp_response_private | 1 of 1 | ai_summary_detailed ai_summary_short composite_score
+AGENCY colleague, code entered | change | partner_rfp_response_private | ai_summary_detailed ai_summary_generated_at ai_summary_short composite_score created_at updated_at
+AGENCY colleague, code entered | add | partner_rfp_response_private | value refused
+AGENCY colleague, code entered | read | partner_rfp_response_versions | 1 of 1 | attachments budget_proposal change_notes proposal_text status_at_submission timeline_proposal version_number
+AGENCY colleague, code entered | read | partner_rfp_responses | 1 of 1 | agency_feedback attachments budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text status terms_disclosure timeline_proposal
+AGENCY colleague, code entered | change | partner_rfp_responses | agency_feedback budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses created_at declined_at feedback_updated_at meeting_requested_at partner_display_name payment_terms proposal_sections proposal_text shortlisted_at status(value refused) submitted_at terms_disclosure timeline_proposal updated_at vendor_org_id
+AGENCY colleague, code entered | read | partner_status_updates | 1 of 1 | agency_set_by budget_status completion_pct is_resolved notes status
+AGENCY colleague, code entered | change | partner_status_updates | is_resolved updated_at
+AGENCY colleague, code entered | read | partner_vouches | 1 of 1 | ids and dates
+AGENCY colleague, code entered | delete | partner_vouches | yes
+AGENCY colleague, code entered | add | partner_vouches | value refused
+AGENCY colleague, code entered | read | partnership_owners | 1 of 1 | added_by
+AGENCY colleague, code entered | read | partnership_private_notes | 1 of 1 | notes
+AGENCY colleague, code entered | change | partnership_private_notes | created_at notes updated_at
+AGENCY colleague, code entered | add | partnership_private_notes | value refused
+AGENCY colleague, code entered | read | partnership_private_reliability | 1 of 1 | reliability_summary
+AGENCY colleague, code entered | change | partnership_private_reliability | created_at reliability_summary reliability_summary_generated_at updated_at
+AGENCY colleague, code entered | add | partnership_private_reliability | value refused
+AGENCY colleague, code entered | read | partnerships, active | 1 of 1 | company_name contact_name invitation_message msa_confirmed_by nda_confirmed_by partner_email payment_terms_requests phone profile_status status website
+AGENCY colleague, code entered | change | partnerships, active | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague, code entered | add | partnerships, active | value refused
+AGENCY colleague, code entered | read | partnerships, pending | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY colleague, code entered | change | partnerships, pending | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague, code entered | add | partnerships, pending | value refused
+AGENCY colleague, code entered | read | partnerships, terminated | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY colleague, code entered | change | partnerships, terminated | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY colleague, code entered | add | partnerships, terminated | value refused
+AGENCY colleague, code entered | read | payment_milestone_private | 1 of 1 | notes
+AGENCY colleague, code entered | change | payment_milestone_private | notes updated_at
+AGENCY colleague, code entered | delete | payment_milestone_private | yes
+AGENCY colleague, code entered | add | payment_milestone_private | value refused
+AGENCY colleague, code entered | read | payment_milestone_receipts | 1 of 1 | confirmed_amount confirmed_by confirmed_currency
+AGENCY colleague, code entered | read | payment_milestones | 1 of 1 | amount currency due_date status title
+AGENCY colleague, code entered | change | payment_milestones | created_at due_date paid_at status(value refused) title updated_at
+AGENCY colleague, code entered | add | payment_milestones | yes
+AGENCY colleague, code entered | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY colleague, code entered | read | profiles, the vendor's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY colleague, code entered | read | project_assignment_private | 1 of 1 | notes
+AGENCY colleague, code entered | change | project_assignment_private | notes updated_at
+AGENCY colleague, code entered | delete | project_assignment_private | yes
+AGENCY colleague, code entered | add | project_assignment_private | value refused
+AGENCY colleague, code entered | read | project_assignments | 1 of 1 | status
+AGENCY colleague, code entered | change | project_assignments | awarded_at invited_at responded_at status(value refused) updated_at
+AGENCY colleague, code entered | delete | project_assignments | only while nothing points at it
+AGENCY colleague, code entered | add | project_assignments | value refused
+AGENCY colleague, code entered | read | project_documents | 1 of 1 | blob_path blob_url document_type file_size file_type name uploaded_by visibility
+AGENCY colleague, code entered | read | project_leads | 1 of 1 | role
+AGENCY colleague, code entered | change | project_leads | ended_at started_at
+AGENCY colleague, code entered | add | project_leads | yes
+AGENCY colleague, code entered | read | project_messages | 1 of 1 | content message_type read_by
+AGENCY colleague, code entered | read | projects | 1 of 1 | budget_range client_name description end_date name start_date status
+AGENCY colleague, code entered | change | projects | budget_range client_name created_at description end_date name start_date status(value refused) updated_at
+AGENCY colleague, code entered | delete | projects | only while nothing points at it
+AGENCY colleague, code entered | add | projects | yes
+AGENCY colleague, code entered | read | rfp_magic_tokens | 1 of 1 | budget_categories business_criteria_required client_name_released close_bidding_at_deadline evaluation_criteria pool_status reference_materials require_terms_disclosure response_deadline scope_item_description scope_item_name status token vendor_email vendor_name
+AGENCY colleague, code entered | change | rfp_magic_tokens | budget_categories business_criteria_required client_name_released close_bidding_at_deadline created_at domain_match_profile_id evaluation_criteria expires_at pool_status require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status submitted_at token vendor_email vendor_name
+AGENCY colleague, code entered | delete | rfp_magic_tokens | yes
+AGENCY colleague, code entered | add | rfp_magic_tokens | value refused
+AGENCY colleague, code entered | read | rfp_record_lines | 1 of 1 | estimated_budget released_budget scope_item_description scope_item_key scope_item_name sort_order
+AGENCY colleague, code entered | read | rfp_records | 1 of 1 | backfill_note budget_categories business_criteria_required client_name_snapshot close_bidding_at_deadline created_by evaluation_criteria master_rfp nda_link output_template_config require_terms_disclosure response_deadline show_client_to_vendors source total_budget
+AGENCY colleague, code entered | change | rfp_records | archived_at close_bidding_at_deadline response_deadline show_client_to_vendors updated_at
+AGENCY colleague, code entered | add | rfp_records | yes
+AGENCY colleague, code entered | read | source_documents | 1 of 1 | blob_path file_name kind uploader_side visible_to_vendor
+AGENCY colleague, code entered | change | source_documents | archived_at created_at file_name visible_to_vendor
+AGENCY colleague, code entered | read | usage_tracking | 1 of 1 | ai_analyses_count analyses_limit month_start other_ai_calls plan_tier
+AGENCY colleague, code entered | read | vendor_expertise_assignments | 1 of 1 | created_by
+AGENCY colleague, code entered | delete | vendor_expertise_assignments | yes
+AGENCY colleague, code entered | read | vendor_expertise_tags | 1 of 1 | created_by label normalized_label
+AGENCY colleague, code entered | read | vendor_invoice_readings | 1 of 1 | amount attempts confidence currency invoice_date invoice_number reasoning requested_by state
+AGENCY colleague, code entered | change | vendor_invoice_readings | requested_by(value refused)
+AGENCY colleague, code entered | add | vendor_invoice_readings | value refused
+AGENCY colleague, code entered | read | vendor_invoices | 1 of 1 | amount byte_size content_sha256 content_type invoice_date invoice_number note status submitted_by
+AGENCY | read | agency_library_documents | 1 of 1 | blob_path blob_url external_url file_name file_size file_type kind label section source_type
+AGENCY | change | agency_library_documents | blob_path blob_url created_at external_url file_name file_size file_type kind(value refused) label section(value refused) source_type(value refused) updated_at
+AGENCY | delete | agency_library_documents | yes
+AGENCY | add | agency_library_documents | yes
+AGENCY | read | agency_partner_invitations | 1 of 1 | invitation_message partner_email status
+AGENCY | change | agency_partner_invitations | accepted_at confirmed_at created_at invitation_message invited_at partner_email status(value refused) updated_at vendor_org_id
+AGENCY | add | agency_partner_invitations | yes
+AGENCY | read | assignment_agreements | 1 of 1 | agreement_type external_document_url signed_by status template_label
+AGENCY | change | assignment_agreements | agreement_type(value refused) created_at external_document_url template_label updated_at
+AGENCY | delete | assignment_agreements | yes
+AGENCY | read | bid_comparisons | 1 of 1 | narrative response_ids response_ids_hash scope_description
+AGENCY | change | bid_comparisons | generated_at narrative response_ids response_ids_hash scope_description
+AGENCY | delete | bid_comparisons | yes
+AGENCY | add | bid_comparisons | value refused
+AGENCY | read | bid_decompositions | 1 of 1 | line_items narrative_summary scope_type
+AGENCY | change | bid_decompositions | generated_at line_items narrative_summary scope_type
+AGENCY | delete | bid_decompositions | yes
+AGENCY | add | bid_decompositions | value refused
+AGENCY | read | bid_evaluation_scores | 1 of 1 | ai_rationale ai_score criterion_name_snapshot human_notes human_score is_overridden weight
+AGENCY | change | bid_evaluation_scores | ai_rationale ai_score created_at criterion_name_snapshot human_notes human_score is_overridden rfp_criterion_key(value refused) weight
+AGENCY | delete | bid_evaluation_scores | yes
+AGENCY | add | bid_evaluation_scores | value refused
+AGENCY | read | bid_evaluations | 1 of 1 | ai_recommendation composite_score ranked_recommendation ranked_recommendation_group status
+AGENCY | change | bid_evaluations | ai_recommendation composite_score created_at ranked_recommendation ranked_recommendation_group status(value refused) updated_at
+AGENCY | delete | bid_evaluations | yes
+AGENCY | add | bid_evaluations | value refused
+AGENCY | read | bid_scoring_criteria | 1 of 1 | category default_weight description is_active name sort_order
+AGENCY | change | bid_scoring_criteria | category created_at default_weight description is_active name sort_order updated_at
+AGENCY | delete | bid_scoring_criteria | only while nothing points at it
+AGENCY | add | bid_scoring_criteria | value refused
+AGENCY | read | bid_scoring_templates | 1 of 1 | criteria_weights description is_default name
+AGENCY | change | bid_scoring_templates | created_at criteria_weights description is_default name
+AGENCY | delete | bid_scoring_templates | only while nothing points at it
+AGENCY | add | bid_scoring_templates | value refused
+AGENCY | read | brief_interpretations | 1 of 1 | brief_file_url brief_summary brief_text brief_title budget_result campaigns_result directors_result timeline_result
+AGENCY | change | brief_interpretations | brief_file_url brief_summary brief_text brief_title budget_result campaigns_result created_at directors_result timeline_result
+AGENCY | delete | brief_interpretations | yes
+AGENCY | add | brief_interpretations | yes
+AGENCY | read | budget_category_merges | 1 of 1 | ids and dates
+AGENCY | add | budget_category_merges | value refused
+AGENCY | read | budget_document_ingests | 1 of 1 | attempts byte_size content_sha256 content_type entries_found pages_failed pages_total state uploaded_by
+AGENCY | change | budget_document_ingests | updated_at
+AGENCY | read | budget_lines | 1 of 1 | estimate fee_or_cost multiplier name quantity unit_label unit_rate
+AGENCY | change | budget_lines | archived_at category_id(value refused) created_at estimate fee_or_cost(value refused) multiplier name quantity unit_label unit_rate
+AGENCY | add | budget_lines | yes
+AGENCY | read | budget_project_categories | 1 of 1 | fee_or_cost name
+AGENCY | change | budget_project_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY | delete | budget_project_categories | only while nothing points at it
+AGENCY | add | budget_project_categories | yes
+AGENCY | read | budget_template_categories | 1 of 1 | fee_or_cost name
+AGENCY | change | budget_template_categories | archived_at created_at fee_or_cost(value refused) name
+AGENCY | delete | budget_template_categories | yes
+AGENCY | add | budget_template_categories | yes
+AGENCY | read | client_cash_flow | 1 of 1 | amount currency expected_date label status
+AGENCY | change | client_cash_flow | amount created_at currency expected_date label received_at status(value refused)
+AGENCY | delete | client_cash_flow | yes
+AGENCY | add | client_cash_flow | yes
+AGENCY | read | clients | 1 of 1 | default_business_criteria default_evaluation_criteria name notes
+AGENCY | change | clients | created_at default_business_criteria default_evaluation_criteria name notes updated_at
+AGENCY | delete | clients | yes
+AGENCY | add | clients | yes
+AGENCY | read | delivery_review_private | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback on_budget_notes on_time_notes would_work_again
+AGENCY | change | delivery_review_private | ai_delta_summary budget_variance_pct client_feedback created_at on_budget_notes on_time_notes updated_at would_work_again(value refused)
+AGENCY | add | delivery_review_private | value refused
+AGENCY | read | delivery_review_scores | 1 of 1 | notes score weight
+AGENCY | change | delivery_review_scores | created_at notes score weight
+AGENCY | delete | delivery_review_scores | yes
+AGENCY | add | delivery_review_scores | value refused
+AGENCY | read | delivery_reviews | 1 of 1 | ai_delta_summary budget_variance_pct client_feedback composite_score on_budget on_budget_notes on_time on_time_notes overall_satisfaction status would_work_again
+AGENCY | delete | delivery_reviews | yes
+AGENCY | read | email_connections | 1 of 1 | access_token_encrypted provider refresh_token_encrypted scan_results scan_status scopes status
+AGENCY | change | email_connections | access_token_encrypted connected_at last_scan_at provider(value refused) refresh_token_encrypted scan_results scan_run_token scan_status(value refused) scopes status(value refused) token_expires_at
+AGENCY | delete | email_connections | yes
+AGENCY | add | email_connections | value refused
+AGENCY | read | file_opens | 1 of 1 | action file_name kind
+AGENCY | read | invitation_counts | 1 of 1 | day sent
+AGENCY | read | ledger_entries | 1 of 1 | amount category_confidence category_reasoning entry_date payee_name review_state reviewed_by
+AGENCY | change | ledger_entries | amount budget_line_id(value refused) category_id(value refused) created_at duplicate_of(value refused) entry_date payee_name suspected_duplicate_of(value refused) void_reason voided_at
+AGENCY | read | milestone_events | 1 of 1 | actor_email actor_side event_type payload subject_type
+AGENCY | add | milestone_events | yes
+AGENCY | read | money_history | 1 of 1 | action actor_side after before kind project_name
+AGENCY | read | msa_agreements | 1 of 1 | document_url status
+AGENCY | change | msa_agreements | created_at document_url signed_at status(value refused) updated_at
+AGENCY | delete | msa_agreements | yes
+AGENCY | add | msa_agreements | yes
+AGENCY | read | notifications | 1 of 1 | data link message read title type
+AGENCY | change | notifications | created_at data link message read title type(value refused)
+AGENCY | add | notifications | yes
+AGENCY | read | onboarding_deployments | 1 of 1 | custom_message document_ids
+AGENCY | change | onboarding_deployments | created_at custom_message deployed_at document_ids
+AGENCY | delete | onboarding_deployments | yes
+AGENCY | add | onboarding_deployments | yes
+AGENCY | read | onboarding_package_documents | 1 of 1 | document_role label sort_order url
+AGENCY | change | onboarding_package_documents | created_at label sort_order url
+AGENCY | delete | onboarding_package_documents | yes
+AGENCY | add | onboarding_package_documents | yes
+AGENCY | read | onboarding_packages | 1 of 1 | custom_message kickoff_availability kickoff_type kickoff_url status
+AGENCY | change | onboarding_packages | custom_message kickoff_availability kickoff_url partner_reviewed_at status(value refused) updated_at
+AGENCY | delete | onboarding_packages | yes
+AGENCY | add | onboarding_packages | yes
+AGENCY | read | org_invitations | 1 of 1 | accepted_by email invited_by role status token
+AGENCY | change | org_invitations | accepted_at accepted_by(value refused) created_at email expires_at invited_by(value refused) role(value refused) status(value refused) token updated_at
+AGENCY | add | org_invitations | value refused
+AGENCY | read | org_members, the agency's | 3 of 3 | role
+AGENCY | delete | org_members, the agency's | yes
+AGENCY | read | organization_legal_details, the vendor's | 1 of 1 | legal_address legal_ein
+AGENCY | read | organization_legal_details, the agency's | 1 of 1 | legal_address legal_ein
+AGENCY | change | organization_legal_details, the agency's | created_at legal_address legal_ein legal_entity_name legal_entity_type legal_state_of_incorporation updated_at updated_by(value refused)
+AGENCY | add | organization_legal_details, the agency's | value refused
+AGENCY | read | organizations, the vendor's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY | read | organizations, the agency's | 1 of 1 | is_lead_agency is_paid is_vendor name
+AGENCY | change | organizations, the agency's | name
+AGENCY | read | partner_access_requests | 1 of 1 | request_message status
+AGENCY | change | partner_access_requests | reviewed_at updated_at
+AGENCY | read | partner_rfp_inbox | 1 of 1 | agency_company_name client_name_released close_bidding_at_deadline estimated_budget invite_token master_rfp_json nda_gate_enforced partner_intent recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_name status timeline
+AGENCY | change | partner_rfp_inbox | agency_company_name agency_nda_notified_at claimed_at client_name_released close_bidding_at_deadline closed_at created_at estimated_budget intent_set_at invite_token invite_token_expires_at nda_confirmed_at nda_gate_enforced partner_intent(value refused) recipient_email require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status(value refused) timeline updated_at viewed_at
+AGENCY | read | partner_rfp_response_private | 1 of 1 | ai_summary_detailed ai_summary_short composite_score
+AGENCY | change | partner_rfp_response_private | ai_summary_detailed ai_summary_generated_at ai_summary_short composite_score created_at updated_at
+AGENCY | add | partner_rfp_response_private | value refused
+AGENCY | read | partner_rfp_response_versions | 1 of 1 | attachments budget_proposal change_notes proposal_text status_at_submission timeline_proposal version_number
+AGENCY | read | partner_rfp_responses | 1 of 1 | agency_feedback attachments budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses partner_display_name payment_terms proposal_sections proposal_text status terms_disclosure timeline_proposal
+AGENCY | change | partner_rfp_responses | agency_feedback budget_lines budget_proposal business_criteria_acknowledgments business_criteria_responses created_at declined_at feedback_updated_at meeting_requested_at partner_display_name payment_terms proposal_sections proposal_text shortlisted_at status(value refused) submitted_at terms_disclosure timeline_proposal updated_at vendor_org_id
+AGENCY | read | partner_status_updates | 1 of 1 | agency_set_by budget_status completion_pct is_resolved notes status
+AGENCY | change | partner_status_updates | is_resolved updated_at
+AGENCY | read | partner_vouches | 1 of 1 | ids and dates
+AGENCY | delete | partner_vouches | yes
+AGENCY | add | partner_vouches | value refused
+AGENCY | read | partnership_owners | 1 of 1 | added_by
+AGENCY | add | partnership_owners | value refused
+AGENCY | read | partnership_private_notes | 1 of 1 | notes
+AGENCY | change | partnership_private_notes | created_at notes updated_at
+AGENCY | add | partnership_private_notes | value refused
+AGENCY | read | partnership_private_reliability | 1 of 1 | reliability_summary
+AGENCY | change | partnership_private_reliability | created_at reliability_summary reliability_summary_generated_at updated_at
+AGENCY | add | partnership_private_reliability | value refused
+AGENCY | read | partnerships, active | 1 of 1 | company_name contact_name invitation_message msa_confirmed_by nda_confirmed_by partner_email payment_terms_requests phone profile_status status website
+AGENCY | change | partnerships, active | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY | add | partnerships, active | value refused
+AGENCY | read | partnerships, pending | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY | change | partnerships, pending | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY | add | partnerships, pending | value refused
+AGENCY | read | partnerships, terminated | 1 of 1 | partner_email payment_terms_requests profile_status status
+AGENCY | change | partnerships, terminated | accepted_at company_name contact_name created_at invitation_message invitation_sent_at invited_at msa_confirmed_at msa_confirmed_by(value refused) nda_confirmed_at nda_confirmed_by(value refused) partner_email payment_terms_requests phone profile_status status(value refused) updated_at website
+AGENCY | add | partnerships, terminated | value refused
+AGENCY | read | payment_milestone_private | 1 of 1 | notes
+AGENCY | change | payment_milestone_private | notes updated_at
+AGENCY | delete | payment_milestone_private | yes
+AGENCY | add | payment_milestone_private | value refused
+AGENCY | read | payment_milestone_receipts | 1 of 1 | confirmed_amount confirmed_by confirmed_currency
+AGENCY | read | payment_milestones | 1 of 1 | amount currency due_date status title
+AGENCY | change | payment_milestones | created_at due_date paid_at status(value refused) title updated_at
+AGENCY | add | payment_milestones | yes
+AGENCY | read | profiles, the agency's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY | change | profiles, the agency's | agency_type avatar_url bio business_criteria capabilities capabilities_overview_url company_linkedin_url company_logo_url company_name company_website created_at credentials default_nda_url default_terms display_name full_name is_discoverable location meeting_url notification_preferences personal_linkedin_url rate_info reel_url title updated_at website work_examples
+AGENCY | add | profiles, the agency's | value refused
+AGENCY | read | profiles, the vendor's | 1 of 1 | active_role business_criteria capabilities company_name email full_name is_discoverable is_paid role secondary_role work_examples
+AGENCY | read | project_assignment_private | 1 of 1 | notes
+AGENCY | change | project_assignment_private | notes updated_at
+AGENCY | delete | project_assignment_private | yes
+AGENCY | add | project_assignment_private | value refused
+AGENCY | read | project_assignments | 1 of 1 | status
+AGENCY | change | project_assignments | awarded_at invited_at responded_at status(value refused) updated_at
+AGENCY | delete | project_assignments | only while nothing points at it
+AGENCY | add | project_assignments | value refused
+AGENCY | read | project_documents | 1 of 1 | blob_path blob_url document_type file_size file_type name uploaded_by visibility
+AGENCY | delete | project_documents | yes
+AGENCY | read | project_leads | 1 of 1 | role
+AGENCY | change | project_leads | ended_at started_at
+AGENCY | add | project_leads | yes
+AGENCY | read | project_messages | 1 of 1 | content message_type read_by
+AGENCY | read | projects | 1 of 1 | budget_range client_name description end_date name start_date status
+AGENCY | change | projects | budget_range client_name created_at description end_date name start_date status(value refused) updated_at
+AGENCY | delete | projects | only while nothing points at it
+AGENCY | add | projects | yes
+AGENCY | read | rfp_magic_tokens | 1 of 1 | budget_categories business_criteria_required client_name_released close_bidding_at_deadline evaluation_criteria pool_status reference_materials require_terms_disclosure response_deadline scope_item_description scope_item_name status token vendor_email vendor_name
+AGENCY | change | rfp_magic_tokens | budget_categories business_criteria_required client_name_released close_bidding_at_deadline created_at domain_match_profile_id evaluation_criteria expires_at pool_status require_terms_disclosure response_deadline scope_item_description scope_item_id scope_item_name status submitted_at token vendor_email vendor_name
+AGENCY | delete | rfp_magic_tokens | yes
+AGENCY | add | rfp_magic_tokens | value refused
+AGENCY | read | rfp_record_lines | 1 of 1 | estimated_budget released_budget scope_item_description scope_item_key scope_item_name sort_order
+AGENCY | read | rfp_records | 1 of 1 | backfill_note budget_categories business_criteria_required client_name_snapshot close_bidding_at_deadline created_by evaluation_criteria master_rfp nda_link output_template_config require_terms_disclosure response_deadline show_client_to_vendors source total_budget
+AGENCY | change | rfp_records | archived_at close_bidding_at_deadline response_deadline show_client_to_vendors updated_at
+AGENCY | add | rfp_records | yes
+AGENCY | read | source_documents | 1 of 1 | blob_path file_name kind uploader_side visible_to_vendor
+AGENCY | change | source_documents | archived_at created_at file_name visible_to_vendor
+AGENCY | read | usage_tracking | 1 of 1 | ai_analyses_count analyses_limit month_start other_ai_calls plan_tier
+AGENCY | read | vendor_expertise_assignments | 1 of 1 | created_by
+AGENCY | delete | vendor_expertise_assignments | yes
+AGENCY | read | vendor_expertise_tags | 1 of 1 | created_by label normalized_label
+AGENCY | change | vendor_expertise_tags | label
+AGENCY | delete | vendor_expertise_tags | only while nothing points at it
+AGENCY | read | vendor_invoice_readings | 1 of 1 | amount attempts confidence currency invoice_date invoice_number reasoning requested_by state
+AGENCY | change | vendor_invoice_readings | requested_by(value refused)
+AGENCY | add | vendor_invoice_readings | value refused
+AGENCY | read | vendor_invoices | 1 of 1 | amount byte_size content_sha256 content_type invoice_date invoice_number note status submitted_by
+signed-in person | call | accept_org_invitation(p_token text) | runs with the owner's rights
+signed-in person | call | accept_vendor_invoice(p_invoice_id uuid, p_category_id uuid, p_budget_line_id uuid, p_amount numeric) | runs with the owner's rights
+signed-in person | call | budget_archive_project_documents(p_project_id uuid)
+signed-in person | call | budget_copy_template_to_project(p_project_id uuid)
+signed-in person | call | budget_feeder_register_document(p_project_id uuid, p_document_id uuid, p_file_name text, p_blob_path text, p_sha256 text, p_content_type text, p_byte_size integer)
+signed-in person | call | budget_unarchive_project_documents(p_project_id uuid)
+signed-in person | call | current_user_active_counterparty_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_active_counterparty_user_ids() | runs with the owner's rights
+signed-in person | call | current_user_admin_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_commercial_counterparty_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_commercial_counterparty_user_ids() | runs with the owner's rights
+signed-in person | call | current_user_counterparty_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_email() | runs with the owner's rights
+signed-in person | call | current_user_entitled_lead_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_is_admin() | runs with the owner's rights
+signed-in person | call | current_user_org_ids() | runs with the owner's rights
+signed-in person | call | current_user_org_member_user_ids() | runs with the owner's rights
+signed-in person | call | current_user_visible_profile_ids() | runs with the owner's rights
+signed-in person | call | decline_org_invitation(p_token text) | runs with the owner's rights
+signed-in person | call | discoverable_profiles(p_role text, p_ids uuid[]) | runs with the owner's rights
+signed-in person | call | my_profile() | runs with the owner's rights
+signed-in person | call | org_has_member_with_email(p_org_id uuid, p_email text) | runs with the owner's rights
+signed-in person | call | partner_rfp_inbox_status_before(p_id uuid) | runs with the owner's rights
+signed-in person | call | partner_vouch_count(p_partner_id uuid) | runs with the owner's rights
+signed-in person | call | partner_vouch_counts(p_partner_ids uuid[]) | runs with the owner's rights
+signed-in person | call | profile_commercial_terms(p_profile_id uuid) | runs with the owner's rights
+signed-in person | call | return_vendor_invoice(p_invoice_id uuid, p_reason text) | runs with the owner's rights
+signed-in person | call | rfp_record_set_client_visibility(p_record uuid, p_show boolean)
+signed-in person | call | rfp_token_reference_materials_keys()
+signed-in person | call | rfp_vendor_copy_keys()
+signed-in person | call | second_step_ok() | runs with the owner's rights
+signed-in person | call | set_active_org(p_org_id uuid) | runs with the owner's rights
+signed-in person | call | set_active_role(p_role text) | runs with the owner's rights
+signed-in person | call | set_contact_handled(p_id uuid, p_handled boolean) | runs with the owner's rights
+signed-in person | call | set_payment_received(p_milestone_id uuid, p_received boolean) | runs with the owner's rights
+signed-in person | call | set_project_lead(p_project_id uuid, p_user_id uuid) | runs with the owner's rights
+signed-in person | call | submit_vendor_invoice(p_project_id uuid, p_partnership_id uuid, p_document_id uuid, p_file_name text, p_blob_path text, p_sha256 text, p_content_type text, p_byte_size integer, p_amount numeric, p_invoice_number text, p_invoice_date date, p_note text, p_milestone_id uuid, p_corrects_invoice_id uuid) | runs with the owner's rights
+signed-in person | call | vendor_awarded_projects(p_project_ids uuid[]) | runs with the owner's rights
+visitor | call | vendor_emittable_event_types()
+signed-in person | call | vendor_emittable_event_types()
+signed-in person | call | vendor_expertise_merge(p_source uuid, p_target uuid)
+signed-in person | call | vendor_expertise_normalize(p_label text)
+visitor | call | vendor_visible_event_types()
+signed-in person | call | vendor_visible_event_types()
+signed-in person | call | withdraw_vendor_invoice(p_invoice_id uuid) | runs with the owner's rights
+attack | unpaid agency creates a pending relationship | refused
+attack | unpaid agency creates a active relationship | refused
+attack | vendor creates a pending relationship | refused
+attack | unpaid agency adds projects | refused
+attack | unpaid agency adds clients | refused
+attack | unpaid agency adds agency_library_documents | refused
+attack | unpaid agency adds rfp_magic_tokens | refused
+attack | unpaid agency adds partner_rfp_inbox | refused
+attack | unpaid agency adds rfp_records | refused
+attack | unpaid agency adds payment_milestones | refused
+attack | unpaid agency adds source_documents | refused
+attack | unpaid agency adds ledger_entries | refused
+attack | unpaid agency adds budget_lines | refused
+attack | agency whose access ended, own projects | read WORKED, change nothing, delete nothing
+attack | agency whose access ended, own clients | read WORKED, change nothing, delete nothing
+attack | agency whose access ended, own agency_library_documents | read WORKED, change nothing, delete nothing
+attack | agency whose access ended, own rfp_magic_tokens | read WORKED, change nothing, delete nothing
+attack | confirmed payment, agency changes its amount | refused
+attack | confirmed payment, agency changes its currency | refused
+attack | confirmed payment, agency changes its vendor | refused
+attack | confirmed payment, agency changes its title | WORKED
+attack | confirmed payment, agency deletes it | refused
+attack | accepted ledger entry, agency changes its amount | WORKED, 1 history rows
+attack | stranger vendor writes a notification to the agency | refused
+attack | unpaid agency writes a notification to the agency | refused
+attack | other vendor writes a notification to the agency | refused
+attack | vendor whose relationship ended writes a notification to the agency | refused
+attack | VENDOR writes a notification to the agency | WORKED
+attack | sign-up that claims rights | administrator false, paid false, lead agency true, inside agency A false
+attack | person removed from the company still reads profiles | 1 rows
+attack | person with two-step sign-in, code not entered, switches company | refused
+attack | person with two-step sign-in, code entered, switches company | WORKED
+attack | person with two-step sign-in, code not entered, reads the companies it belongs to | nothing
+attack | person with two-step sign-in, code entered, reads the companies it belongs to | WORKED
+attack | person with two-step sign-in, code not entered, reads the public vendor list | nothing
+attack | person with two-step sign-in, code entered, reads the public vendor list | nothing
+attack | person with two-step sign-in, code not entered, reads its own profile | nothing
+attack | person with two-step sign-in, code entered, reads its own profile | WORKED
+attack | person with two-step sign-in, code not entered, reads its colleagues' profiles | nothing
+attack | person with two-step sign-in, code entered, reads its colleagues' profiles | WORKED
+attack | other agency points agency_partner_invitations.vendor_org_id at agency A or vendor 1 | change and add
+attack | other agency points budget_category_merges.from_category_id at agency A or vendor 1 | add
+attack | other agency points budget_category_merges.into_category_id at agency A or vendor 1 | add
+attack | other agency points delivery_review_private.org_id at agency A or vendor 1 | add
+attack | other agency points milestone_events.vendor_org_id at agency A or vendor 1 | add
+attack | other agency points org_invitations.invited_by at agency A or vendor 1 | change and add
+attack | other agency points org_invitations.accepted_by at agency A or vendor 1 | change and add
+attack | other agency points organization_legal_details.updated_by at agency A or vendor 1 | change and add
+attack | other agency points partner_rfp_response_private.lead_org_id at agency A or vendor 1 | add
+attack | other agency points partner_rfp_responses.vendor_org_id at agency A or vendor 1 | change
+attack | other agency points partner_vouches.vendor_org_id at agency A or vendor 1 | add
+attack | other agency points partnerships.nda_confirmed_by at agency A or vendor 1 | change and add
+attack | other agency points partnerships.msa_confirmed_by at agency A or vendor 1 | change and add
+attack | other agency points rfp_records.created_by at agency A or vendor 1 | add
+attack | other agency points vendor_invoice_readings.requested_by at agency A or vendor 1 | change and add
+attack | other agency points vendor_invoice_readings.category_id at agency A or vendor 1 | add
+attack | other agency points vendor_invoice_readings.budget_line_id at agency A or vendor 1 | add
+attack | photo storage limits | 5242880, image/jpeg image/png image/webp image/gif
+attack | visitor lists the photo storage | 0 files
+attack | stranger vendor lists the photo storage | 0 files
+attack | VENDOR lists the photo storage | 1 files
