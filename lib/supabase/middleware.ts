@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { sessionOwesCode } from '@/lib/two-step'
 
 export async function createMiddlewareClient(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -45,5 +46,8 @@ export async function createMiddlewareClient(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  return { supabase, user, supabaseResponse }
+  // Two-step sign-in: the password was right, and the code has not been given yet.
+  const owesCode = user ? await sessionOwesCode(supabase, user) : false
+
+  return { supabase, user, owesCode, supabaseResponse }
 }

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createMiddlewareClient } from '@/lib/supabase/middleware'
 import { resolveAgencyGate } from '@/lib/entitlements'
 import { isEntitlementEscapeRoute } from '@/lib/entitlement-escape'
+import { codePage } from '@/lib/two-step'
 
 // Check if request is to demo subdomain
 function isDemoRequest(request: NextRequest): boolean {
@@ -47,6 +48,13 @@ function buildAuthRedirect(request: NextRequest, targetPath: "/auth/login" | "/a
   return url
 }
 
+/** To the page that asks for the code, and back here afterwards. Takes a session renewed on the way along. */
+function askForCode(request: NextRequest, renewed: NextResponse): NextResponse {
+  const response = NextResponse.redirect(new URL(codePage(`${request.nextUrl.pathname}${request.nextUrl.search}`), request.url))
+  for (const cookie of renewed.cookies.getAll()) response.cookies.set(cookie)
+  return response
+}
+
 export async function middleware(request: NextRequest) {
   const isDemo = isDemoRequest(request)
   const pathname = request.nextUrl.pathname
@@ -55,7 +63,8 @@ export async function middleware(request: NextRequest) {
   // cannot save a renewed session, so it is renewed here first or the visitor would be signed out.
   if (pathname.startsWith('/invitation/')) {
     try {
-      return (await createMiddlewareClient(request)).supabaseResponse
+      const { owesCode, supabaseResponse } = await createMiddlewareClient(request)
+      return owesCode ? askForCode(request, supabaseResponse) : supabaseResponse
     } catch {
       return NextResponse.next()
     }
@@ -69,7 +78,7 @@ export async function middleware(request: NextRequest) {
   // Demo site: require user-based demo_access instead of password
   if (isDemo) {
     try {
-      const { user, supabase, supabaseResponse } = await createMiddlewareClient(request)
+      const { user, supabase, owesCode, supabaseResponse } = await createMiddlewareClient(request)
       
       // If no user logged in on demo site, redirect to login
       if (!user) {
@@ -78,6 +87,8 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(url)
       }
       
+      if (owesCode) return askForCode(request, supabaseResponse)
+
       // Check if user has demo_access
       const { data: profile } = await supabase
         .from('profiles')
@@ -108,7 +119,7 @@ export async function middleware(request: NextRequest) {
   const isAdminRoute = pathname.startsWith('/admin')
 
   try {
-    const { user, supabase, supabaseResponse } = await createMiddlewareClient(request)
+    const { user, supabase, owesCode, supabaseResponse } = await createMiddlewareClient(request)
 
     // Invitation emails sent before /invitation existed point at the request list.
     const invite = pathname === '/partner/rfps' ? request.nextUrl.searchParams.get('invite') : null
@@ -123,6 +134,7 @@ export async function middleware(request: NextRequest) {
       const url = buildAuthRedirect(request, "/auth/login")
       return NextResponse.redirect(url)
     }
+    if (owesCode) return askForCode(request, supabaseResponse)
 
     const { data: profile } = await supabase
       .from('profiles')

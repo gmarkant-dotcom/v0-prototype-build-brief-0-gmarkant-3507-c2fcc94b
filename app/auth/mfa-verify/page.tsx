@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LigamentLogo } from "@/components/ligament-logo"
 import { HolographicBlobs } from "@/components/holographic-blobs"
+import { SwitchAccountButton } from "@/components/switch-account-button"
 import { Shield, ArrowRight, Loader2 } from "lucide-react"
 
 function MfaVerifyContent() {
@@ -201,18 +202,15 @@ function MfaVerifyContent() {
 
           <div className="mt-6 text-center">
             <p className="text-sm text-foreground-muted">
-              Having trouble?{" "}
-              <Link href={signInAgain} className="text-accent hover:underline">
-                Try signing in again
-              </Link>
-            </p>
-            <p className="mt-2 text-sm text-foreground-muted">
               No longer have the app or the phone?{" "}
               <Link href="/contact" className="text-accent hover:underline">
                 Write to us
               </Link>{" "}
               and a person will help.
             </p>
+            <div className="mt-6">
+              <SwitchAccountButton returnTo={signInAgain} label="Sign out and use another account" quiet />
+            </div>
           </div>
         </div>
 

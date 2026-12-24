@@ -3,6 +3,7 @@ import { createClient as createServerClient } from "@/lib/supabase/server"
 import { createClient as createTokenClient, type SupabaseClient } from "@supabase/supabase-js"
 import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { owesCode } from "@/lib/two-step"
 
 export const dynamic = "force-dynamic"
 
@@ -31,7 +32,7 @@ async function callerClient(req: NextRequest): Promise<{ supabase: SupabaseClien
     }
   )
   const { data: { user: tokenUser } } = await tokenClient.auth.getUser(token)
-  if (!tokenUser) return null
+  if (!tokenUser || owesCode(tokenUser, token)) return null
   return { supabase: tokenClient, userId: tokenUser.id }
 }
 

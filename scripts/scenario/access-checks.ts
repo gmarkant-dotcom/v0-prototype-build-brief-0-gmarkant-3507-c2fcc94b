@@ -3,6 +3,8 @@
  * paused without losing anything. The administrator is one more fictional person of the run.
  */
 import crypto from "node:crypto"
+import fs from "node:fs"
+import path from "node:path"
 import { createClient } from "@supabase/supabase-js"
 import type { Actor } from "./actors"
 import { loadConfig } from "./config"
@@ -103,15 +105,35 @@ const vendorBecomesAgency: Check = {
 }
 
 /** What an authenticator app shows, for a secret in base 32 (RFC 6238, 30 seconds, 6 digits). */
-function codeNow(secret: string): string {
+function codeNow(secret: string, ahead = 0): string {
   const bits = [...secret.replace(/=+$/, "").toUpperCase()].map((ch) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(ch).toString(2).padStart(5, "0")).join("")
   const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)))
   const counter = Buffer.alloc(8)
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead))
   const mac = crypto.createHmac("sha1", key).update(counter).digest()
   const at = mac[mac.length - 1] & 15
   return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0")
 }
+
+/** Every route file under app/api that answers one of these methods, as an address with made-up ids. */
+function everyRoute(): { method: string; path: string }[] {
+  const out: { method: string; path: string }[] = []
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(p)
+      else if (entry.name === "route.ts") {
+        const text = fs.readFileSync(p, "utf8")
+        const url = "/" + path.dirname(p).replace(/^app\//, "").replace(/\[[^\]]+\]/g, "00000000-0000-4000-8000-000000000000")
+        for (const m of text.matchAll(/export (?:async function|const) (GET|POST|PUT|PATCH|DELETE)\b/g)) out.push({ method: m[1], path: url })
+      }
+    }
+  }
+  walk("app/api")
+  return out
+}
+/** Routes that answer without a session: guest links, the contact form, scheduled jobs, webhooks, the return from a mailbox. */
+const OPEN_ROUTES = /^\/api\/(rfp\/guest\/|contact|cron\/|health|admin\/(notify-new-user|grant-access)|uploads\/|auth\/(google|microsoft)-email)/
 
 /** No screen turns two-step sign-in on. This plays what would happen to somebody who has it. */
 const twoStep: Check = {
@@ -144,9 +166,39 @@ const twoStep: Check = {
     if (!newPassword.error) problems.push("the password could be changed without the code")
     if (!(await later.auth.mfa.unenroll({ factorId: on.data.id })).error) problems.push("it could be turned off without the code")
 
-    // What the server does with a session that skipped the code page.
+    // What the server does with a session that skipped the code page: every page, every route, every method.
     await person.signIn(cfg)
-    const skipped = (await c.attemptAs(person, "GET", "/api/partner/rfps")).status
+    for (const at of ["/partner", "/partner/rfps/1?tab=bid", "/partner/settings/user", "/agency/dashboard", "/admin/users", "/join/abcdefgh1234", "/invitation/abcdefgh1234"]) {
+      const res = await c.attemptAs(person, "GET", at)
+      const to = new URL(res.location ?? "/nowhere", "http://site.invalid")
+      if (to.pathname !== "/auth/mfa-verify" || to.searchParams.get("next") !== at) problems.push(`${at} led to ${to.pathname}${to.search}`)
+    }
+    for (const at of ["/auth/mfa-verify", "/auth/login", "/auth/forgot-password", "/auth/reset-password", "/contact", "/", "/pricing", "/rfp/respond/abcdefgh1234"]) {
+      const res = await c.attemptAs(person, "GET", at)
+      if (res.status !== 200) problems.push(`${at} cannot be reached (${res.status}, ${res.location})`)
+    }
+    const routes = everyRoute().filter((r) => !OPEN_ROUTES.test(r.path))
+    const nobody: string[] = []
+    let refused = 0
+    for (let i = 0; i < routes.length; i += 6) {
+      await Promise.all(
+        routes.slice(i, i + 6).map(async (r) => {
+          const body = r.method === "GET" ? undefined : {}
+          const [skipped, signedOut] = await Promise.all([c.attemptAs(person, r.method, r.path, body), c.attemptAs(null, r.method, r.path, body)])
+          if (skipped.status === 401 || skipped.status === 403) refused++
+          // A route that answers the same to nobody at all does not know who is asking.
+          else if (skipped.status !== signedOut.status || skipped.text !== signedOut.text) problems.push(`${r.method} ${r.path} answered ${skipped.status}`)
+          else nobody.push(`${r.method} ${r.path} ${skipped.status}`)
+        })
+      )
+    }
+
+    // With the code, everything opens. Codes work once each, so this one is the next one.
+    await person.signIn(cfg, { factorId: on.data.id, now: () => codeNow(on.data.totp.secret, 1) })
+    for (const at of ["/partner", "/api/partner/rfps", "/api/notifications"]) {
+      const res = await c.attemptAs(person, "GET", at)
+      if (res.status !== 200) problems.push(`with the code, ${at} answered ${res.status}`)
+    }
 
     // Lost phone: Ligament removes it from the account, and the password alone is enough again.
     const removed = await c.service.auth.admin.mfa.deleteFactor({ id: on.data.id, userId: person.userId })
@@ -161,7 +213,10 @@ const twoStep: Check = {
       const off = await after.auth.mfa.unenroll({ factorId: again.data.id })
       if (off.error) problems.push(`turning it off with the code answered ${off.error.code}`)
     }
-    return problems.length ? fail(problems.join("; ")) : pass(`leaving the code page and opening a portal address answered ${skipped}`)
+    // And with it gone, the password alone opens the portal again.
+    await person.signIn(cfg)
+    if ((await c.attemptAs(person, "GET", "/partner")).status !== 200) problems.push("after removal the portal does not open")
+    return problems.length ? fail(problems.join("; ")) : pass(`${refused} routes refused; the same as to nobody: ${nobody.join(", ") || "none"}`)
   },
 }
 

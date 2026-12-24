@@ -48,7 +48,8 @@ export class Actor {
     this.password = opts.password
   }
 
-  async signIn(cfg: ScenarioConfig): Promise<void> {
+  /** `code` finishes a two-step sign-in, as the code page does in the same browser. */
+  async signIn(cfg: ScenarioConfig, code?: { factorId: string; now: () => string }): Promise<void> {
     const jar = this.jar
     const ssr = createServerClient(cfg.supabaseUrl!, cfg.anonKey!, {
       cookies: {
@@ -63,11 +64,17 @@ export class Actor {
     })
     const { data, error } = await ssr.auth.signInWithPassword({ email: this.email, password: this.password })
     if (error || !data.session) throw new Error(`${this.label} could not sign in: ${error?.message ?? "no session"}`)
+    let accessToken = data.session.access_token
+    if (code) {
+      const second = await ssr.auth.mfa.challengeAndVerify({ factorId: code.factorId, code: code.now() })
+      if (second.error || !second.data) throw new Error(`${this.label} could not give the code: ${second.error?.code}`)
+      accessToken = second.data.access_token
+    }
     this.userId = data.user.id
-    this.accessToken = data.session.access_token
+    this.accessToken = accessToken
     this.db = createClient(cfg.supabaseUrl!, cfg.anonKey!, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${data.session.access_token}` } },
+      global: { headers: { Authorization: `Bearer ${accessToken}` } },
     })
   }
 
