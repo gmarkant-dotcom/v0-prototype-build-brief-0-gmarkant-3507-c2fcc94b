@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server"
+import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import type { User } from "@supabase/supabase-js"
+import { EMAIL_LINK_COOKIE, emailLinkParams, readEmailLink, writeEmailLink } from "@/lib/server/email-link"
 import { journeyDestination, readJourney, withJourney, type AuthJourney } from "@/lib/auth-journey"
 import { normalizeCompanyName } from "@/lib/company-identity"
 import { resolveCallerWriteOrgId } from "@/lib/entitlements"
@@ -75,30 +77,40 @@ async function claimVendorInvitations(supabase: SessionClient, user: User): Prom
 }
 
 /** The address is proved. Sets the account up and sends the person on to what they came for. */
-async function finish(supabase: SessionClient, user: User, origin: string, journey: AuthJourney): Promise<NextResponse> {
+async function finish(supabase: SessionClient, user: User, journey: AuthJourney, go: (path: string) => NextResponse): Promise<NextResponse> {
   const role = await syncUserProfile(supabase, user)
   const destination = journeyDestination(journey)
 
   // Unconditional: somebody an agency already added may find Ligament on their own. A failure is not
   // the end of the road, because the invitations page and the request page link them again.
   await claimVendorInvitations(supabase, user)
-  if (destination) return NextResponse.redirect(`${origin}${destination}`)
+  if (destination) return go(destination)
 
   // Nothing to go back to: sign in once by hand, from the page that says the address is confirmed.
   await supabase.auth.signOut()
-  return NextResponse.redirect(`${origin}${withJourney("/auth/confirmed", journey, { role })}`)
+  return go(withJourney("/auth/confirmed", journey, { role }))
 }
 
-export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url)
+const isExpired = (text: string) => /expired|invalid/i.test(text)
+
+/** What both verbs need to know from the address. */
+function read(request: Request) {
+  const { origin } = new URL(request.url)
+  const searchParams = emailLinkParams(request.url)
   const journey = readJourney(searchParams)
-  const recovering = searchParams.get("flow") === "recovery"
-  const go = (path: string) => NextResponse.redirect(`${origin}${path}`)
+  const recovering = searchParams.get("flow") === "recovery" || searchParams.get("type") === "recovery"
+  // 303: whatever the verb was, the next page is asked for with GET.
+  const go = (path: string) => NextResponse.redirect(`${origin}${path}`, 303)
   // A new-password link carries the journey inside its return path (app/auth/forgot-password).
   const underneath = recovering && journey.next ? readJourney(new URL(journey.next, origin).searchParams) : journey
   const errorPage = (reason: "expired" | "browser" | "link") =>
     go(withJourney("/auth/error", underneath, { reason, flow: recovering ? "recovery" : "" }))
-  const isExpired = (text: string) => /expired|invalid/i.test(text)
+  const newPassword = journey.next.startsWith("/auth/reset-password") ? journey.next : "/auth/reset-password"
+  return { searchParams, journey, recovering, go, errorPage, newPassword }
+}
+
+export async function GET(request: Request) {
+  const { searchParams, journey, recovering, go, errorPage, newPassword } = read(request)
 
   // Sent back by the authentication service, for example because the link is too old.
   const error = searchParams.get("error")
@@ -107,29 +119,26 @@ export async function GET(request: Request) {
     return errorPage(isExpired(text) ? "expired" : "link")
   }
 
-  const supabase = await createClient()
-
-  // A link that carries its own proof works in any browser.
-  const tokenHash = searchParams.get("token_hash")
-  const type = searchParams.get("type")
-  if (tokenHash && type) {
-    const { data, error: verifyError } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type: type as "signup" | "email" | "recovery" | "invite" | "email_change",
-    })
-    if (verifyError || !data.user) return errorPage(isExpired(verifyError?.message ?? "") ? "expired" : "link")
-    if (recovering) return go(journey.next || "/auth/reset-password")
-    return finish(supabase, data.user, origin, journey)
+  // A link that carries its own proof works in any browser. It works ONCE, and mail scanners open links
+  // before people do, so opening it uses nothing up: a page with a button comes first, and the button is
+  // the POST below. The proof waits in a cookie, so it is in no page's address.
+  if (searchParams.get("token_hash")) {
+    const link = readEmailLink(searchParams)
+    if (!link) return errorPage("link")
+    const response = go(withJourney("/auth/continue", journey, recovering ? { flow: "recovery" } : {}))
+    writeEmailLink(response, link)
+    return response
   }
 
   // A link with a code can only be exchanged in the browser that asked for it.
   const code = searchParams.get("code")
   if (!code) return errorPage("link")
 
+  const supabase = await createClient()
   const { data, error: sessionError } = await supabase.auth.exchangeCodeForSession(code)
   if (!sessionError && data.user) {
-    if (recovering) return go(journey.next || "/auth/reset-password")
-    return finish(supabase, data.user, origin, journey)
+    if (recovering) return go(newPassword)
+    return finish(supabase, data.user, journey, go)
   }
   if (recovering) return errorPage("browser")
 
@@ -142,4 +151,23 @@ export async function GET(request: Request) {
   const destination = journeyDestination(journey)
   if (user && destination) return go(destination)
   return go(withJourney("/auth/login", journey, { confirmed: "1" }))
+}
+
+/** The button on /auth/continue. Only this uses the link up. */
+export async function POST(request: Request) {
+  const { journey, go, errorPage, newPassword } = read(request)
+  // The cookie is sent only from a page of this site, so another site cannot sign a visitor in with a link of its own.
+  const link = readEmailLink((await cookies()).get(EMAIL_LINK_COOKIE)?.value)
+  if (!link) return errorPage("link")
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type })
+  const response =
+    error || !data.user
+      ? errorPage(isExpired(error?.message ?? "") ? "expired" : "link")
+      : link.type === "recovery"
+        ? go(newPassword)
+        : await finish(supabase, data.user, journey, go)
+  response.cookies.delete({ name: EMAIL_LINK_COOKIE, path: "/auth" })
+  return response
 }

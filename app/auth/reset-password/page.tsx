@@ -6,6 +6,7 @@ import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { newPasswordMessage } from "@/lib/auth-copy"
 import { readJourney, withJourney } from "@/lib/auth-journey"
+import { codePage } from "@/lib/two-step"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { LigamentLogo } from "@/components/ligament-logo"
@@ -48,40 +49,31 @@ function ResetPasswordContent() {
           access_token: accessToken,
           refresh_token: refreshToken
         })
-        if (!error && mounted) {
-          setValidSession(true)
-          window.history.replaceState(null, '', window.location.pathname)
-          return
-        }
+        if (!error) window.history.replaceState(null, '', withJourney(window.location.pathname, readJourney(searchParams)))
       }
 
-      // Method 2: Handle token_hash (OTP/magic link flow)
+      // Method 2: a link that carries its own proof. It works once, so the person presses a button first.
       if (token_hash && type === 'recovery') {
-        const { error } = await supabase.auth.verifyOtp({
-          token_hash,
-          type: 'recovery'
-        })
-        if (!error && mounted) {
-          setValidSession(true)
-          window.history.replaceState(null, '', window.location.pathname)
-          return
-        }
+        window.location.replace(`/auth/callback?${new URLSearchParams({ flow: 'recovery', type, token_hash, next: withJourney('/auth/reset-password', readJourney(searchParams)) })}`)
+        return
       }
 
       // Method 3: Handle PKCE code
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code)
-        if (!error && mounted) {
-          setValidSession(true)
-          window.history.replaceState(null, '', window.location.pathname)
-          return
-        }
+        if (!error) window.history.replaceState(null, '', withJourney(window.location.pathname, readJourney(searchParams)))
       }
 
-      // Method 4: Check existing session
+      // Whichever link it was, it left a session.
       const { data: { session } } = await supabase.auth.getSession()
       if (session && mounted) {
-        setValidSession(true)
+        // Two-step sign-in: a new password needs the code too, so it is asked for before anything is typed.
+        const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+        if (level?.nextLevel === 'aal2' && level.currentLevel !== 'aal2') {
+          router.replace(codePage(withJourney('/auth/reset-password', readJourney(searchParams))))
+          return
+        }
+        if (mounted) setValidSession(true)
         return
       }
 
@@ -107,7 +99,7 @@ function ResetPasswordContent() {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [searchParams])
+  }, [router, searchParams])
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault()

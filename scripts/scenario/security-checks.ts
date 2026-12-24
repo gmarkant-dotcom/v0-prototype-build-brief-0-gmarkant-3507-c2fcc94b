@@ -4,6 +4,7 @@
  */
 import type { Actor, ApiResult } from "./actors"
 import { fail, notRun, pass, visibleRows } from "./checks"
+import { followEmailLink } from "./email-link"
 import type { Check, Ctx } from "./scenario"
 
 /** The page a redirect goes to, or why it is not a page of this site. */
@@ -145,7 +146,7 @@ const returnAddressesStayInside: Check = {
       const hash = link.data?.properties?.hashed_token
       if (!hash) throw new Error(`no confirmation link: ${link.error?.message ?? "empty"}`)
       const query = new URLSearchParams({ token_hash: hash, type: "email", next })
-      return landsOn(c, await c.attemptAs(null, "GET", `/auth/callback?${query}`, undefined, { logPath: "/auth/callback" }))
+      return landsOn(c, await followEmailLink(c, `/auth/callback?${query}`))
     }
     const good = await visit("/partner/rfps")
     if ("outside" in good || good.path !== "/partner/rfps") problems.push(`a page of this site was not kept: ${JSON.stringify(good)}`)

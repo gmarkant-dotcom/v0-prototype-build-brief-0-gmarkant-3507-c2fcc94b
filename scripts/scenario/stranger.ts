@@ -22,6 +22,7 @@ import { addAdministrator } from "./access-checks"
 import type { Actor, ApiResult } from "./actors"
 import type { Check, Ctx } from "./scenario"
 import { containsAny, fail, info, notRun, pass } from "./checks"
+import { followEmailLink } from "./email-link"
 import { guestBidBody } from "./guest-checks"
 import { buttonOf, open, words } from "./invitation-checks"
 import { mailProblems } from "./mail-checks"
@@ -114,9 +115,9 @@ const says = (res: ApiResult) => (res.json?.error ? sayError(res.json.error, "Fa
 /** A refusal a person can read: a sentence, not a code. */
 const inWords = (res: ApiResult) => / .+/.test(says(res)) && !/_|\bnull\b|undefined|[{}]/.test(says(res))
 
-/** Opens the link in the confirmation email in a browser that never saw the site, and says where it lands. */
+/** Follows the link in the confirmation email in a browser that never saw the site, and says where it lands. */
 async function confirm(c: Ctx, link: string): Promise<string> {
-  const res = await c.attemptAs(null, "GET", link, undefined, { logPath: "/auth/callback" })
+  const res = await followEmailLink(c, link)
   const at = new URL(res.location ?? "/nowhere", "http://site.invalid")
   return at.pathname + at.search
 }

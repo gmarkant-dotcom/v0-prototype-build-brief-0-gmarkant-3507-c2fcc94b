@@ -105,3 +105,50 @@ test("a link that was sent again confirms, and leads to signing in with the invi
   expect(page.url()).toContain("next=%2Fpartner%2Frfps")
   expect(page.url()).not.toContain("access_token")
 })
+
+/** A session as the service hands one out after a link was followed. */
+function session(factors: unknown[]) {
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url")
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const token = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub: USER.id, aal: "aal1", exp, amr: [{ method: "recovery", timestamp: exp }] })}.${part({ not: "real" })}`
+  return { access_token: token, token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: "not-a-real-one", user: { ...USER, email: "somebody@example.com", factors } }
+}
+
+for (const [who, factors] of [["somebody", []], ["somebody with two-step sign-in", [{ id: "f1", factor_type: "totp", status: "verified" }]]] as const) {
+  test(`today's link to choose a new password still works in the browser that asked: ${who}`, async ({ page }) => {
+    let saved = 0
+    const calls = await pretend(page, (path) => {
+      if (path === "/token") return { status: 200, body: session([...factors]) }
+      if (path === "/user") saved++
+      return { status: 200, body: path === "/user" ? { ...USER, factors } : {} }
+    })
+    await page.goto("/auth/forgot-password")
+    await page.getByLabel("Email Address").fill("somebody@example.com")
+    await page.getByRole("button", { name: /send reset link/i }).click()
+    await expect(page.getByRole("heading", { name: "Check Your Email" })).toBeVisible()
+    expect(calls.filter((c) => c.path === "/recover").length).toBe(1)
+
+    await page.goto("/auth/reset-password?code=not-a-real-code")
+    if (factors.length) {
+      await page.waitForURL(/\/auth\/mfa-verify\?next=%2Fauth%2Freset-password/)
+      return
+    }
+    await page.getByLabel("New Password", { exact: true }).fill("a-long-password-9")
+    await page.getByLabel("Confirm Password", { exact: true }).fill("a-long-password-9")
+    const before = saved
+    await page.getByRole("button", { name: /reset password/i }).click()
+    await expect(page.getByRole("heading", { name: "Password Updated" })).toBeVisible()
+    expect(saved).toBeGreaterThan(before)
+  })
+}
+
+test("a link that works on any device waits for the button, and its proof is in no address", async ({ page }) => {
+  await page.goto("/auth/callback?flow=recovery&token_hash=not_a_real_proof_0123456789&type=recovery&to=https%3A%2F%2Fwww.withligament.com%2Fauth%2Freset-password")
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled()
+  expect(page.url()).toContain("/auth/continue")
+  expect(page.url()).not.toContain("not_a_real_proof")
+  await page.context().clearCookies()
+  await page.reload()
+  await expect(page.getByRole("link", { name: "Ask for a new link" })).toBeVisible()
+})

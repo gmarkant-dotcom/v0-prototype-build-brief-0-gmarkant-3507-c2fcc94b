@@ -5,11 +5,13 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
+import { createServerClient } from "@supabase/ssr"
 import { createClient } from "@supabase/supabase-js"
 import type { Actor } from "./actors"
 import { loadConfig } from "./config"
 import type { Check, Ctx } from "./scenario"
 import { fail, notRun, pass } from "./checks"
+import { followEmailLink, openEmailLink } from "./email-link"
 
 const NO_CAPTURE = "email capture is only available against the local scenario server (pnpm scenario:serve)"
 
@@ -220,4 +222,57 @@ const twoStep: Check = {
   },
 }
 
-export const ACCESS_CHECKS: Check[] = [newAgencyWaits, vendorBecomesAgency, twoStep]
+/** The email itself is Supabase's, so the link is made here as docs/supabase-email-templates.md writes it. */
+const newPassword: Check = {
+  id: "access.new-password",
+  says: "A link to choose a new password works on another device, is not used up by being opened, works once, and then the new password is the only one",
+  check: async (c) => {
+    const cfg = loadConfig()
+    const person = await c.addVendor("forgot", "Edda Quill", "Quill Scenic (test)")
+    const problems: string[] = []
+    const link = async (to: string) => {
+      const made = await c.service.auth.admin.generateLink({ type: "recovery", email: person.email })
+      if (!made.data.properties) throw new Error(`no link: ${made.error?.code}`)
+      return `/auth/callback?${new URLSearchParams({ flow: "recovery", token_hash: made.data.properties.hashed_token, type: "recovery", to })}`
+    }
+    const at = (location: string | null) => new URL(location ?? "/nowhere", "http://site.invalid")
+    const canSignIn = async (password: string) => {
+      const db = createClient(cfg.supabaseUrl!, cfg.anonKey!, { auth: { persistSession: false, autoRefreshToken: false } })
+      return !(await db.auth.signInWithPassword({ email: person.email, password })).error
+    }
+
+    const first = await link(`${c.manifest.appBaseUrl}/auth/reset-password`)
+    const waiting = await openEmailLink(c, first)
+    if (waiting.opened.setCookies.some((s) => /auth-token=./.test(s))) problems.push("opening the link signed somebody in")
+    const pressed = await followEmailLink(c, first)
+    if (at(pressed.location).pathname !== "/auth/reset-password") problems.push(`the button led to ${at(pressed.location).pathname}`)
+
+    // The session the button gave, read as the page reads it, and the new password saved with it.
+    const jar = new Map(pressed.setCookies.map((s) => s.split(";")[0]).map((s) => [s.slice(0, s.indexOf("=")), decodeURIComponent(s.slice(s.indexOf("=") + 1))]))
+    const page = createServerClient(cfg.supabaseUrl!, cfg.anonKey!, { cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: () => {} } })
+    const chosen = `${crypto.randomBytes(18).toString("base64url")}aA1`
+    const saved = await page.auth.updateUser({ password: chosen })
+    if (saved.error) problems.push(`saving the new password answered ${saved.error.code ?? saved.error.message}`)
+    if (!(await canSignIn(chosen))) problems.push("the new password does not work")
+    if (await canSignIn(person.password)) problems.push("the old password still works")
+
+    // The same link again: from the page that was still open, and from the email.
+    for (const [what, again] of [["the page left open", waiting.press], ["the email", () => followEmailLink(c, first)]] as const) {
+      const to = at((await again()).location)
+      if (to.pathname !== "/auth/error" || to.searchParams.get("reason") !== "expired" || to.searchParams.get("flow") !== "recovery") problems.push(`a used link, from ${what}, led to ${to.pathname}${to.search}`)
+    }
+
+    // Somebody who came through an invitation still has it, and the address inside never leads elsewhere.
+    const invited = at((await followEmailLink(c, await link(`${c.manifest.appBaseUrl}/auth/callback?${new URLSearchParams({ flow: "recovery", next: "/auth/reset-password?invite=abcdefgh1234" })}`))).location)
+    if (invited.pathname !== "/auth/reset-password" || invited.searchParams.get("invite") !== "abcdefgh1234") problems.push(`the invitation was lost: ${invited.pathname}`)
+    const elsewhere = at((await followEmailLink(c, await link("https://example.com/partner"))).location)
+    if (elsewhere.pathname !== "/auth/reset-password" || elsewhere.host === "example.com") problems.push(`an address of another site led to ${elsewhere.href}`)
+
+    // Without the page before it, the button's address does nothing.
+    const bare = at((await c.attemptAs(null, "POST", "/auth/callback?flow=recovery")).location)
+    if (bare.pathname !== "/auth/error") problems.push(`pressing without a link led to ${bare.pathname}`)
+    return problems.length ? fail(problems.join("; ")) : pass()
+  },
+}
+
+export const ACCESS_CHECKS: Check[] = [newAgencyWaits, vendorBecomesAgency, twoStep, newPassword]
