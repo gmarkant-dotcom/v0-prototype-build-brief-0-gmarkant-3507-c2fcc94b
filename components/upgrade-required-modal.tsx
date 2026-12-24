@@ -46,10 +46,10 @@ export function UpgradeRequiredModal({ isOpen, onClose, featureName }: UpgradeRe
             </div>
             <div>
               <h2 className="font-display font-bold text-lg text-foreground">
-                Premium Feature
+                This needs an active plan
               </h2>
               <p className="text-xs text-foreground-muted">
-                Upgrade to unlock
+                Your company does not have access to it now
               </p>
             </div>
           </div>
@@ -64,40 +64,40 @@ export function UpgradeRequiredModal({ isOpen, onClose, featureName }: UpgradeRe
           </div>
           
           <h3 className="font-display font-bold text-xl text-foreground mb-2">
-            Full Features Available to Paid Users
+            For agencies with an active plan
           </h3>
           
           <p className="text-foreground-muted mb-6">
             {featureName 
-              ? `Access ${featureName} and all other premium features with a paid subscription.`
-              : "Unlock all features including file uploads, project management, vendor collaboration, and more."
+              ? `To use ${featureName}, your company needs an active plan. A person at Ligament turns it on.`
+              : "To use this, your company needs an active plan. A person at Ligament turns it on."
             }
           </p>
 
           <div className="bg-white/5 border border-border/30 rounded-lg p-4 mb-6 text-left">
             <div className="font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-3">
-              What you get with Pro
+              What every plan includes
             </div>
             <ul className="space-y-2 text-sm text-foreground-secondary">
               <li className="flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-                Unlimited file uploads & storage
+                Your vendor pool
               </li>
               <li className="flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-                Full project management suite
+                Requests for proposal and guest links
               </li>
               <li className="flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-                Partner collaboration tools
+                Bid comparison and scoring
               </li>
               <li className="flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-                RFP creation & bid management
+                Budgets for each project
               </li>
               <li className="flex items-center gap-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-                Advanced analytics & reporting
+                Onboarding and delivery reviews
               </li>
             </ul>
           </div>

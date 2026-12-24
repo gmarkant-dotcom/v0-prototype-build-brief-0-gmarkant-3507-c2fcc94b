@@ -29,22 +29,22 @@ const generalFAQs: FAQ[] = [
   },
   {
     q: "Do I need to create an account to submit a bid?",
-    a: "No. If a lead agency sends you a guest link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link stays active for 72 hours so you can return to check status and feedback. Creating an account afterward is optional but unlocks bid tracking, profile discoverability, and direct RFP invitations.",
+    a: "No. If a lead agency sends you a guest link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link stays active for 72 hours. After that, ask the agency to send it again. Creating an account afterward is optional. With one, you can follow your bids and choose to be listed on the marketplace.",
   },
   {
     q: "Is my data secure?",
-    a: "Data is stored on Supabase hosted on AWS US-East. AI processing uses the Anthropic API. File storage uses Vercel Blob with private access controls. Row-level security ensures each agency and vendor only sees their own data, and all connections use HTTPS.",
+    a: "Data is stored on Supabase hosted on AWS US-East. AI processing uses the Anthropic API. File storage uses Vercel Blob with private access controls. Access rules in the database decide what each company can see, and all connections use HTTPS.",
   },
 ]
 
 const leadFAQs: FAQ[] = [
   {
     q: "What is the Vendor Pool?",
-    a: "Your Vendor Pool is organized into three columns: Active Vendors you already work with, vendors you have Invited but who have not yet joined, and contacts you have added but not invited yet. Build it by inviting vendors directly, importing contacts from your email, or discovering new agencies on the marketplace.",
+    a: "Your Vendor Pool is organized into three columns: Active Vendors you already work with, vendors you have Invited but who have not yet joined, and contacts you have added but not invited yet. Build it by inviting vendors directly, uploading a spreadsheet, or finding vendors on the marketplace.",
   },
   {
-    q: "Can I import my vendor contacts from email?",
-    a: "Yes, two ways. Connect Gmail or Outlook and Ligament scans subject lines and message previews (never full email content) to identify likely vendor contacts, scoring each one by signals like attachments and message frequency. Review the results and choose which contacts to add to your pool. You can also skip email entirely and upload a spreadsheet (CSV or Excel) of contacts instead.",
+    q: "Can I import my vendor contacts?",
+    a: "Yes. Upload a spreadsheet (CSV or Excel) of contacts, check the rows, and choose which ones to add to your pool. Nobody is written to until you invite them.",
   },
   {
     q: "How does RFP Broadcast work?",
@@ -64,11 +64,11 @@ const leadFAQs: FAQ[] = [
   },
   {
     q: "What is Onboarding?",
-    a: "After awarding a bid, send a structured onboarding package with kickoff details, brand guidelines, and key project documents. Vendors acknowledge receipt through their portal, and you can track acknowledgment status across every active partnership from the Onboarding page.",
+    a: "After awarding a bid, send a structured onboarding package with kickoff details, brand guidelines, and key project documents. Vendors mark the package as reviewed in their portal, and you see that on the Onboarding page.",
   },
   {
     q: "What is Delivery Performance?",
-    a: "After a project wraps, rate the vendor's actual delivery against the same criteria you scored their bid on, plus on-time, on-budget, and satisfaction ratings. Ligament compares the delivery score to the original bid score and generates an AI summary of where the vendor over-delivered or under-delivered. This builds a reliability record that surfaces on the vendor's profile and informs AI scoring on their future bids.",
+    a: "After a project wraps, rate the vendor's actual delivery against the same criteria you scored their bid on, plus on-time, on-budget, and satisfaction ratings. Ligament compares the delivery score to the original bid score and generates an AI summary of where the vendor over-delivered or under-delivered. This builds a reliability record that only your company sees on the vendor's page, and it informs AI scoring on that vendor's future bids to you.",
   },
   {
     q: "What are business criteria and procurement requirements?",
@@ -76,7 +76,7 @@ const leadFAQs: FAQ[] = [
   },
   {
     q: "How do I get started as a Lead Agency?",
-    a: "Sign up, create your first project, and either invite vendors from your existing network or build your Vendor Pool by importing contacts, inviting directly, or discovering new agencies on the marketplace. No setup fee.",
+    a: "Sign up as an agency. A person at Ligament reviews each new agency, normally within one business day, and emails you when you can start. Then create your first project, add your vendors, and send your first request.",
   },
 ]
 
@@ -95,27 +95,27 @@ const partnerFAQs: FAQ[] = [
   },
   {
     q: "How do I make my profile discoverable to agencies?",
-    a: "On your Vendor Profile page, toggle on \"Make my profile discoverable.\" Once on, your profile appears in the marketplaces lead agencies browse when looking for new vendors. A complete profile with capabilities, credentials, business criteria, and work examples increases your odds of getting invited to bid.",
+    a: "On your Profile & Capabilities page, turn on \"Allow agencies to discover me on the Marketplace.\" Your profile then appears in the marketplace that lead agencies browse inside Ligament. It is not on the public internet.",
   },
   {
     q: "What information should I include in my profile?",
-    a: "Your capabilities, credentials and portfolio, and a reel or work examples showing your best work. Fill in your business criteria too, designations you hold and insurance coverage on file, since agencies filter and score bids against these. The more complete your profile, the more credible you appear.",
+    a: "Your capabilities, credentials and portfolio, and a reel or work examples showing your best work. Fill in your business criteria too, designations you hold and insurance coverage on file, since agencies can ask for these and look at them when they score bids. The more complete your profile, the more credible you appear.",
   },
   {
     q: "How do I track my bid submissions?",
-    a: "Open RFPs & Bids has three tabs: Open RFPs for invitations waiting on a response, My Bids for submissions still awaiting a decision, and History for every bid you have ever submitted with its final outcome. Each shows the agency, scope, budget, and current status.",
+    a: "Open RFPs shows the requests waiting for your answer. My Bids shows the bids still awaiting a decision, and its History tab shows every bid you have submitted with its outcome.",
   },
   {
     q: "What happens after I win a bid?",
-    a: "You will receive an onboarding package with kickoff details, brand guidelines, and project documents. Acknowledge it through your portal, and the engagement appears in Delivery & Projects where you submit status updates and track the project through to completion.",
+    a: "You will receive an onboarding package with kickoff details, brand guidelines, and project documents. Mark it as reviewed in your portal, and the engagement appears in Delivery & Projects where you submit status updates and track the project through to completion.",
   },
   {
     q: "Can agencies see how I performed on past projects?",
-    a: "Yes. After a project completes, the lead agency rates your delivery, on-time, on-budget, satisfaction, and the same criteria they scored your bid on. You can see your own completed scores under Delivery & Projects. This reliability record is what makes a strong track record valuable when bidding on future work.",
+    a: "Only the agency that wrote the review sees it. After a project completes, the lead agency can rate your delivery, on-time, on-budget, satisfaction, and the same criteria they scored your bid on. You can see your completed scores under Delivery & Projects. Other agencies do not see them.",
   },
   {
     q: "Can I share my Ligament profile with agencies outside the platform?",
-    a: "Yes. Once your profile is discoverable, it has a public URL you can share in proposals and pitches. Anyone who clicks it sees your capabilities, portfolio, and work examples without needing a Ligament account themselves.",
+    a: "Not yet. Your profile can be seen only inside Ligament. It has no public address.",
   },
   {
     q: "What if I submitted a bid through a guest link but want to create an account?",
@@ -243,6 +243,13 @@ export default function FAQPage() {
             className="font-mono text-xs text-white/70 hover:text-white transition-colors underline underline-offset-4"
           >
             View pricing
+          </Link>
+          <span className="text-white/30 mx-3">·</span>
+          <Link
+            href="/contact"
+            className="font-mono text-xs text-white/70 hover:text-white transition-colors underline underline-offset-4"
+          >
+            Write to us
           </Link>
         </div>
       </main>

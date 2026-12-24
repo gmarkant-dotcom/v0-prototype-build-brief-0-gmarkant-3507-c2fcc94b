@@ -335,7 +335,7 @@ export function PartnerChrome({ children }: PartnerLayoutProps) {
                         <ArrowUpRight className="w-4 h-4 mt-0.5 text-vendor-muted" />
                         <span className="text-sm">
                           <span className="block">Become a Lead Agency</span>
-                          <span className="block text-xs text-vendor-muted">Unlock full platform access.</span>
+                          <span className="block text-xs text-vendor-muted">See the plans and how to start.</span>
                         </span>
                       </button>
                     </div>

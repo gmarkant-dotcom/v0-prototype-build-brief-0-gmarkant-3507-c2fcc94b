@@ -97,8 +97,8 @@ export function UsageLimitBanner() {
 
   const blockedNote =
     primary.metric === "analyses"
-      ? "New AI analyses are blocked until next month or you upgrade."
-      : "Creating new projects is blocked until you free up a slot or upgrade."
+      ? "New AI analyses are blocked until next month, or until your plan changes. Write to us to change it."
+      : "Creating new projects is blocked until you complete a project, or until your plan changes. Write to us to change it."
 
   const handleDismiss = () => {
     persistDismissal(primary.metric, primary.severity)
@@ -122,7 +122,7 @@ export function UsageLimitBanner() {
           View usage
         </Link>
         <Link href="/pricing" className="text-xs font-mono uppercase tracking-wider text-accent hover:text-accent/80 transition-colors">
-          Upgrade
+          See plans
         </Link>
         {!blocked && (
           <button

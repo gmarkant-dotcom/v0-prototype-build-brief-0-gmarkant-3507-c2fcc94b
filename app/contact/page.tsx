@@ -1,6 +1,6 @@
 "use client"
 
-import { FormEvent, Suspense, useMemo, useState } from "react"
+import { FormEvent, Suspense, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -8,6 +8,13 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react"
 import { CONTACT_COMPANY_MAX, CONTACT_MESSAGE_MAX, CONTACT_NOT_SENT } from "@/lib/contact-outcome"
+
+/** The plans on the pricing page (app/pricing/page.tsx). */
+const PLAN_NAMES: Record<string, string> = {
+  starter: "Starter",
+  professional: "Professional",
+  enterprise: "Enterprise",
+}
 
 function ContactFormContent() {
   const params = useSearchParams()
@@ -18,17 +25,12 @@ function ContactFormContent() {
   const [companySize, setCompanySize] = useState("")
   const [role, setRole] = useState("")
   const [plan, setPlan] = useState(
-    selectedPlan === "core" || selectedPlan === "studio" || selectedPlan === "network" ? selectedPlan : "not_sure"
+    selectedPlan in PLAN_NAMES ? selectedPlan : "not_sure"
   )
   const [notes, setNotes] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const planLabel = useMemo(() => {
-    if (plan === "not_sure") return "Plan interest: Not sure yet"
-    return `Plan interest: ${plan}`
-  }, [plan])
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -73,7 +75,7 @@ function ContactFormContent() {
       <div className="w-full max-w-xl bg-card border border-border rounded-lg p-8">
         <h1 className="font-display font-black text-3xl text-foreground mb-2">Talk to the Ligament Team</h1>
         <p className="text-foreground-muted mb-6">
-          Tell us about your team and what plan you are considering. We will follow up with next steps.
+          Ask a question, report a problem, or tell us about your team. A person at Ligament answers by email.
         </p>
 
         <div className="rounded-xl border border-border p-4 bg-white/5 flex items-center justify-between gap-4">
@@ -94,7 +96,7 @@ function ContactFormContent() {
               <CheckCircle2 className="w-5 h-5 text-success mt-0.5" />
               <div>
                 <p className="text-foreground font-medium">We received your message.</p>
-                <p className="text-sm text-foreground-muted mt-1">Thanks! We&apos;ll be in touch within 1 business day.</p>
+                <p className="text-sm text-foreground-muted mt-1">Thanks. We answer by email, normally within one business day.</p>
               </div>
             </div>
           ) : (
@@ -170,9 +172,11 @@ function ContactFormContent() {
                   onChange={(e) => setPlan(e.target.value)}
                   className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white text-sm text-gray-900"
                 >
-                  <option value="core">Core</option>
-                  <option value="studio">Studio</option>
-                  <option value="network">Network</option>
+                  {Object.entries(PLAN_NAMES).map(([value, name]) => (
+                    <option key={value} value={value}>
+                      {name}
+                    </option>
+                  ))}
                   <option value="not_sure">Not sure yet</option>
                 </select>
               </div>
@@ -188,7 +192,6 @@ function ContactFormContent() {
                   placeholder="Optional details..."
                 />
               </div>
-              <div className="text-xs text-foreground-muted">{planLabel}</div>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button type="submit" disabled={submitting} className="bg-accent text-accent-foreground hover:bg-accent/90">
                 {submitting ? "Sending..." : "Send Message"}

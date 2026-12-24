@@ -19,7 +19,7 @@ type Tier = {
   annualPrice: number | null
   annualSavings: number | null
   priceLabel?: string
-  popular?: boolean
+  highlighted?: boolean
   features: string[]
   ctaLabel: string
   ctaHref: string
@@ -50,7 +50,6 @@ const tiers: Tier[] = [
       "Up to 5 active projects",
       "50 AI analyses per month",
       "Unlimited vendor pool",
-      "Unlimited user seats",
       "Full AI suite (bid analysis, comparison, scoring, vendor intelligence)",
       "Business criteria and compliance tracking",
       "Guest links for vendors without an account",
@@ -67,12 +66,11 @@ const tiers: Tier[] = [
     monthlyPrice: 400,
     annualPrice: 4000,
     annualSavings: 800,
-    popular: true,
+    highlighted: true,
     features: [
       "Up to 20 active projects",
       "250 AI analyses per month",
       "Everything in Starter, plus:",
-      "Gmail and Outlook email import for pool building",
       "Priority support",
     ],
     ctaLabel: "Get Started",
@@ -89,21 +87,17 @@ const tiers: Tier[] = [
     features: [
       "Unlimited projects and AI analyses",
       "Everything in Professional, plus:",
-      "White-label infrastructure",
-      "API access",
       "Dedicated success manager",
-      "Custom integrations",
       "Enterprise onboarding",
     ],
     ctaLabel: "Contact Sales",
-    ctaHref: "mailto:greg@withligament.com",
+    ctaHref: "/contact?plan=enterprise",
   },
 ]
 
 const comparisonRows: ComparisonRow[] = [
   { label: "Active projects", starter: "5", professional: "20", enterprise: "Unlimited" },
   { label: "AI analyses per month", starter: "50", professional: "250", enterprise: "Unlimited" },
-  { label: "User seats", starter: "Unlimited", professional: "Unlimited", enterprise: "Unlimited" },
   { label: "Vendor pool size", starter: "Unlimited", professional: "Unlimited", enterprise: "Unlimited" },
   { label: "RFP Broadcast", starter: true, professional: true, enterprise: true },
   { label: "Guest links for vendors without an account", starter: true, professional: true, enterprise: true },
@@ -112,24 +106,25 @@ const comparisonRows: ComparisonRow[] = [
   { label: "Business Criteria Tracking", starter: true, professional: true, enterprise: true },
   { label: "Delivery Performance Reviews", starter: true, professional: true, enterprise: true },
   { label: "Vendor Reliability Intelligence", starter: true, professional: true, enterprise: true },
-  { label: "Email Import (Gmail/Outlook)", starter: false, professional: true, enterprise: true },
-  { label: "White-label Infrastructure", starter: false, professional: false, enterprise: true },
-  { label: "API Access", starter: false, professional: false, enterprise: true },
   { label: "Support", starter: "Email", professional: "Priority", enterprise: "Dedicated" },
 ]
 
 const pricingFaqs: FAQ[] = [
   {
     q: "What counts as an active project?",
-    a: "A project is active from the moment you create it until you mark it complete. Completed projects don't count toward your limit.",
+    a: "A project is active from the moment you create it until you mark it complete or cancelled. Completed and cancelled projects don't count toward your limit.",
   },
   {
     q: "What counts as an AI analysis?",
-    a: "Each AI-generated summary, cost decomposition, bid comparison, or scoring evaluation counts as one analysis. Viewing previously generated analyses does not count again.",
+    a: "Each AI-generated summary, cost decomposition, bid comparison, or scoring evaluation counts as one analysis. Viewing previously generated analyses does not count again. The count starts again each month.",
+  },
+  {
+    q: "How do I get started, and how do I pay?",
+    a: "Sign up as an agency. A person at Ligament reviews each new agency, normally within one business day, and emails you when you can start. There is no card form and no automatic billing in Ligament: we agree the plan and the payment with you directly.",
   },
   {
     q: "Can I upgrade or downgrade anytime?",
-    a: "Yes. Upgrades take effect immediately. Downgrades take effect at the end of your current billing period.",
+    a: "Yes. Write to us and a person at Ligament changes your plan. You cannot change it yourself inside Ligament yet.",
   },
   {
     q: "Is there really no cost for vendors?",
@@ -137,7 +132,7 @@ const pricingFaqs: FAQ[] = [
   },
   {
     q: "What happens if I hit my project or analysis limit?",
-    a: "You'll see a notification at 80% usage. At the limit, you can complete existing projects to free up capacity or upgrade your plan. You never lose access to existing data or analyses.",
+    a: "You'll see a notification at 80% usage. At the limit, you can complete existing projects to free up capacity, or write to us to change your plan. You never lose access to existing data or analyses.",
   },
 ]
 
@@ -152,19 +147,19 @@ const benefits: { title: string; body: string }[] = [
   },
   {
     title: "Never start from zero again.",
-    body: "Every RFP, scope breakdown, and vendor bid becomes a reusable template. AI scoring draws on your own bid and delivery history, so each project builds on the last.",
+    body: "Your past RFPs, bids, and delivery reviews stay on file. AI scoring looks at a vendor's earlier delivery scores with you, so each project builds on the last.",
   },
   {
     title: "Institutional knowledge that sticks.",
-    body: "Delivery performance reviews and vendor reliability scores turn every engagement into a searchable record. What used to live in one person's head becomes a durable agency asset.",
+    body: "Delivery performance reviews and vendor reliability summaries keep a record of every engagement. What used to live in one person's head becomes a durable agency asset.",
   },
   {
     title: "The right vendor for every scope.",
-    body: "A curated pool of vetted vendors with performance track records, business credentials, and bid history on file. Match the right talent to the right scope with confidence.",
+    body: "A pool of the vendors you chose, with their business credentials, their bids, and your own delivery reviews on file.",
   },
   {
     title: "See what others miss.",
-    body: "AI-powered bid analysis deconstructs vendor proposals into comparable line items and scores them against your criteria. Side-by-side comparisons surface pricing gaps, scope risks, and the strongest value in seconds.",
+    body: "AI-powered bid analysis deconstructs vendor proposals into comparable line items and scores them against your criteria. Side-by-side comparisons surface pricing gaps and scope risks.",
   },
 ]
 
@@ -224,7 +219,7 @@ export default function PricingPage() {
         <div className="text-center mb-10">
           <h1 className="font-display font-black text-5xl mb-4">Become a Lead Agency</h1>
           <p className="text-white/70 max-w-2xl mx-auto">
-            Unlock full platform access with plans designed for modern agency operations.
+            Plans for lead agencies. A person reviews each new agency, normally within one business day.
           </p>
         </div>
 
@@ -277,15 +272,9 @@ export default function PricingPage() {
                 key={tier.id}
                 className={cn(
                   "relative rounded-lg border p-6 flex flex-col",
-                  tier.popular ? "border-[#C8F53C] bg-[#0C3535] md:-translate-y-2 shadow-2xl shadow-black/20" : "border-white/20 bg-white/5"
+                  tier.highlighted ? "border-[#C8F53C] bg-[#0C3535] md:-translate-y-2 shadow-2xl shadow-black/20" : "border-white/20 bg-white/5"
                 )}
               >
-                {tier.popular && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 font-mono text-2xs uppercase tracking-wider px-3 py-1 rounded-full bg-[#C8F53C] text-[#0C3535] font-bold whitespace-nowrap">
-                    Most Popular
-                  </span>
-                )}
-
                 <h2 className="font-display font-bold text-2xl">{tier.name}</h2>
                 <p className="text-white/70 mt-2 text-sm">{tier.tagline}</p>
 
@@ -327,7 +316,7 @@ export default function PricingPage() {
                       asChild
                       className={cn(
                         "w-full",
-                        tier.popular
+                        tier.highlighted
                           ? "bg-[#C8F53C] text-[#0C3535] hover:bg-[#C8F53C]/90"
                           : "bg-white/10 text-white hover:bg-white/20 border border-white/20"
                       )}
@@ -410,10 +399,11 @@ export default function PricingPage() {
             </div>
 
             <div>
-              <h2 className="font-display font-black text-3xl mb-3">The ROI Case</h2>
+              <h2 className="font-display font-black text-3xl mb-3">An example of the savings</h2>
               <p className="text-white/80 text-sm mb-6">
                 How much time does your Account Director spend wrangling vendors, chasing bids, and rebuilding scope
-                docs? At $62/hour fully loaded, the math is simple.
+                docs? This is a worked example, not a measured result. It assumes $62 an hour and the hours shown
+                below. Put in your own numbers.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
@@ -424,8 +414,7 @@ export default function PricingPage() {
                     $3,720 in annual labor value recovered
                   </p>
                   <p className="text-white/70 text-sm leading-relaxed">
-                    Your vendor pool is built, your first RFP templates are in place, and you've stopped recreating
-                    work from scratch.
+                    Your vendor pool is built, and your briefs, bids and documents are in one place.
                   </p>
                 </div>
 
@@ -436,8 +425,7 @@ export default function PricingPage() {
                     $8,928 to $11,160 in annual labor value recovered
                   </p>
                   <p className="text-white/70 text-sm leading-relaxed">
-                    Bid history provides instant benchmarks. Templates are tuned from dozens of past scopes. AI
-                    scoring draws on real delivery outcomes across your project history.
+                    Past bids are there to compare against, and AI scoring looks at the delivery reviews you wrote.
                   </p>
                 </div>
               </div>
@@ -461,8 +449,8 @@ export default function PricingPage() {
               </div>
 
               <p className="mt-5 text-lg font-display font-bold text-white">
-                At $1,500 a year on Starter, the platform pays for itself more than twice over in Year 1 alone, and
-                the return compounds from there.
+                In this example, the time saved in Year 1 is worth more than twice the $1,500 a year that Starter
+                costs.
               </p>
             </div>
           </div>

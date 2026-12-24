@@ -9,6 +9,8 @@ import { GlassCard } from "@/components/glass-card"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
 import { User, Building2, Users } from "lucide-react"
+import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
+import { AGENCY_REVIEW } from "@/lib/agency-review"
 
 const HERO_EYEBROW_WORDS = ["Vendor", "Freelancer", "Studio", "Agency", "Production Partner", "Specialist"]
 
@@ -28,45 +30,49 @@ function HeroEyebrowRotator() {
   )
 }
 
-const stages = [
-  { number: "00", title: "Vendor Pool", oneLiner: "Build your network. Get discovered.", ai: false },
-  { number: "01", title: "RFP Broadcast", oneLiner: "Send scoped RFPs. Submit competitive bids.", ai: true },
-  { number: "02", title: "Bid Management", oneLiner: "AI compares and scores. You decide and award.", ai: true },
-  { number: "03", title: "Onboarding", oneLiner: "Share docs and guidelines. Get project-ready.", ai: false },
-  { number: "04", title: "Delivery Performance", oneLiner: "Evaluate vendor delivery. Build lasting intelligence.", ai: true },
-]
+/** One line for each step. The names, the order and the numbers are the product's own. */
+const STAGE_LINES: Record<AgencyWorkflowStepKey, { oneLiner: string; ai: boolean }> = {
+  "creative-analysis": { oneLiner: "Optional. Read a client brief with AI.", ai: true },
+  budgeting: { oneLiner: "Plan the project's budget.", ai: false },
+  "rfp-broadcast": { oneLiner: "Send scoped RFPs. Submit competitive bids.", ai: true },
+  "bid-management": { oneLiner: "AI compares and scores. You decide and award.", ai: true },
+  onboarding: { oneLiner: "Share docs and guidelines. Get project-ready.", ai: false },
+  "delivery-performance": { oneLiner: "Evaluate vendor delivery. Build lasting intelligence.", ai: true },
+}
+
+const stages = AGENCY_WORKFLOW_STEPS.map((step) => ({ number: step.number, title: step.menuLabel, ...STAGE_LINES[step.key] }))
 
 const agencyFeatures = [
   {
-    title: "00 - Vendor Pool",
-    description: "Build your vendor network by importing contacts from email, inviting directly, or discovering new vendors on the marketplace.",
+    title: "Vendor Pool",
+    description: "Build your vendor network by uploading a spreadsheet, inviting directly, or finding vendors on the marketplace.",
     callout: {
-      title: "Your network, imported in minutes",
-      description: "Scan your email or upload your existing vendor spreadsheet and your vendor pool builds itself. No manual data entry.",
+      title: "Start from the list you have",
+      description: "Upload your existing vendor spreadsheet, check the rows, and choose who to add.",
     },
   },
   {
-    title: "01 - RFP Broadcast",
+    title: "RFP Broadcast",
     description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor by guest link. They can respond without creating an account.",
     callout: {
       title: "No-signup vendor bidding",
-      description: "Send an RFP link any vendor can open, review, and bid on with zero account creation. Live for 72 hours, tracked end to end.",
+      description: "Send an RFP link any vendor can open, review, and bid on with zero account creation. The link works for 72 hours, and you can send it again.",
     },
   },
   {
-    title: "02 - Bid Management",
-    description: "Compare bids side by side with AI cost decomposition. Score against configurable criteria with AI pre-scoring and human override. Surface pricing gaps, scope risks, and the best value in seconds.",
+    title: "Bid Management",
+    description: "Compare bids side by side with AI cost decomposition. Score against configurable criteria with AI pre-scoring and human override. See pricing gaps and scope risks.",
     callout: {
       title: "AI-decomposed bids",
       description: "Every bid broken into comparable cost components, scored against your criteria, compared side by side.",
     },
   },
   {
-    title: "03 - Onboarding",
+    title: "Onboarding",
     description: "Send kickoff packages and brand guidelines. Track vendor onboarding across active projects.",
   },
   {
-    title: "04 - Delivery Performance",
+    title: "Delivery Performance",
     description: "Rate vendor delivery against the same criteria you scored their bid on. Build a reliability index that turns every project into lasting intelligence.",
     callout: {
       title: "A track record on every vendor",
@@ -90,7 +96,7 @@ const partnerFeatures = [
   },
   {
     title: "Delivery & Projects",
-    description: "Track your active engagements, submit status updates, and see your delivery performance scores. Your track record is your reputation.",
+    description: "Track your active engagements, submit status updates, and see your delivery performance scores.",
   },
 ]
 
@@ -192,14 +198,14 @@ export default function HomePage() {
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90 font-display font-bold text-lg px-8 py-6">
-                <Link href="/auth/login">Launch Lead Agency Portal</Link>
+                <Link href="/auth/sign-up">Start as a lead agency</Link>
               </Button>
               <Button
                 asChild
                 variant="outline"
                 className="border-border text-foreground hover:bg-white/10 font-display font-bold text-lg px-8 py-6 bg-transparent"
               >
-                <Link href="/auth/login">I&apos;m a vendor</Link>
+                <Link href="/auth/sign-up">I&apos;m a vendor</Link>
               </Button>
             </div>
           </div>
@@ -323,15 +329,15 @@ export default function HomePage() {
                 The Workflow
               </div>
               <h2 className="font-display font-black text-4xl text-foreground mb-4">
-                5 stages. End to end.
+                6 steps. End to end.
               </h2>
               <p className="text-foreground-muted max-w-xl mx-auto">
-                Every vendor engagement flows through 5 stages. From brief to bid to award, AI assists at key decision points. You stay in control.
+                From brief to bid to award to delivery, AI assists at key decision points. You stay in control.
               </p>
             </div>
 
             {/* Desktop: horizontal connected timeline */}
-            <div className="hidden md:grid grid-cols-5">
+            <div className="hidden md:grid grid-cols-6">
               {stages.map((stage, i) => (
                 <div key={stage.number} className="relative flex flex-col items-center text-center px-2">
                   {i > 0 && <div className="absolute left-0 top-7 w-1/2 h-px bg-border" aria-hidden="true" />}
@@ -389,18 +395,18 @@ export default function HomePage() {
                 Ready to orchestrate?
               </h2>
               <p className="text-foreground-muted max-w-xl mx-auto mb-8">
-                The chaos is optional. Sign up, import your vendors, and send your first RFP in under 10 minutes.
+                The chaos is optional. {AGENCY_REVIEW.what} Vendors can start at once, for free.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90 font-display font-bold text-lg px-10 py-7">
-                  <Link href="/auth/login">Launch Lead Agency Portal</Link>
+                  <Link href="/auth/sign-up">Start as a lead agency</Link>
                 </Button>
                 <Button
                   asChild
                   variant="outline"
                   className="border-border text-foreground hover:bg-white/10 font-display font-bold text-lg px-10 py-7 bg-transparent"
                 >
-                  <Link href="/auth/login">I&apos;m a vendor</Link>
+                  <Link href="/auth/sign-up">I&apos;m a vendor</Link>
                 </Button>
               </div>
             </GlassCard>
@@ -431,9 +437,6 @@ export default function HomePage() {
                   <Link href="/agency/pool" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
                     Vendor Pool
                   </Link>
-                  <Link href="/agency/ai" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
-                    AI Engine
-                  </Link>
                   <Link href="/pricing" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
                     Pricing
                   </Link>
@@ -454,9 +457,6 @@ export default function HomePage() {
                   <Link href="/partner/profile" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
                     Profile Setup
                   </Link>
-                  <Link href="/partner/payments" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
-                    Payments
-                  </Link>
                 </div>
               </div>
 
@@ -465,6 +465,9 @@ export default function HomePage() {
                   Contact
                 </div>
                 <div className="space-y-2">
+                  <Link href="/contact" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors">
+                    Write to us
+                  </Link>
                   <a href="mailto:hello@withligament.com" className="block text-sm text-foreground-secondary hover:text-foreground transition-colors font-mono">
                     hello@withligament.com
                   </a>
@@ -487,9 +490,6 @@ export default function HomePage() {
                   Privacy
                 </Link>
               </div>
-            </div>
-            <div className="font-mono text-2xs text-foreground-muted border border-white/20 rounded-full px-3 py-1">
-              Q2 · 2026
             </div>
           </div>
         </div>

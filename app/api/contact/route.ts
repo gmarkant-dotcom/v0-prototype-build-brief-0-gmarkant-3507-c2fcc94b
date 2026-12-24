@@ -10,10 +10,10 @@ import { isMissingColumn } from "@/lib/server/db-missing"
  */
 export async function POST(request: NextRequest) {
   const productLabels: Record<string, string> = {
-    core: "Core ($299/month)",
-    studio: "Studio ($699/month)",
-    network: "Network (Custom)",
-    enterprise: "Enterprise (Custom)",
+    starter: "Starter",
+    professional: "Professional",
+    enterprise: "Enterprise",
+    not_sure: "Not sure yet",
     demo: "Demo Request",
   }
 
