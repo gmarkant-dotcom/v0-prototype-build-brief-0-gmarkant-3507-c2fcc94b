@@ -175,6 +175,12 @@ const ORG_TOKEN_RE =
  */
 const ALLOWED = [
   {
+    file: "lib/server/budget/history.ts",
+    why:
+      "readMoneyHistory(). The ids are money_history.actor_id, which migration 131 fills from auth.uid(): " +
+      "always a person, never a company.",
+  },
+  {
     file: "lib/email.ts",
     why:
       "readOrgRecipients(). The ids are org_members.user_id - real user ids resolved from the " +
@@ -482,10 +488,10 @@ const KNOWN_OPEN_MIRROR = [
   },
   {
     file: "lib/usage-tracking.ts",
-    count: 4,
+    count: 3,
     tiers: "PARAM",
     why:
-      "getOrCreateMonthlyUsage / getActiveProjectsCount agencyId parameter, including the usage_tracking INSERT. Callers pass agencyEntitlementId(), which is correct except on its fallback.",
+      "readMonthlyUsage / getActiveProjectsCount agencyId parameter, and incrementAiAnalysis, which writes only before migration 131. Callers pass agencyEntitlementId(), which is correct except on its fallback.",
   },
 ]
 
