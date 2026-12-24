@@ -149,10 +149,10 @@ function MfaVerifyContent() {
               <Shield className="w-8 h-8 text-accent" />
             </div>
             <h1 className="font-display font-black text-2xl text-foreground mb-2">
-              Two-Factor Verification
+              Two-step sign-in
             </h1>
             <p className="text-foreground-muted text-sm">
-              Enter the 6-digit code from your authenticator app
+              Enter the 6-digit code your authenticator app shows now.
             </p>
           </div>
 
@@ -205,6 +205,13 @@ function MfaVerifyContent() {
               <Link href={signInAgain} className="text-accent hover:underline">
                 Try signing in again
               </Link>
+            </p>
+            <p className="mt-2 text-sm text-foreground-muted">
+              No longer have the app or the phone?{" "}
+              <Link href="/contact" className="text-accent hover:underline">
+                Write to us
+              </Link>{" "}
+              and a person will help.
             </p>
           </div>
         </div>

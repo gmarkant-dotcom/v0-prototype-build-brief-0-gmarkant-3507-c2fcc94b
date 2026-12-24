@@ -2,7 +2,10 @@
  * How a new agency gets in: it waits, a person at Ligament approves it on a plan, it is told once, and it can be
  * paused without losing anything. The administrator is one more fictional person of the run.
  */
+import crypto from "node:crypto"
+import { createClient } from "@supabase/supabase-js"
 import type { Actor } from "./actors"
+import { loadConfig } from "./config"
 import type { Check, Ctx } from "./scenario"
 import { fail, notRun, pass } from "./checks"
 
@@ -99,4 +102,67 @@ const vendorBecomesAgency: Check = {
   },
 }
 
-export const ACCESS_CHECKS: Check[] = [newAgencyWaits, vendorBecomesAgency]
+/** What an authenticator app shows, for a secret in base 32 (RFC 6238, 30 seconds, 6 digits). */
+function codeNow(secret: string): string {
+  const bits = [...secret.replace(/=+$/, "").toUpperCase()].map((ch) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(ch).toString(2).padStart(5, "0")).join("")
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)))
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  const mac = crypto.createHmac("sha1", key).update(counter).digest()
+  const at = mac[mac.length - 1] & 15
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0")
+}
+
+/** No screen turns two-step sign-in on. This plays what would happen to somebody who has it. */
+const twoStep: Check = {
+  id: "access.two-step",
+  says: "Somebody with two-step sign-in is asked for the code, a wrong code is refused, and an administrator can remove it for a person who lost the phone",
+  check: async (c) => {
+    const cfg = loadConfig()
+    const person = await c.addVendor("two-step", "Tove Marsh", "Marsh Lighting (test)")
+    const signIn = async () => {
+      const db = createClient(cfg.supabaseUrl!, cfg.anonKey!, { auth: { persistSession: false, autoRefreshToken: false } })
+      const { error } = await db.auth.signInWithPassword({ email: person.email, password: person.password })
+      if (error) throw new Error(`sign-in answered ${error.code}`)
+      return db
+    }
+    const problems: string[] = []
+    const first = await signIn()
+    const on = await first.auth.mfa.enroll({ factorType: "totp" })
+    if (on.error) return notRun(`this project does not allow two-step sign-in to be turned on (${on.error.code})`)
+    const enter = (db: typeof first, code: string) => db.auth.mfa.challengeAndVerify({ factorId: on.data.id, code })
+    const confirmed = await enter(first, codeNow(on.data.totp.secret))
+    if (confirmed.error) return fail(`turning it on answered ${confirmed.error.code}`)
+
+    // A new sign-in: the login page looks for exactly this factor and then asks for the code.
+    const later = await signIn()
+    const { data: factors } = await later.auth.mfa.listFactors()
+    if (!factors?.totp.some((f) => f.status === "verified")) problems.push("the login page would not ask for the code")
+    const wrong = String((Number(codeNow(on.data.totp.secret)) + 7) % 1_000_000).padStart(6, "0")
+    if (!(await enter(later, wrong)).error) problems.push("a wrong code was accepted")
+    const newPassword = await later.auth.updateUser({ password: `${crypto.randomBytes(18).toString("base64url")}aA1` })
+    if (!newPassword.error) problems.push("the password could be changed without the code")
+    if (!(await later.auth.mfa.unenroll({ factorId: on.data.id })).error) problems.push("it could be turned off without the code")
+
+    // What the server does with a session that skipped the code page.
+    await person.signIn(cfg)
+    const skipped = (await c.attemptAs(person, "GET", "/api/partner/rfps")).status
+
+    // Lost phone: Ligament removes it from the account, and the password alone is enough again.
+    const removed = await c.service.auth.admin.mfa.deleteFactor({ id: on.data.id, userId: person.userId })
+    if (removed.error) problems.push(`removing it for them answered ${removed.error.code}`)
+    const after = await signIn()
+    if ((await after.auth.mfa.listFactors()).data?.totp.length) problems.push("after removal the code is still asked for")
+
+    // Turned off by the person: possible with the code.
+    const again = await after.auth.mfa.enroll({ factorType: "totp" })
+    if (again.data) {
+      await after.auth.mfa.challengeAndVerify({ factorId: again.data.id, code: codeNow(again.data.totp.secret) })
+      const off = await after.auth.mfa.unenroll({ factorId: again.data.id })
+      if (off.error) problems.push(`turning it off with the code answered ${off.error.code}`)
+    }
+    return problems.length ? fail(problems.join("; ")) : pass(`leaving the code page and opening a portal address answered ${skipped}`)
+  },
+}
+
+export const ACCESS_CHECKS: Check[] = [newAgencyWaits, vendorBecomesAgency, twoStep]
