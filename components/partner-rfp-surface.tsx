@@ -78,8 +78,6 @@ const RFP_STATUSES = [
   { key: "under_review",      label: "Changes Requested" },
   { key: "shortlisted",       label: "Shortlisted" },
   { key: "meeting_requested", label: "Meeting Requested" },
-  { key: "awarded",           label: "Awarded" },
-  { key: "declined",          label: "Declined" },
 ] as const
 
 type RFPStatusKey = (typeof RFP_STATUSES)[number]["key"]
@@ -445,9 +443,6 @@ function GroupSection({
           <div className="font-display font-bold text-xl text-vendor-foreground">{label}</div>
           <div className="font-mono text-2xs text-vendor-muted mt-0.5">
             {rows.length} RFP{rows.length !== 1 ? "s" : ""}
-            {(counts["awarded"] ?? 0) > 0 && (
-              <span className="ml-2 text-success">· {counts["awarded"]} awarded</span>
-            )}
           </div>
         </div>
         <div className={cn("transition-transform shrink-0", open && "rotate-180")}>
@@ -617,15 +612,20 @@ function PartnerRFPsContent({ surface }: { surface: RfpSurface }) {
    * ON THE INBOX STATUS, NOT ON rowStatus(). rowStatus() coalesces the response
    * status over the inbox status, and closure only ever lands on rows with no
    * response, so reading row.status directly says what is actually being tested.
+   *
+   * A request whose bid was awarded or declined is decided, so it is not open either. It is a bid
+   * this vendor made, and those stay under My Bids, in History.
    */
-  const { openRows, closedRows } = useMemo(() => {
+  const { openRows, closedRows, decidedCount } = useMemo(() => {
     const open: PartnerInboxRow[] = []
     const closed: PartnerInboxRow[] = []
+    let decided = 0
     for (const r of fetchedRows) {
       if (isRfpClosureStatus(r.status)) closed.push(r)
+      else if (TERMINAL_BID_STATUSES.has(rowStatus(r))) decided += 1
       else open.push(r)
     }
-    return { openRows: open, closedRows: closed }
+    return { openRows: open, closedRows: closed, decidedCount: decided }
   }, [fetchedRows])
 
   const allRows: PartnerInboxRow[] = openRows
@@ -887,17 +887,25 @@ function PartnerRFPsContent({ surface }: { surface: RfpSurface }) {
             {!isLoading && !error && groups.length === 0 && (
               <div className="bg-vendor-surface rounded-xl border border-vendor-border p-12 text-center">
                 <div className="font-display font-bold text-xl text-vendor-foreground mb-2">
-                  {search ? "No results" : VENDOR_RFPS_EMPTY.title}
+                  {search ? "No results" : decidedCount > 0 ? "No open RFPs" : VENDOR_RFPS_EMPTY.title}
                 </div>
                 <p className="text-vendor-muted-strong">
-                  {search ? "Try a different search term." : VENDOR_RFPS_EMPTY.body}
+                  {search
+                    ? "Try a different search term."
+                    : decidedCount > 0
+                      ? "Every request you answered has been decided. Your bids and their outcomes are in My Bids, under History."
+                      : VENDOR_RFPS_EMPTY.body}
                 </p>
-                {!search && emptyDetail && (
+                {!search && decidedCount === 0 && emptyDetail && (
                   <p className="text-vendor-muted-strong mt-3 max-w-lg mx-auto">{emptyDetail}</p>
                 )}
                 {!search && (
                   <Button asChild variant="vendor-outline" className="mt-5">
-                    <Link href="/partner/network?tab=invitations">Check your invitations</Link>
+                    {decidedCount > 0 ? (
+                      <Link href="/partner/bids?tab=history">See your bids</Link>
+                    ) : (
+                      <Link href="/partner/network?tab=invitations">Check your invitations</Link>
+                    )}
                   </Button>
                 )}
               </div>

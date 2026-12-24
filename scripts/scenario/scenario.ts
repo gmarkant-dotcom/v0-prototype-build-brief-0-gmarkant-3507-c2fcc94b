@@ -1066,6 +1066,19 @@ export const SCENARIO: Stage[] = [
         },
       },
       {
+        id: "awarded.open-rfps-count",
+        says: "The dashboard's open requests are counted one by one, not by project, and an answered one is not open",
+        check: async (c) => {
+          const rows = await c.find("partner_rfp_inbox", { lead_org_id: orgOf(c, "agencyAdmin") }, "id, project_id, scope_item_id, status")
+          const bids = await c.find("partner_rfp_responses", { lead_org_id: orgOf(c, "agencyAdmin") }, "inbox_item_id")
+          const answered = new Set(bids.map((b) => b.inbox_item_id))
+          const open = new Set(rows.filter((r) => ["new", "viewed"].includes(String(r.status)) && !answered.has(r.id)).map((r) => `${r.project_id}:${r.scope_item_id}`))
+          const res = await c.attempt("agencyAdmin", "GET", "/api/agency/dashboard")
+          const n = res.json?.funnel?.openRfps
+          return n === open.size ? pass(`${n}`) : fail(`status ${res.status}; the dashboard counts ${n}, expected ${open.size}`)
+        },
+      },
+      {
         id: "awarded.v1-no-budget-tables",
         says: "Even after the award vendor 1 cannot read the budget, the ledger or the RFP record",
         check: async (c) => {

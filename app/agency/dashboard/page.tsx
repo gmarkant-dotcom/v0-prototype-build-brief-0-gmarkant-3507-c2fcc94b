@@ -460,9 +460,8 @@ function FunnelMetrics({ funnel }: { funnel: DashboardData["funnel"] }) {
    *   Active Vendors        partnerships with status exactly 'active' (`route.ts:434`,
    *                         isActivePartnership). SAME UNIT as the pool page's "Active vendors"
    *                         tile, so the two agree by construction rather than by luck.
-   *   Open RFPs             DISTINCT PROJECTS with at least one open scope item (`route.ts:464`),
-   *                         NOT open scope items. A project broadcasting three open scopes reads 1.
-   *                         >>> THIS NUMBER IS WRONG FOR TWO REASONS. See the block below.
+   *   Open RFPs             requests still waiting for an answer, one per part of a project that was
+   *                         sent out (`openRfpGroups`). Three open parts of one project read 3.
    *   Bids Received         partner_rfp_responses received (lib/bids-received.ts) in the CALENDAR month to
    *                         date, UTC (`route.ts:467`, monthStartIso at `:98`).
    *   Awarded               project_assignments with status 'awarded' and awarded_at in the

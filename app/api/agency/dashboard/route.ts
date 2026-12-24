@@ -458,8 +458,9 @@ export async function GET() {
 
     // ── Funnel metrics ──────────────────────────────────────────────────────────
     const activePartners = partnerships.filter((p) => isActivePartnership(p)).length
-    // Distinct projects with at least one open RFP scope item, not a count of open scope
-    // items themselves - a project broadcasting 3 open scopes should read as 1 open RFP.
+    // Requests still waiting for an answer: one per part of a project that was sent out. Until
+    // 2026-12-24 this counted PROJECTS, so three open requests on one project read as 1 under
+    // the words "Open RFPs". Guest links are not in it: they have no inbox row until a bid.
     //
     // >>> TWO DEFECTS WERE FOUND IN THIS NUMBER ON 2026-09-15
     // >>> (docs/engagements-and-counts-report.md phase 3). ONE IS FIXED, ONE IS STILL OPEN.
@@ -485,7 +486,7 @@ export async function GET() {
     // THE CEILING DOES NOT BITE AN AGENCY UNDER 500 LIFETIME RESPONSES, and whether any
     // agency is over it was NOT measured - neither session that looked had database access.
     // The settling query is in docs/nav-restructure-report.md.
-    const openRfps = new Set(openRfpGroups.map((g) => g.projectId)).size
+    const openRfps = openRfpGroups.length
     const monthStart = monthStartIso()
     const quarterStart = quarterStartIso()
     // Received in the month, whatever the bid's status is now. See lib/bids-received.ts for why
