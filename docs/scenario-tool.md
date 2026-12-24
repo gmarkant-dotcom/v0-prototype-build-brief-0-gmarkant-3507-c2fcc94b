@@ -115,8 +115,8 @@ checks one after another, because each leaves something for the next.
 it: an agency and its vendors sign up, the agency meets the wall, is approved, and gets to a paid and closed
 project, with one invoice sent and accepted on the way, through the app's routes and the buttons in the captured emails. After every step it compares who
 was emailed with who should have been, and looks for anything on the other people's pages that is not theirs.
-Then come the side paths: another address, a second browser, a link used twice, expired, withdrawn, sent
-again, two agencies, a file too large, two clicks, and a colleague. It stops at once if a company in it has
+Then come the side paths: another address, a second browser, a link used twice, expired, withdrawn, a
+request nobody opened that went to somebody else, sent again, two agencies, a file too large, two clicks, and a colleague. It stops at once if a company in it has
 the id of its founder, because that hides the faults new customers meet. Three things are done for it, each
 written into the run record: the confirmation link comes from the authentication service instead of its email,
 one fictional person is made administrator, and for an old link a date is moved. Run it after any change to
@@ -126,7 +126,7 @@ sign-up, invitations, bids or emails.
 
 ## The browser pass
 
-Seven Playwright tests for what only a browser proves: both portals load, the main navigation of
+Nine Playwright tests for what only a browser proves: both portals load, the main navigation of
 each has no console errors or 5xx responses, the client name tag, and an award clicked in the
 browser reaching vendor 1. Each role signs in once and the session is reused.
 

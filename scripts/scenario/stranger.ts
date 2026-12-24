@@ -695,6 +695,42 @@ const withdrawn = step("side.withdrawn-and-closed", "A request taken back or clo
   await after(c, problems, [[invited, /Flooring/], [known.email, /Flooring/]])
 })
 
+const neverOpened = step("side.never-opened", "Whoever never opened a request is told, once, that it went to another vendor; whoever opened it is left alone", async (c, problems) => {
+  const agency = had("agency")
+  // The winner is the vendor who has this agency's work already, and so may know whose work it is.
+  had("assignment")
+  const known = had("byEmail")
+  const project = await second(c)
+  const openCount = async () => (await must(c, "the first page", agency, "GET", "/api/agency/dashboard")).json?.funnel?.openRfps as number
+  const before = await openCount()
+  const [away, looked, slow] = ["side-away", "side-looked", "side-slow"].map((k) => c.testAddress(k))
+  const ids = await ask(c, agency, project, "Rigging", [known.email, away, looked])
+  const other = await ask(c, agency, project, "Signwriting", [slow])
+  // Two open requests on one project are two.
+  if ((await openCount()) !== before + 2) problems.push(`two new requests moved "Open RFPs" from ${before} to ${await openCount()}`)
+  await open(c, known, button(c, known.email, /Fernwood/))
+  await must(c, "opening it", known, "GET", `/api/partner/rfps/${ids[known.email]}`)
+  await must(c, "the bid", known, "POST", `/api/partner/rfps/${ids[known.email]}/response`, portalAnswer(2100, "Four points (test)."))
+  // Somebody opened it and has not answered: they may be writing a bid.
+  await letTimePass(c, "an invitation was opened an hour ago", "partner_rfp_inbox", { column: "id", value: ids[looked] }, { viewed_at: new Date(Date.now() - HOUR).toISOString() })
+  const bid = (await c.find("partner_rfp_responses", { inbox_item_id: ids[known.email] }, "id"))[0]?.id as string | undefined
+  if (!bid) throw new Error("the bid was not saved")
+  const award = () => go(c, agency, "PATCH", `/api/agency/rfp-responses/${bid}`, { status: "awarded" })
+  if (!(await award()).ok) problems.push("the award did not go through")
+  await award()
+  const state = async (id: string) => String((await c.find("partner_rfp_inbox", { id }, "status"))[0]?.status)
+  if ((await state(ids[away])) !== "not_selected") problems.push(`the unopened request is "${await state(ids[away])}"`)
+  if ((await state(ids[looked])) !== "new") problems.push(`the opened request became "${await state(ids[looked])}"`)
+  if ((await state(other[slow])) !== "new") problems.push("a request for another part was closed too")
+  const told = (c.emails() ?? []).filter((e) => e.recipients.some((r) => r.address === away) && /gone to another vendor/.test(e.html ?? ""))
+  if (told.length !== 1) problems.push(`they were told ${told.length} times`)
+  else if (!/has closed/i.test(words(await open(c, null, button(c, away))))) problems.push("the button of that email does not open a page that says it has closed")
+  await after(c, problems, [
+    [known.email, /Fernwood/], [away, /Fernwood/], [looked, /Fernwood/], [slow, /Fernwood/],
+    [agency.email, /bid/i], [known.email, /Rigging/], [away, /Update on Rigging/],
+  ])
+})
+
 const sentAgain = step("side.sent-again", "A guest link can be sent again at once and keeps its address; an emailed request once a day", async (c, problems) => {
   const agency = had("agency")
   const project = await second(c)
@@ -822,6 +858,7 @@ export const STRANGER_CHECKS: Check[] = [
   secondBrowser,
   expired,
   withdrawn,
+  neverOpened,
   sentAgain,
   twoAgencies,
   tooLargeAndTwice,

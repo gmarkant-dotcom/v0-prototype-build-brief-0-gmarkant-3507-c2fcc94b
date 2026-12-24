@@ -537,7 +537,8 @@ export async function notifyRfpNotSelected(
   vendorOrgId: string,
   scopeItemName: string,
   agencyName: string,
-  inboxId: string
+  inboxId: string,
+  toAnotherVendor = false
 ) {
   return createOrgNotification({
     supabase,
@@ -545,7 +546,9 @@ export async function notifyRfpNotSelected(
     site: 'notifyRfpNotSelected',
     type: 'rfp_not_selected',
     title: 'Update on a request from ' + agencyName,
-    message: `${agencyName} has decided not to move forward with your company on "${scopeItemName}". They are not expecting a response from you on it.`,
+    message: toAnotherVendor
+      ? `${agencyName} has given "${scopeItemName}" to another vendor. There is nothing further for you to do on it.`
+      : `${agencyName} has decided not to move forward with your company on "${scopeItemName}". They are not expecting a response from you on it.`,
     link: '/partner/rfps',
     /**
      * >>> inboxId IS REQUIRED, NOT OPTIONAL, AND THAT IS THE POINT.

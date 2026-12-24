@@ -743,6 +743,7 @@ When a lead agency manually enters an email address in the RFP broadcast:
 | Bid feedback left | Partner | "Feedback received on your bid for [Scope]" | rfp-responses PATCH |
 | Bid declined by agency | Partner | "Update on your bid for [Scope]" | rfp-responses PATCH |
 | Bid awarded | Partner | "You've been awarded [Scope] - [Project]" | rfp-responses PATCH |
+| Work awarded to somebody else | Every vendor who never opened the same request, once | "Update on [Scope] from [Agency]" | rfp-responses PATCH, `lib/server/unopened-requests.ts` |
 | Onboarding package sent | Partner | "Your onboarding package is ready - [Project]" | onboarding-packages |
 | Partner status update submitted | Agency | "[Partner] submitted a status update on [Project]" | partner status-update |
 | Agency resolves status update | Partner | "Your status update on [Project] has been reviewed" | agency status-updates PATCH. Not sent for a status the agency set itself |

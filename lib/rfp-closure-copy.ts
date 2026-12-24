@@ -49,8 +49,20 @@ export type ClosureEmailCopy = {
 
 export function closureEmailCopy(
   status: RfpClosureStatus,
-  { agencyName, scopeItemName }: { agencyName: string; scopeItemName: string }
+  { agencyName, scopeItemName, toAnotherVendor = false }: { agencyName: string; scopeItemName: string; toAnotherVendor?: boolean }
 ): ClosureEmailCopy {
+  // They never opened it, so nothing here may sound like a judgement of a bid or of the company.
+  if (toAnotherVendor) {
+    return {
+      subject: `Update on ${scopeItemName} from ${agencyName}`,
+      title: "This request has gone to another vendor",
+      body:
+        `${agencyName} asked your company for a bid on "${scopeItemName}" and has since given the work to ` +
+        `another vendor. There is nothing further for you to do on it.\n\n` +
+        `This is about this one request. It does not change your relationship with ${agencyName} ` +
+        `or any other request they send you.`,
+    }
+  }
   if (status === "closed") {
     return {
       subject: `${agencyName} has closed the RFP for ${scopeItemName}`,

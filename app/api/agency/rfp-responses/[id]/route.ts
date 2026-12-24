@@ -14,6 +14,7 @@ import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
 import { readTokenAttachedInboxId, resolveRecordForResponse } from "@/lib/server/rfp-record"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { companyNameOf } from "@/lib/server/company-name"
+import { tellThoseWhoNeverOpened } from "@/lib/server/unopened-requests"
 
 export const dynamic = "force-dynamic"
 
@@ -395,6 +396,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
       projectId: string
       partnershipId: string
+      vendorOrgId: string | null
       /** STEP B: from the agency's RFP record when the bid is linked, else the inbox copy. */
       projectName: string | null
       scopeItemName: string | null
@@ -807,6 +809,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         },
         projectId,
         partnershipId,
+        vendorOrgId: partnerIdForResolution ?? null,
         projectName: awardRecord.linked ? awardRecord.view?.projectName ?? null : projectNameFromMaster(inboxRow.master_rfp_json),
         scopeItemName: awardRecord.linked ? awardRecord.view?.scopeItemName || rowScopeItemName : rowScopeItemName,
       }
@@ -1125,6 +1128,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           })
         }
       }
+
+      await tellThoseWhoNeverOpened(supabase, {
+        leadOrgId: existing.lead_org_id as string,
+        projectId: awardContext.projectId,
+        scopeItemName: awardContext.inbox.scope_item_name,
+        winner: { orgId: awardContext.vendorOrgId, emails: bidder.recipients.map((r) => r.email) },
+        actorUserId: user.id,
+        route,
+      })
 
       // Milestone: bid.award. Emitted last, after the assignment row, the project status
       // bump, the mail and the in-app notification, so the breadcrumb cannot claim an award
