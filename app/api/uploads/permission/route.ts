@@ -11,7 +11,7 @@ import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client"
 import { NextResponse } from "next/server"
 import { logSafeError } from "@/lib/server/log-safe-error"
 import { safeFileName, uploadRoute } from "@/lib/server/upload-place"
-import { uploadLimitBytes, uploadMimeType, uploadProblem } from "@/lib/upload-rules"
+import { uploadLimitBytes, uploadMimeType, uploadName, uploadProblem } from "@/lib/upload-rules"
 
 export const dynamic = "force-dynamic"
 
@@ -32,8 +32,10 @@ export async function POST(request: Request) {
     const problem = uploadProblem(file, kind)
     if (problem) return NextResponse.json({ error: problem }, { status: 400 })
 
-    const pathname = `${folder}/${Date.now()}-${safeFileName(file.name)}`
+    // The browser has looked at the first bytes (lib/upload-rules.ts, checkUploadFile) and says what the file
+    // is. That is the type permitted here, and what /api/uploads/finish holds the file to.
     const contentType = uploadMimeType(file, kind)!
+    const pathname = `${folder}/${Date.now()}-${safeFileName(uploadName(file.name, contentType, kind))}`
     const permission = await generateClientTokenFromReadWriteToken({
       pathname,
       maximumSizeInBytes: uploadLimitBytes(kind),

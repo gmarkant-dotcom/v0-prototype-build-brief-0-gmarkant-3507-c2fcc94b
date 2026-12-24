@@ -352,4 +352,62 @@ const largeFiles: Check = {
   },
 }
 
-export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance, refusedInWords, largeFiles]
+/** A name and a browser's word are claims. A real file whose claims are wrong is taken for what it is. */
+const whatItIs: Check = {
+  id: "files.what-it-is",
+  says: "A photograph called .png and a PDF with no ending arrive, small or large, and open; one that is not what was permitted is not kept",
+  check: async (c) => {
+    const { token } = await guestInvite(c, "file-kind", "Still photography")
+    const to = "/api/rfp/guest/upload"
+    const problems: string[] = []
+    const jpeg = (size: number) => {
+      const b = new Uint8Array(size).fill(7)
+      b.set([0xff, 0xd8, 0xff, 0xe0])
+      return b
+    }
+    const pdfOf = (size: number) => {
+      const b = new Uint8Array(size)
+      b.set(new TextEncoder().encode(PDF))
+      return b
+    }
+    const opens = async (what: string, url: string | undefined, ending: string) => {
+      if (!url) return void problems.push(`${what}: no address came back`)
+      c.manifest.blobUrls.push(url)
+      if (!new URL(url).pathname.endsWith(ending)) problems.push(`${what} is stored without the ending ${ending}`)
+      const res = await c.attemptAs(null, "GET", guestLink(token, url), undefined, LOG)
+      if (res.status !== 200) problems.push(`${what} does not open (${res.status})`)
+    }
+    for (const [what, name, type, claimed, make, ending] of [
+      ["a photograph called .png", `set-${c.runId}.png`, "image/jpeg", "image/png", jpeg, ".jpg"],
+      ["a PDF with no ending", `quote-${c.runId}`, "application/pdf", "", pdfOf, ".pdf"],
+    ] as const) {
+      const form = new FormData()
+      form.append("token", token)
+      form.append("file", new Blob([make(2000) as BlobPart], { type: claimed }), name)
+      const small = await c.attemptAs(null, "POST", to, form)
+      if (!small.ok) problems.push(`${what}, small: ${small.status} ${small.json?.error}`)
+      else await opens(`${what}, small,`, small.json.url, ending)
+
+      // The browser has read the first bytes, so it asks for the true type (lib/upload-rules.ts).
+      const body = make(5 * 1024 * 1024)
+      const may = await c.attemptAs(null, "POST", "/api/uploads/permission", { to, fields: { token }, name, size: body.length, type })
+      if (!may.ok) {
+        problems.push(`${what}, large: permission answered ${may.status} ${may.json?.error}`)
+        continue
+      }
+      await put(may.json.pathname, new Blob([body as BlobPart]), { access: "private", token: may.json.permission, contentType: may.json.contentType })
+      const done = await c.attemptAs(null, "POST", "/api/uploads/finish", { to, fields: { token }, name, pathname: may.json.pathname })
+      if (!done.ok) problems.push(`${what}, large: ${done.status} ${done.json?.error}`)
+      else await opens(`${what}, large,`, done.json.url, ending)
+    }
+    // Permission for a photograph, used for something else that calls itself one.
+    const may = await c.attemptAs(null, "POST", "/api/uploads/permission", { to, fields: { token }, name: "fake.jpg", size: 100, type: "image/jpeg" })
+    const kept = await put(may.json.pathname, new Blob(["<html>"]), { access: "private", token: may.json.permission, contentType: "image/jpeg" })
+    c.manifest.blobUrls.push(kept.url)
+    const fake = () => c.attemptAs(null, "POST", "/api/uploads/finish", { to, fields: { token }, name: "fake.jpg", pathname: may.json.pathname })
+    if ((await fake()).status !== 400 || !/did not arrive/.test((await fake()).json?.error ?? "")) problems.push("a page called .jpg was kept")
+    return problems.length ? fail(problems.join("; ")) : pass("2 files, each small and large")
+  },
+}
+
+export const FILE_CHECKS: Check[] = [bidAndDocuments, guestBid, materials, libraryAndInsurance, refusedInWords, largeFiles, whatItIs]

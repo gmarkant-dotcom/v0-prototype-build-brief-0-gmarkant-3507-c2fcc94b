@@ -9,6 +9,8 @@
  *
  * Tests: lib/upload-rules.test.ts.
  */
+import { looksLike } from "./file-signature"
+
 const MB = 1024 * 1024
 /** The largest file a request to the server can carry. */
 export const MAX_REQUEST_FILE_BYTES = 4 * MB
@@ -64,12 +66,54 @@ export function uploadHint(kind: UploadKind): string {
   return `${RULES[kind].words}. Up to ${uploadLimitText(kind)}.`
 }
 
-/** The type we store and serve, from the browser's word or else the name's ending. Null: not a type we take. */
+/** What the file claims to be: the browser's word, or else the name's ending. Null: not a type we take. */
 export function uploadMimeType(file: { name: string; type?: string }, kind: UploadKind): string | null {
   const { types } = RULES[kind]
   if (file.type && Object.values(types).includes(file.type)) return file.type
   const ending = /\.[a-z0-9]+$/.exec(file.name.toLowerCase())?.[0]
   return (ending && types[ending]) || null
+}
+
+/** The types a file shows by its first bytes alone. Word and PowerPoint share theirs, and text has none. */
+const SHOWS_ITSELF = ["application/pdf", ...new Set(Object.values(IMAGES))]
+
+/**
+ * What the file IS, from its first kilobyte: what it claims to be if that fits, or else what it shows itself
+ * to be, so a photograph called .png and a PDF with no ending are taken for what they are. Null: neither.
+ */
+export function uploadTypeOf(file: { name: string; type?: string }, first: Uint8Array, kind: UploadKind): string | null {
+  const claims = [uploadMimeType(file, kind), uploadMimeType({ name: file.name }, kind)].filter((t): t is string => t !== null)
+  const isText = (t: string) => t.startsWith("text/")
+  // Text last: almost anything passes for text.
+  const order = [...claims.filter((t) => !isText(t)), ...SHOWS_ITSELF.filter((t) => isUploadType(t, kind)), ...claims.filter(isText)]
+  return order.find((t) => looksLike(first, t)) ?? null
+}
+
+export function isUploadType(type: string, kind: UploadKind): boolean {
+  return Object.values(RULES[kind].types).includes(type)
+}
+
+/** The name with an ending that fits the type, because the name decides how a stored file opens later. */
+export function uploadName(name: string, type: string, kind: UploadKind): string {
+  const { types } = RULES[kind]
+  if (uploadMimeType({ name }, kind) === type) return name
+  return name + (Object.keys(types).find((e) => types[e] === type) ?? "")
+}
+
+/** The whole check of a file in hand: in the browser before it is sent, and on the server when it arrives. */
+export async function checkUploadFile(file: File, kind: UploadKind): Promise<{ ok: true; type: string; name: string } | { ok: false; message: string }> {
+  const refuse = (message: string) => ({ ok: false as const, message })
+  let first: Uint8Array
+  try {
+    first = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
+  } catch {
+    return refuse(`"${file.name}" could not be opened. It may have been moved or changed. Choose it again.`)
+  }
+  const type = uploadTypeOf(file, first, kind)
+  const problem = uploadProblem(type ? { name: file.name, size: file.size, type } : file, kind)
+  if (problem) return refuse(problem)
+  if (!type) return refuse(`"${file.name}" is not what its name says it is. Check that it opens on your device, then save it again as ${RULES[kind].words}.`)
+  return { ok: true, type, name: uploadName(file.name, type, kind) }
 }
 
 export function sizeText(bytes: number): string {
@@ -100,9 +144,9 @@ export async function sendUpload<T = Record<string, unknown>>(
   kind: UploadKind,
   fields: Record<string, string> = {}
 ): Promise<UploadAnswer<T>> {
-  const problem = uploadProblem(file, kind)
-  if (problem) return { ok: false, message: problem }
-  if (file.size > MAX_REQUEST_FILE_BYTES) return sendStraightToStorage<T>(url, file, fields)
+  const checked = await checkUploadFile(file, kind)
+  if (!checked.ok) return checked
+  if (file.size > MAX_REQUEST_FILE_BYTES) return sendStraightToStorage<T>(url, file, checked.type, fields)
   const form = new FormData()
   form.append("file", file)
   for (const [key, value] of Object.entries(fields)) form.append(key, value)
@@ -113,10 +157,10 @@ const lost = (name: string) =>
   `The connection was lost, so "${name}" was not sent. Check your internet connection and try again.`
 
 /** Asks permission for this one file, sends it to storage, and has the server look at what arrived. */
-async function sendStraightToStorage<T>(url: string, file: File, fields: Record<string, string>): Promise<UploadAnswer<T>> {
+async function sendStraightToStorage<T>(url: string, file: File, type: string, fields: Record<string, string>): Promise<UploadAnswer<T>> {
   const allowed = await ask<{ pathname: string; contentType: string; permission: string }>(
     "/api/uploads/permission",
-    JSON.stringify({ to: url, fields, name: file.name, size: file.size, type: file.type }),
+    JSON.stringify({ to: url, fields, name: file.name, size: file.size, type }),
     file
   )
   if (!allowed.ok) return allowed

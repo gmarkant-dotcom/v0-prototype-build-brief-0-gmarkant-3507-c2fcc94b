@@ -11,7 +11,7 @@ import { readFileText } from "@/lib/server/file-text"
 import { logSafeError } from "@/lib/server/log-safe-error"
 import { parseStoredBlobRef } from "@/lib/server/storage-ownership"
 import { uploadRoute } from "@/lib/server/upload-place"
-import { uploadLimitBytes, uploadMimeType } from "@/lib/upload-rules"
+import { isUploadType, uploadLimitBytes } from "@/lib/upload-rules"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -37,10 +37,11 @@ export async function POST(request: Request) {
       if (!(e instanceof BlobNotFoundError)) throw e
       return NextResponse.json({ error: "The file did not arrive. Choose it again." }, { status: 400 })
     }
-    const type = uploadMimeType({ name }, kind)
+    // Storage takes only the one type the permission was for, so this is what was permitted.
+    const type = stored.contentType
     const content = await get(ref.target, { access: "private" })
     const first = await firstBytes(content?.stream ?? null)
-    if (!type || stored.contentType !== type || stored.size === 0 || stored.size > uploadLimitBytes(kind) || !looksLike(first, type)) {
+    if (!isUploadType(type, kind) || stored.size === 0 || stored.size > uploadLimitBytes(kind) || !looksLike(first, type)) {
       await del(ref.target)
       return NextResponse.json({ error: "This file is not what its name says it is, so it was not kept. Check that it opens on your device, then choose it again." }, { status: 400 })
     }

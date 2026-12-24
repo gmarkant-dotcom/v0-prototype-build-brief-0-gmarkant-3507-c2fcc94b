@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { sendUpload, uploadAccept, uploadHint, uploadProblem } from "@/lib/upload-rules"
+import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 
 export type ReferenceMaterial = {
   type: "link" | "file"
@@ -126,12 +126,6 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
     if (!file) return
 
     setUploadError(null)
-
-    const problem = uploadProblem(file, "document")
-    if (problem) {
-      setUploadError(problem)
-      return
-    }
 
     const id = crypto.randomUUID()
     commit((prev) => [
