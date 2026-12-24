@@ -230,18 +230,35 @@ function resolveGreetingName(rawName: string | null | undefined): string {
   return trimmed
 }
 
+/**
+ * The day a bid is due, for an email. A deadline is stored as the END of the agency's day, so in the
+ * Americas it is already tomorrow in UTC, and a server that printed it would name the wrong day.
+ * Eleven hours back is the same calendar day for every sender from UTC-11 to UTC+12.
+ * A date that has passed is not mentioned: whether late bids are taken is said on the request page.
+ */
+export function deadlineSentence(deadline: string | null | undefined): string {
+  if (!deadline) return ""
+  const at = new Date(deadline)
+  if (!Number.isFinite(at.getTime()) || at.getTime() < Date.now()) return ""
+  const day = new Date(at.getTime() - 11 * 60 * 60 * 1000)
+  return `Bids are due by ${day.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.`
+}
+
 export function buildVendorInvitationEmail(opts: {
   agencyName: string
   vendorName?: string
   projectName: string
   scopeSummary: string
   token: string
+  /** partner_rfp_inbox / rfp_magic_tokens response_deadline. Left out of the email when unknown. */
+  deadline?: string | null
 }): EmailPayload {
   const recipientName = resolveGreetingName(opts.vendorName)
   const subject = `${opts.agencyName} invited you to bid on ${opts.projectName}`
   const ctaUrl = `${siteBaseUrl()}/rfp/respond/${opts.token}`
   const ctaText = "View Brief & Submit Bid"
-  const body = `${opts.scopeSummary}\n\nYou can read the request and send your bid from the button below. You do not need an account.\n\nThe link is for you and works for 72 hours. If it has stopped working, ask ${opts.agencyName} to send it again.`
+  const due = deadlineSentence(opts.deadline)
+  const body = `${opts.scopeSummary}${due ? `\n\n${due}` : ""}\n\nYou can read the request and send your bid from the button below. You do not need an account.\n\nThe link is for you and works for 72 hours. If it has stopped working, ask ${opts.agencyName} to send it again.`
   return {
     subject,
     html: buildBrandedEmailHtml({ title: subject, recipientName, body, ctaText, ctaUrl }),
@@ -263,6 +280,8 @@ export function buildRequestInvitationEmail(opts: {
   token: string
   /** The same invitation, sent again. */
   again?: boolean
+  /** One date for every request in this email, or nothing. */
+  deadline?: string | null
 }): EmailPayload {
   const { agencyName, requests } = opts
   const one = requests.length === 1
@@ -273,7 +292,8 @@ export function buildRequestInvitationEmail(opts: {
   const nda = anyNda
     ? `\n\n${one ? "It is confidential: you will be asked for" : "Confidential requests need"} a signed non-disclosure agreement (NDA) before the brief opens.`
     : ""
-  const body = `${agencyName} has sent you ${what} on Ligament, where agencies and their vendors work together.${list}${nda}\n\nOpen it to read the brief and send your bid. You can sign in or create a free vendor account on the way.\n\nThis invitation is for you and works for 30 days.`
+  const due = deadlineSentence(opts.deadline)
+  const body = `${agencyName} has sent you ${what} on Ligament, where agencies and their vendors work together.${list}${due ? `\n\n${due}` : ""}${nda}\n\nOpen it to read the brief and send your bid. You can sign in or create a free vendor account on the way.\n\nThis invitation is for you and works for 30 days.`
   const mail = {
     title: one ? "You are invited to bid" : `You are invited to bid on ${requests.length} requests`,
     recipientName: resolveGreetingName(opts.recipientName),
@@ -330,12 +350,12 @@ export function buildColleagueInvitationEmail(opts: {
   const openedBy = inviter === "there" ? `Someone at ${opts.orgName}` : `${inviter} at ${opts.orgName}`
 
   const body = opts.hasAccount
-    ? `${openedBy} has invited you to join their team on Ligament as ${opts.roleLabel.toLowerCase()}.
+    ? `${openedBy} has invited you to join their team on Ligament as ${/^[aeiou]/i.test(opts.roleLabel) ? "an" : "a"} ${opts.roleLabel.toLowerCase()}.
 
 Sign in and accept to get access to their projects, briefs and vendors. Your own account stays exactly as it is.
 
 This invitation expires in ${opts.expiresInDays} days. If you were not expecting it, you can decline, and nothing is shared with them either way.`
-    : `${openedBy} has invited you to join their team on Ligament as ${opts.roleLabel.toLowerCase()}.
+    : `${openedBy} has invited you to join their team on Ligament as ${/^[aeiou]/i.test(opts.roleLabel) ? "an" : "a"} ${opts.roleLabel.toLowerCase()}.
 
 Create your account and the invitation will be waiting. It takes a minute.
 
@@ -414,7 +434,7 @@ export function buildAgencyBidNotificationEmail(opts: {
     : `${opts.vendorNameOrEmail} submitted a bid on ${opts.scopeItemName}`
   const trimmedProposal = opts.proposalText.trim()
   const preview = trimmedProposal.slice(0, 150) + (trimmedProposal.length > 150 ? "..." : "")
-  const body = `${opts.vendorNameOrEmail} has ${opts.isRevision ? "submitted a revised bid" : "submitted a bid"} for ${opts.scopeItemName} on ${opts.projectName}.\n\n"${preview}"\n\nBudget: ${opts.budgetSummary}\nTimeline: ${opts.timelineSummary}`
+  const body = `${opts.vendorNameOrEmail} has ${opts.isRevision ? "submitted a revised bid" : "submitted a bid"} for ${opts.scopeItemName.trim().toLowerCase() === opts.projectName.trim().toLowerCase() ? opts.projectName : `${opts.scopeItemName} on ${opts.projectName}`}.\n\n"${preview}"\n\nBudget: ${opts.budgetSummary}\nTimeline: ${opts.timelineSummary}`
   const ctaUrl = `${siteBaseUrl()}/agency/bids`
   const ctaText = "View Bid in Bid Management"
   return {

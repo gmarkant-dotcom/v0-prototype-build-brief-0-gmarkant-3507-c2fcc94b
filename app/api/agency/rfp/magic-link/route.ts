@@ -573,6 +573,7 @@ export async function POST(request: NextRequest) {
         projectName: project.name,
         scopeSummary,
         token: tokenRow.token as string,
+        deadline: responseDeadline,
       })
       emailSent = await sendTransactionalEmail({ to: vendorEmail, ...invitation })
       if (!emailSent) {
@@ -855,6 +856,7 @@ async function resendInvitation(ctx: {
       projectName: project.name,
       scopeSummary,
       token: tokenRow.token,
+      deadline: plan.responseDeadline,
     })
     emailSent = await sendTransactionalEmail({ to: vendorEmail, ...invitation })
     if (!emailSent) {

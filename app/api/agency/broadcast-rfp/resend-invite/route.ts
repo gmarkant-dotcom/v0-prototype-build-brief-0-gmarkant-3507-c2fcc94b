@@ -35,9 +35,10 @@ type Row = {
   nda_confirmed_at: string | null
   claimed_at: string | null
   status: string | null
+  response_deadline: string | null
 }
 const COLUMNS =
-  "id, lead_org_id, vendor_org_id, recipient_email, scope_item_name, agency_company_name, invite_token, invite_token_expires_at, nda_gate_enforced, nda_confirmed_at, claimed_at, status"
+  "id, lead_org_id, vendor_org_id, recipient_email, scope_item_name, agency_company_name, invite_token, invite_token_expires_at, nda_gate_enforced, nda_confirmed_at, claimed_at, status, response_deadline"
 
 export async function POST(request: Request) {
   try {
@@ -140,6 +141,8 @@ export async function POST(request: Request) {
       })),
       token: row.invite_token!,
       again: state.kind === "sent",
+      // Several requests can have several dates. One date is named only when there is one.
+      deadline: new Set(renewed.map((r) => r.response_deadline)).size === 1 ? renewed[0].response_deadline : null,
     })
     let sent = 0
     for (const address of to) if (await sendTransactionalEmail({ to: address, ...mail })) sent++

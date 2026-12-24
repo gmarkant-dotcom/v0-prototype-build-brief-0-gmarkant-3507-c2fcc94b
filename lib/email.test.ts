@@ -6,7 +6,17 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { buildBrandedEmailHtml, buildBrandedEmailText, emailTextFromHtml, sendTransactionalEmail, type EmailClient } from "./email"
+import {
+  buildAgencyBidNotificationEmail,
+  buildBrandedEmailHtml,
+  buildBrandedEmailText,
+  buildRequestInvitationEmail,
+  buildVendorInvitationEmail,
+  deadlineSentence,
+  emailTextFromHtml,
+  sendTransactionalEmail,
+  type EmailClient,
+} from "./email"
 import {
   BROADCAST_NOT_EMAILED,
   broadcastHeading,
@@ -177,6 +187,25 @@ async function main() {
     check(`says the email did not go out: ${message}`, message.includes("did not go out"), true)
     check(`no em dash: ${message}`, message.includes("\u2014"), false)
   }
+
+  // --- the day a bid is due, whatever the sender's time zone ------------------------------------
+  check("end of 6 January in New York", deadlineSentence("2099-01-07T04:59:59.000Z"), "Bids are due by January 6, 2099.")
+  check("end of 6 January in Honolulu", deadlineSentence("2099-01-07T09:59:59.000Z"), "Bids are due by January 6, 2099.")
+  check("end of 6 January in London", deadlineSentence("2099-01-06T23:59:59.000Z"), "Bids are due by January 6, 2099.")
+  check("end of 6 January in Sydney", deadlineSentence("2099-01-06T12:59:59.000Z"), "Bids are due by January 6, 2099.")
+  check("no date, no sentence", [deadlineSentence(null), deadlineSentence(""), deadlineSentence("soon")], ["", "", ""])
+  check("a date that has passed is not named", deadlineSentence("2020-01-07T04:59:59.000Z"), "")
+  const due = "2099-01-07T04:59:59.000Z"
+  const guest = { agencyName: "Studio North", projectName: "Fair", scopeSummary: "A stand.", token: "t" }
+  check("a guest link says by when", buildVendorInvitationEmail({ ...guest, deadline: due }).text!.includes("Bids are due by January 6, 2099."), true)
+  check("and nothing when there is no date", buildVendorInvitationEmail(guest).text!.includes("due by"), false)
+  const sent = { agencyName: "Studio North", requests: [{ name: "Stand", requiresNda: false }], token: "t" }
+  check("so does an invitation by address", buildRequestInvitationEmail({ ...sent, deadline: due }).text!.includes("Bids are due by January 6, 2099."), true)
+
+  // --- one name for the project and its only part is said once ----------------------------------
+  const bid = { agencyRecipientName: "Marlo", vendorNameOrEmail: "Nell", proposalText: "Yes", budgetSummary: "1", timelineSummary: "1" }
+  check("not X on X", buildAgencyBidNotificationEmail({ ...bid, projectName: "Fair", scopeItemName: "fair" }).text!.includes("submitted a bid for Fair."), true)
+  check("two names stay two", buildAgencyBidNotificationEmail({ ...bid, projectName: "Fair", scopeItemName: "Stand" }).text!.includes("a bid for Stand on Fair."), true)
 
   console.log(`${passed} assertions passed`)
 }

@@ -617,7 +617,11 @@ const expired = step("side.expired-link", "A link that ran out says so, names th
   if (read.status !== 410 || read.json?.agencyName !== AGENCY) problems.push(`the guest's page is told ${read.status}, and "${read.json?.agencyName}" as the agency`)
   const bid = await go(c, null, "POST", `/api/rfp/guest/${token}`, guestBidBody(token, "Too late (test)."))
   if (bid.ok || !inWords(bid)) problems.push(`a bid on it answered ${bid.status}: ${says(bid)}`)
-  await after(c, problems, [[invited, /Fernwood/], [invited, /Fernwood/], [guest, /Fernwood/]])
+  // The agency's list of guest links offers to send it again: a new link, and the old one stays dead.
+  const renewed = await must(c, "sending the expired guest link again", had("agency"), "POST", "/api/agency/rfp/magic-link", { project_id: await second(c), vendor_email: guest, vendor_name: BY_LINK, resend: true })
+  if (!renewed.json?.token || renewed.json.token === token) problems.push("an expired guest link was not replaced")
+  else if ((await go(c, null, "GET", `/api/rfp/guest/${renewed.json.token}`)).json?.status !== "active") problems.push("the new guest link does not work")
+  await after(c, problems, [[invited, /Fernwood/], [invited, /Fernwood/], [guest, /Fernwood/], [guest, /Fernwood/]])
 })
 
 const withdrawn = step("side.withdrawn-and-closed", "A request taken back or closed before the bid says so, takes no bid, and tells whoever was asked", async (c, problems) => {
@@ -661,6 +665,11 @@ const sentAgain = step("side.sent-again", "A guest link can be sent again at onc
   await letTimePass(c, "an invitation was sent a day ago", "partner_rfp_inbox", { column: "id", value: id }, { invite_token_expires_at: new Date(Date.now() + 29 * 24 * HOUR - HOUR).toISOString() })
   if (!(await resend()).ok) problems.push("a day later it cannot be sent again")
   if (button(c, invited) !== first) problems.push("the second email has another link")
+  // Somebody who has only the email must know by when to answer.
+  for (const address of [guest, invited]) {
+    const silent = (c.emails() ?? []).filter((e) => e.recipients.some((r) => r.address === address) && !/Bids are due by \w+ \d+, \d{4}\./.test(e.html ?? ""))
+    if (silent.length) problems.push(`${silent.length} email(s) to ${labelOf(address)} do not say by when to answer`)
+  }
   await after(c, problems, [[guest, /Fernwood/], [guest, /Fernwood/], [invited, /Fernwood/], [invited, /Fernwood/]])
 })
 

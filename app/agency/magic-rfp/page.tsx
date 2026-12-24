@@ -58,6 +58,7 @@ import { MAX_RFP_EVALUATION_CRITERIA, type RfpEvaluationCriterion } from "@/lib/
 import { type BudgetCategory } from "@/lib/budget-categories"
 import { ClientVisibilitySwitch } from "@/components/rfp-client-visibility-control"
 import { VendorTextWarnings } from "@/components/vendor-text-warnings"
+import { AgencyRfpMagicLinkInvite } from "@/components/agency-rfp-magic-link-invite"
 import {
   criteriaAndCategoryVendorTextFields,
   lineVendorTextFields,
@@ -1360,7 +1361,7 @@ function MagicRfpContent() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90">
-                <Link href="/agency/bids">View pending invitations</Link>
+                <Link href="/agency/bids">Open Bid Management</Link>
               </Button>
               <Button
                 type="button"
@@ -1382,6 +1383,10 @@ function MagicRfpContent() {
               </Button>
             </div>
           </div>
+        )}
+
+        {step !== 2 && selectedProject?.id && (
+          <AgencyRfpMagicLinkInvite key={`${selectedProject.id}-${step}`} projectId={selectedProject.id} listOnly />
         )}
       </div>
   )

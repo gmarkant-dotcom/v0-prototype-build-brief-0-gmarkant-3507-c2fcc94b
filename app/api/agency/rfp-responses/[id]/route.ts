@@ -1087,8 +1087,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const projectName = rawProjectName || "Project"
       const scopeItemName = rawScopeItemName || "Scope item"
       const leadAgencyName = await companyNameOf(supabase, existing.lead_org_id, "Lead agency", profile)
+      // A one-part request carries the project's own name. It is said once, not "X on X".
+      const sameName = scopeItemName.trim().toLowerCase() === projectName.trim().toLowerCase()
       const awardSubject =
-        rawScopeItemName && rawProjectName
+        sameName && rawScopeItemName
+          ? `You've been awarded ${scopeItemName}`
+          : rawScopeItemName && rawProjectName
           ? `You've been awarded ${scopeItemName} - ${projectName}`
           : "You've been selected for this project"
       const baseUrl = siteBaseUrl()
@@ -1099,7 +1103,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           const mail = {
             title: "You have been awarded",
             recipientName,
-            body: `Congratulations, ${leadAgencyName} has selected your bid for ${scopeItemName} on ${projectName}.\n\n${leadAgencyName} will send you the kickoff details and project documents next. ${
+            body: `Congratulations, ${leadAgencyName} has selected your bid for ${sameName ? scopeItemName : `${scopeItemName} on ${projectName}`}.\n\n${leadAgencyName} will send you the kickoff details and project documents next. ${
               bidder.isGuest
                 ? "They arrive in a Ligament account, so create a free one with this email address to receive them."
                 : "They will appear on your project page, and you will get an email when they do."

@@ -35,7 +35,12 @@ function statusPill(status: string, notEmailed = false) {
   return { label: "Pending", className: "bg-amber-500/15 text-amber-300" }
 }
 
-export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
+/**
+ * `listOnly` shows the invitations already sent and nothing else, and nothing at all when there are
+ * none. The guest-link page uses it: a link nobody answered was listed only on the last step of the
+ * request wizard, so the person who sent one had nowhere to look.
+ */
+export function AgencyRfpMagicLinkInvite({ projectId, listOnly = false }: { projectId: string; listOnly?: boolean }) {
   const [email, setEmail] = useState("")
   const [name, setName] = useState("")
   const [requireTermsDisclosure, setRequireTermsDisclosure] = useState(true)
@@ -167,8 +172,11 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
 
   const existingInvite = hasExistingInvitation(checkResult)
 
+  if (listOnly && invites.length === 0) return null
+
   return (
-    <GlassCard>
+    <GlassCard className={listOnly ? "mt-6" : undefined}>
+      {!listOnly && (<>
       <GlassCardHeader
         label="Guest Invitation"
         title="Invite by email"
@@ -250,11 +258,12 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
         )}
       </div>
 
-      <div className="mt-6 pt-6 border-t border-border/30">
+      </>)}
+      <div className={listOnly ? undefined : "mt-6 pt-6 border-t border-border/30"}>
         <div className="font-mono text-2xs uppercase text-foreground-muted tracking-wider mb-3">
-          Pending Invitations
+          Guest links sent for this project
         </div>
-        {invitesLoading ? (
+        {invitesLoading && invites.length === 0 ? (
           <p className="text-sm text-foreground-muted">Loading…</p>
         ) : invites.length === 0 ? (
           <p className="text-sm text-foreground-muted">No guest invitations sent yet for this project.</p>
@@ -290,7 +299,7 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
                   <span className={cn("font-mono text-2xs px-2 py-0.5 rounded-full uppercase shrink-0", pill.className)}>
                     {pill.label}
                   </span>
-                  {row.status === "pending" && (
+                  {(row.status === "pending" || row.status === "expired") && (
                     <Button
                       type="button"
                       size="sm"

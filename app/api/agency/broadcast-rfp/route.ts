@@ -815,6 +815,7 @@ export async function POST(request: NextRequest) {
           recipientName: notifications[0].recipientName,
           requests: notifications.map((n) => ({ name: n.scopeName, requiresNda: n.requiresNda })),
           token: notifications[0].token,
+          deadline: responseDeadline,
         })
         sent = await sendTransactionalEmail({ to: notifications[0].recipientEmail, ...mail })
       } catch (error) {

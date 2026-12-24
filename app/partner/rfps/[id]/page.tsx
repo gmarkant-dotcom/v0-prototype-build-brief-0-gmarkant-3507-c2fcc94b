@@ -911,8 +911,11 @@ export default function PartnerRfpDetailPage() {
       existing?.status || (inbox.status === "bid_submitted" ? "submitted" : inbox.status)
     const shouldDefaultToStatus =
       !!existing?.agency_feedback ||
-      (Boolean(currentStatus) && !["submitted", "bid_submitted"].includes(currentStatus))
-    setActiveTab(shouldDefaultToStatus ? "status" : "bid")
+      (Boolean(currentStatus) && !["submitted", "bid_submitted", "draft"].includes(currentStatus))
+    // A request nobody has answered opens on the request itself. "Current status: New" told a
+    // first-time vendor nothing, and nothing on that tab said how to bid.
+    const unanswered = !existing && ["new", "viewed"].includes(currentStatus)
+    setActiveTab(unanswered ? "rfp" : shouldDefaultToStatus ? "status" : "bid")
   }, [loading, inbox, existing?.agency_feedback, existing?.status, inbox?.status, id])
 
   /** P2-1. Empty for every RFP that defines no categories, and for every RFP at all before
@@ -1477,7 +1480,7 @@ export default function PartnerRfpDetailPage() {
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
           <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div>
-              <p className="font-mono text-2xs uppercase text-vendor-muted mb-1">Scoped RFP</p>
+              <p className="font-mono text-2xs uppercase text-vendor-muted mb-1">Request for proposal (RFP)</p>
               <h1 className="font-display font-bold text-2xl text-vendor-foreground">{inbox.scope_item_name}</h1>
               <p className="text-sm text-vendor-muted-strong mt-2 flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1">
@@ -1504,7 +1507,7 @@ export default function PartnerRfpDetailPage() {
               {getBidStatusLabel(currentStatus, "partner")}
             </span>
           </div>
-          {responseDeadlineLabel && (
+          {responseDeadlineLabel && currentStatus !== "awarded" && currentStatus !== "declined" && (
             <div
               className={cn(
                 "mb-4 rounded-lg border px-3 py-2 text-sm font-mono inline-flex items-center gap-2",
@@ -1529,13 +1532,13 @@ export default function PartnerRfpDetailPage() {
               {inbox.estimated_budget && (
                 <div>
                   {/* Step C: the budget the agency released for this line (D2), never its internal estimate. */}
-                  <div className="font-mono text-2xs uppercase text-vendor-muted">Budget (scope line)</div>
+                  <div className="font-mono text-2xs uppercase text-vendor-muted">Budget</div>
                   <div className="text-vendor-foreground font-medium">{inbox.estimated_budget}</div>
                 </div>
               )}
               {inbox.timeline && (
                 <div>
-                  <div className="font-mono text-2xs uppercase text-vendor-muted">Timeline (scope line)</div>
+                  <div className="font-mono text-2xs uppercase text-vendor-muted">Timeline</div>
                   <div className="text-vendor-foreground font-medium">{inbox.timeline}</div>
                 </div>
               )}
@@ -1593,6 +1596,16 @@ export default function PartnerRfpDetailPage() {
                 My Bid
               </button>
             </div>
+            {activeTab !== "bid" && canEdit && !biddingClosed && (!existing || existing.status === "draft") && (
+              <Button type="button" className="mt-3 w-full bg-vendor-foreground text-white hover:bg-vendor-foreground/90" onClick={() => setActiveTab("bid")}>
+                {existing ? "Finish your bid" : "Write your bid"}
+              </Button>
+            )}
+            {currentStatus === "awarded" && (
+              <Button asChild className="mt-3 w-full bg-vendor-foreground text-white hover:bg-vendor-foreground/90">
+                <Link href="/partner/projects">Go to your projects</Link>
+              </Button>
+            )}
           </div>
         </div>
 
