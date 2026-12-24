@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
 import { callAnthropicAnalysis, tryParseJsonObject } from "@/lib/ai-bid-analysis"
 import { loadBidAnalysisContext, formatBidContextForPrompt } from "@/lib/bid-analysis-context"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
-import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
+import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { recordMilestone } from "@/lib/milestone-events"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -148,8 +149,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
       })
     }
 
-    const usageCheck = await checkUsageLimit(await agencyEntitlementId(user.id, supabase), supabase, "ai_analyses")
-    if (!usageCheck.allowed) return usageLimitResponse(usageCheck)
+    // Taken from the allowance here, and given back when the request ends unless used() is reached.
+    const ai = await startAiAnalysis(user.id, supabase)
+    if (ai.refused) return usageLimitResponse(ai.refused)
 
     const ctx = await loadBidAnalysisContext(supabase, responseId, callerOrgIds, "session")
     if (!ctx) return NextResponse.json({ error: "Bid not found" }, { status: 404 })
@@ -305,7 +307,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
       })
     }
 
-    await incrementAiAnalysis(await agencyEntitlementId(user.id, supabase), supabase)
+    await ai.used()
     return NextResponse.json({
       line_items: saved.line_items,
       narrative_summary: saved.narrative_summary,

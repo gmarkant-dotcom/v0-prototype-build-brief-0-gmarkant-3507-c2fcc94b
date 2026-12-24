@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { get } from "@vercel/blob"
 import { NextResponse } from "next/server"
-import { agencyEntitlementId, canUseAgencyAi, type EntitlementProfile } from "@/lib/entitlements"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
+import { canUseAgencyAi, type EntitlementProfile } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
 import { FEEDER_CONTENT_TYPES, INGEST_ERROR_TEXT, type FeederContentType, type IngestErrorCode } from "@/lib/budget/feeder/constants"
 import { sniffContentType } from "@/lib/budget/feeder/file-type"
 import { initialReviewState, parseExtraction } from "@/lib/budget/feeder/extraction"
@@ -87,11 +88,10 @@ export async function POST(_req: Request, { params }: Ctx) {
     if (!process.env.ANTHROPIC_API_KEY || !process.env.BLOB_READ_WRITE_TOKEN) {
       return NextResponse.json({ error: INGEST_ERROR_TEXT.ai_unavailable, code: "ai_unavailable" }, { status: 503, headers: noStore })
     }
-    const entitlementId = await agencyEntitlementId(session.userId, session.client)
-    const usage = await checkUsageLimit(entitlementId, session.client, "ai_analyses")
-    if (!usage.allowed) {
+    const ai = await startAiAnalysis(session.userId, session.client)
+    if (ai.refused) {
       // The shared 402 body, plus a code so the budget client can tell the quota from the plan gate.
-      const body = await usageLimitResponse(usage).json()
+      const body = await usageLimitResponse(ai.refused).json()
       return NextResponse.json({ ...body, code: "usage_limit_reached" }, { status: 402, headers: noStore })
     }
 
@@ -140,7 +140,7 @@ export async function POST(_req: Request, { params }: Ctx) {
       return finishFailed(e instanceof Error && e.name === "AI_NoObjectGeneratedError" ? "unreadable_answer" : "ai_unavailable")
     }
     // The model answered: that is one analysis, whatever the answer turns out to be worth.
-    await incrementAiAnalysis(entitlementId, session.client)
+    await ai.used()
 
     const parsed = parseExtraction(raw, { categories: chart.data.categories, lines: chart.data.lines, pagesTotal })
     if (!parsed.ok) return finishFailed(parsed.code)

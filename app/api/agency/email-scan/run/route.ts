@@ -22,7 +22,7 @@ import {
 import { encrypt, decrypt } from "@/lib/token-encryption"
 import { scoreAndFilterContacts, type ScoredVendorContact } from "@/lib/vendor-signal-scoring"
 import { getEmailDomain } from "@/lib/email-domains"
-import { incrementAiAnalysis } from "@/lib/usage-tracking"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
 import { agencyEntitlementId } from "@/lib/entitlements"
 import { evaluateImportGuard } from "@/lib/server/partner-import-guard"
 import { findEmailsInPool, findFormerVendorEmails } from "@/lib/server/pool-membership"
@@ -342,7 +342,8 @@ export async function GET(request: NextRequest) {
     if (finalErr) {
       console.error("[api] failure", { route, method: "GET", message: finalErr.message })
     } else {
-      await incrementAiAnalysis(await agencyEntitlementId(auth.userId, service), service)
+      // A finished scan counts as one analysis. Nothing can be refused any more: the start route looked first.
+      await (await startAiAnalysis(auth.userId, service)).used()
     }
 
     console.log("[api] success", {

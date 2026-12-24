@@ -28,66 +28,26 @@ function currentMonthStart(): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10)
 }
 
-type UsageRow = {
-  id: string
-  org_id: string
-  month_start: string
-  ai_analyses_count: number
-  plan_tier: string
-  analyses_limit: number
-}
+type MonthlyUsage = { ai_analyses_count: number; plan_tier: string; analyses_limit: number }
 
 /**
- * There is no persisted plan-tier field anywhere yet (profiles only has a boolean
- * is_paid) - usage_tracking.plan_tier is it, until a real billing/Stripe-driven tier
- * lookup exists. Tracking-only: never blocks the caller.
+ * This month's record. When there is none yet it is answered without writing one: from 131 only the
+ * database writes here. usage_tracking.plan_tier is the only place a plan is kept, so a month without a
+ * record is on the plan of the last one, and a company without any is on Starter.
  */
-export async function getOrCreateMonthlyUsage(
-  agencyId: string,
-  supabase: SupabaseServerClient
-): Promise<UsageRow> {
-  const monthStart = currentMonthStart()
-
-  const { data: existing } = await supabase
+async function readMonthlyUsage(agencyId: string, supabase: SupabaseServerClient): Promise<MonthlyUsage> {
+  const { data, error } = await supabase
     .from("usage_tracking")
-    .select("id, org_id, month_start, ai_analyses_count, plan_tier, analyses_limit")
+    .select("month_start, ai_analyses_count, plan_tier, analyses_limit")
     .eq("org_id", agencyId)
-    .eq("month_start", monthStart)
-    .maybeSingle()
-  if (existing) return existing as UsageRow
-
-  // Carry forward the agency's most recent prior tier rather than resetting to Starter
-  // every month - without this, an agency ever moved onto a paid tier would silently drop
-  // back to Starter limits the moment next month's row gets created. Only a brand new
-  // agency with no usage_tracking history at all falls back to the Starter default.
-  const { data: priorRow } = await supabase
-    .from("usage_tracking")
-    .select("plan_tier")
-    .eq("org_id", agencyId)
-    .lt("month_start", monthStart)
+    .lte("month_start", currentMonthStart())
     .order("month_start", { ascending: false })
     .limit(1)
     .maybeSingle()
-  const tier: PlanTier = (priorRow?.plan_tier as PlanTier) || "starter"
-
-  const { data: created, error } = await supabase
-    .from("usage_tracking")
-    .upsert(
-      {
-        org_id: agencyId,
-        month_start: monthStart,
-        ai_analyses_count: 0,
-        plan_tier: tier,
-        analyses_limit: analysesLimitColumnValue(tier),
-      },
-      { onConflict: "org_id,month_start" }
-    )
-    .select("id, org_id, month_start, ai_analyses_count, plan_tier, analyses_limit")
-    .single()
-  if (error || !created) {
-    throw new Error(error?.message || "Failed to create monthly usage row")
-  }
-  return created as UsageRow
+  if (error) throw new Error(`the monthly usage could not be read: ${error.code}`)
+  if (data && data.month_start === currentMonthStart()) return data as MonthlyUsage
+  const tier = ((data?.plan_tier as PlanTier | undefined) || "starter") as PlanTier
+  return { ai_analyses_count: 0, plan_tier: tier, analyses_limit: analysesLimitColumnValue(tier) }
 }
 
 /** The plan of the newest monthly record, or null when this company never had one. */
@@ -103,7 +63,7 @@ export async function latestPlanTier(orgId: string, client: Pick<SupabaseServerC
 }
 
 /**
- * Puts a company on a plan from this month on; later months carry it forward (getOrCreateMonthlyUsage).
+ * Puts a company on a plan from this month on; later months carry it forward (readMonthlyUsage, and reserve_ai_analysis in the database).
  * What it has used this month stays counted. Returns the database's code when it could not be written.
  */
 export async function setPlanTier(orgId: string, tier: PlanTier, service: Pick<SupabaseServerClient, "from">): Promise<string | null> {
@@ -131,28 +91,28 @@ function analysesLimitColumnValue(tier: PlanTier): number {
   return Number.isFinite(limit) ? limit : 2147483647
 }
 
-export async function incrementAiAnalysis(
-  agencyId: string,
-  supabase: SupabaseServerClient
-): Promise<{ count: number; limit: number; remaining: number }> {
-  const row = await getOrCreateMonthlyUsage(agencyId, supabase)
-  const nextCount = row.ai_analyses_count + 1
-
-  const { data: updated, error } = await supabase
-    .from("usage_tracking")
-    .update({ ai_analyses_count: nextCount, updated_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .select("ai_analyses_count, analyses_limit")
-    .single()
-  if (error || !updated) {
-    // Tracking-only: never throw back into an AI response path over a usage-counter write.
-    console.error("[usage-tracking] failed to increment analysis count", { agencyId, message: error?.message })
-    return { count: row.ai_analyses_count, limit: row.analyses_limit, remaining: Math.max(0, row.analyses_limit - row.ai_analyses_count) }
+/**
+ * ONLY BEFORE MIGRATION 131. Adds one with the person's own session, which 131 refuses. Called by
+ * lib/server/ai-allowance.ts when the database cannot count yet; no route calls it. Never throws.
+ */
+export async function incrementAiAnalysis(agencyId: string, supabase: SupabaseServerClient): Promise<void> {
+  try {
+    const now = await readMonthlyUsage(agencyId, supabase)
+    const { error } = await supabase.from("usage_tracking").upsert(
+      {
+        org_id: agencyId,
+        month_start: currentMonthStart(),
+        ai_analyses_count: now.ai_analyses_count + 1,
+        plan_tier: now.plan_tier,
+        analyses_limit: now.analyses_limit,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "org_id,month_start" }
+    )
+    if (error) console.error("[usage-tracking] failed to increment analysis count", { agencyId, code: error.code })
+  } catch (e) {
+    console.error("[usage-tracking] failed to increment analysis count", { agencyId, message: e instanceof Error ? e.message : "unknown" })
   }
-
-  const limit = updated.analyses_limit as number
-  const count = updated.ai_analyses_count as number
-  return { count, limit, remaining: Number.isFinite(limit) ? Math.max(0, limit - count) : Infinity }
 }
 
 export async function getActiveProjectsCount(
@@ -165,7 +125,7 @@ export async function getActiveProjectsCount(
     .eq("org_id", agencyId)
     .not("status", "in", `(${CLOSED_PROJECT_STATUSES.join(",")})`)
 
-  const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
+  const usage = await readMonthlyUsage(agencyId, supabase)
   const limit = getPlanLimits(usage.plan_tier).projectsLimit
   return { count: count ?? 0, limit }
 }
@@ -196,7 +156,7 @@ export async function checkUsageLimits(
   agencyId: string,
   supabase: SupabaseServerClient
 ): Promise<UsageLimitsSummary> {
-  const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
+  const usage = await readMonthlyUsage(agencyId, supabase)
   const tier: PlanTier = (usage.plan_tier as PlanTier) || "starter"
   const { count: projectsCount, limit: projectsLimitRaw } = await getActiveProjectsCount(agencyId, supabase)
 
@@ -251,14 +211,8 @@ export type UsageLimitCheck = {
  * limits make `allowed` always true and `percentage` always 0 here, so callers never need
  * a separate "is this agency on Enterprise" branch.
  *
- * Not atomic with the corresponding increment (incrementAiAnalysis / the project insert
- * that follows this check) - both are a plain check-then-write, same as the rest of this
- * file. Two concurrent requests can both pass the check and both proceed, so the true count
- * can overshoot the limit by (at most, in practice) the number of concurrent requests in
- * flight at the boundary. Accepted for now per explicit product decision - fixing this
- * would mean an atomic SQL increment-with-limit (e.g. an UPDATE ... WHERE count < limit
- * RETURNING, or a Postgres function), which is a real schema-adjacent change, not a
- * pre-check.
+ * A look, not a reservation. For an AI call use lib/server/ai-allowance.ts, which takes one from the
+ * allowance in one step. For projects, two creations at the same moment can still both pass.
  */
 export async function checkUsageLimit(
   agencyId: string,
@@ -266,10 +220,10 @@ export async function checkUsageLimit(
   metric: UsageMetric
 ): Promise<UsageLimitCheck> {
   if (metric === "ai_analyses") {
-    const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
+    const usage = await readMonthlyUsage(agencyId, supabase)
     return buildUsageLimitCheck(metric, usage.ai_analyses_count, usage.analyses_limit, (usage.plan_tier as PlanTier) || "starter")
   }
-  const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
+  const usage = await readMonthlyUsage(agencyId, supabase)
   const { count, limit } = await getActiveProjectsCount(agencyId, supabase)
   return buildUsageLimitCheck(metric, count, limit, (usage.plan_tier as PlanTier) || "starter")
 }

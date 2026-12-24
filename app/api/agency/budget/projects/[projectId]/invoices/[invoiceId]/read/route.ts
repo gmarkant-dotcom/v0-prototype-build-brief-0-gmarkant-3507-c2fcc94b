@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { agencyEntitlementId, canUseAgencyAi } from "@/lib/entitlements"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
+import { canUseAgencyAi } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
 import { MAX_ATTEMPTS } from "@/lib/budget/feeder/constants"
 import { sniffContentType } from "@/lib/budget/feeder/file-type"
 import { centsToDecimalString } from "@/lib/budget/money"
@@ -53,10 +54,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ projec
     const { data: profile } = await client.from("profiles").select("id").eq("id", session.userId).maybeSingle()
     if (!(await canUseAgencyAi(profile ? {} : null, session.userId, client))) return refuse(403, "Reading invoices is not included in your plan.", "ai_not_entitled")
     if (!process.env.ANTHROPIC_API_KEY || !process.env.BLOB_READ_WRITE_TOKEN) return refuse(503, invoiceReadErrorText("ai_unavailable"), "ai_unavailable")
-    const entitlementId = await agencyEntitlementId(session.userId, client)
-    const usage = await checkUsageLimit(entitlementId, client, "ai_analyses")
-    if (!usage.allowed) {
-      const body = await usageLimitResponse(usage).json()
+    const ai = await startAiAnalysis(session.userId, client)
+    if (ai.refused) {
+      const body = await usageLimitResponse(ai.refused).json()
       return NextResponse.json({ ...body, code: "usage_limit_reached" }, { status: 402, headers: noStore })
     }
     const chart = await extractionChart(client, project)
@@ -114,7 +114,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ projec
       return failed(e instanceof Error && e.name === "AI_NoObjectGeneratedError" ? "unreadable_answer" : "ai_unavailable")
     }
     // The model answered: that is one analysis, whatever the answer is worth.
-    await incrementAiAnalysis(entitlementId, client)
+    await ai.used()
     const parsed = parseInvoiceAnswer(raw, chart.data)
     if (!parsed.ok) return failed(parsed.code)
 

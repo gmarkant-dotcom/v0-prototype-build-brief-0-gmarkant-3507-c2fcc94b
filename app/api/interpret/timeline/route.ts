@@ -3,6 +3,7 @@ import { generateText } from "ai"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 90
@@ -63,6 +64,7 @@ justification: 3-5 sentences. Cite specific language or signals from the brief. 
 Brief:
 ${brief_text}`
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const { text } = await generateText({
       model: anthropic("claude-sonnet-4-6"),
       system: SYSTEM,
@@ -71,6 +73,7 @@ ${brief_text}`
 
     const cleaned = text.replace(/^```json\s*/i, "").replace(/\s*```\s*$/i, "").trim()
     const result = JSON.parse(cleaned)
+    await ai.used()
     return NextResponse.json({ result })
   } catch (e) {
     console.error("[interpret/timeline]", e)

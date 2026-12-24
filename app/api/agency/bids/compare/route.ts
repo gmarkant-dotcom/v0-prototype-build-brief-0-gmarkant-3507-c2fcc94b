@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
 import { callAnthropicAnalysis } from "@/lib/ai-bid-analysis"
 import { loadBidAnalysisContext, hashResponseIds } from "@/lib/bid-analysis-context"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
-import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
+import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { recordMilestone } from "@/lib/milestone-events"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -136,8 +137,9 @@ export async function POST(req: Request) {
       )
     }
 
-    const usageCheck = await checkUsageLimit(await agencyEntitlementId(user.id, supabase), supabase, "ai_analyses")
-    if (!usageCheck.allowed) return usageLimitResponse(usageCheck)
+    // Taken from the allowance here, and given back when the request ends unless used() is reached.
+    const ai = await startAiAnalysis(user.id, supabase)
+    if (ai.refused) return usageLimitResponse(ai.refused)
 
     // Scope description is shared across all selected bids (compare is only offered for
     // bids on the same RFP scope item), so the first bid's context is representative.
@@ -221,7 +223,7 @@ export async function POST(req: Request) {
       })
     }
 
-    await incrementAiAnalysis(await agencyEntitlementId(user.id, supabase), supabase)
+    await ai.used()
     return NextResponse.json({
       narrative: saved.narrative,
       response_ids: saved.response_ids,

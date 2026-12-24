@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { generateAndSaveBidSummary, isBidSummaryComplete, readBidSummary } from "@/lib/bid-summary-generation"
 import { requireAgencyRole } from "@/lib/api-auth"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
-import { agencyEntitlementId, resolveCallerOrgIds } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
+import { resolveCallerOrgIds } from "@/lib/entitlements"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -20,8 +21,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
     const { user, supabase } = auth
 
     // 079: an organization column is not a user id. Reads scope to the caller's memberships.
-    // Deliberately NOT agencyEntitlementId() below: that resolver falls back to the user id
-    // when membership does not resolve, which is right for a quota row and wrong for a filter.
     const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
 
     // RULING S-A: this route is the ONLY place a bid summary is generated, and the bids page calls
@@ -55,8 +54,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
       }
     }
 
-    const usageCheck = await checkUsageLimit(await agencyEntitlementId(user.id, supabase), supabase, "ai_analyses")
-    if (!usageCheck.allowed) return usageLimitResponse(usageCheck)
+    // Taken from the allowance here, and given back when the request ends unless used() is reached.
+    const ai = await startAiAnalysis(user.id, supabase)
+    if (ai.refused) return usageLimitResponse(ai.refused)
 
     // Step B: the agency's session, after G1 (requireAgencyRole), reads its own RFP record.
     const result = await generateAndSaveBidSummary(supabase, responseId, callerOrgIds, "session")
@@ -67,7 +67,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
       return NextResponse.json({ error }, { status })
     }
 
-    await incrementAiAnalysis(await agencyEntitlementId(user.id, supabase), supabase)
+    await ai.used()
     return NextResponse.json({ ...result, skipped: false })
   } catch (error) {
     console.error("[api] failure", {

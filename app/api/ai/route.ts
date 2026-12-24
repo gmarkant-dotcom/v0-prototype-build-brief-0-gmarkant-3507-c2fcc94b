@@ -2,6 +2,7 @@ import { streamText, convertToModelMessages, UIMessage } from 'ai'
 import { anthropic } from '@ai-sdk/anthropic'
 import { createClient } from '@/lib/supabase/server'
 import { agencyGateResponse } from '@/lib/api-auth'
+import { startOtherAiCall } from '@/lib/server/ai-allowance'
 import { AI_CHAT_MAX_OUTPUT_TOKENS, checkAiChatMessages } from '@/lib/ai-chat-limits'
 
 export const maxDuration = 60
@@ -188,12 +189,14 @@ export async function POST(req: Request) {
       ? SYSTEM_PROMPTS[tool as keyof typeof SYSTEM_PROMPTS]
       : SYSTEM_PROMPTS.rfp
 
+  const ai = await startOtherAiCall(user.id, supabase)
   const result = streamText({
     model: anthropic('claude-sonnet-4-6'),
     system: systemPrompt,
     messages: await convertToModelMessages(messages),
     maxOutputTokens: AI_CHAT_MAX_OUTPUT_TOKENS,
     abortSignal: req.signal,
+    onFinish: ({ finishReason }) => (finishReason === 'error' ? undefined : ai.used()),
   })
 
   return result.toUIMessageStreamResponse()

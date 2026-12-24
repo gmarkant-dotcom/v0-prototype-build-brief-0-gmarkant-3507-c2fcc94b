@@ -2,6 +2,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { callAnthropicAnalysis } from "@/lib/ai-bid-analysis"
 import type { OrgId } from "@/lib/entitlements"
 import { readReliabilityCache, resolveReliability, writeReliabilityCache } from "@/lib/server/partnership-private-reliability"
@@ -220,12 +221,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ part
         ...reviewsOut.map((r) => `- ${r.project_name}: ${r.composite_score ?? "unscored"}/100`),
       ].filter(Boolean)
 
+      const ai = await startOtherAiCall(auth.userId, supabase)
       const result = await callAnthropicAnalysis({
         systemPrompt: RELIABILITY_SYSTEM_PROMPT,
         userContent: userContentLines.join("\n"),
         maxTokens: 500,
       })
       if (result.success) {
+        await ai.used()
         reliabilitySummary = result.text.trim()
         reliabilitySummaryGeneratedAt = new Date().toISOString()
         const { error: updateErr } = await writeReliabilityCache(supabase, {

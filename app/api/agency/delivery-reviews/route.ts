@@ -4,8 +4,8 @@ import { agencyGateRefusal } from "@/lib/api-auth"
 import { callAnthropicAnalysis } from "@/lib/ai-bid-analysis"
 import { computeCompositeScore } from "@/lib/bid-scoring"
 import { loadBidDeltaComparison } from "@/lib/delivery-review"
-import { checkUsageLimit, incrementAiAnalysis } from "@/lib/usage-tracking"
-import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { attachReviewPrivate, writeReviewPrivate } from "@/lib/server/delivery-review-private"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -305,10 +305,8 @@ export async function POST(req: Request) {
     // request (this is a delivery-review save; the AI delta summary is an optional side
     // effect of it, not the thing the caller is asking for) - it just skips generating the
     // summary, same as any other best-effort failure of this block already does.
-    const usageCheck = status === "complete" && comparison.hasEvaluation
-      ? await checkUsageLimit(await agencyEntitlementId(userId, supabase), supabase, "ai_analyses")
-      : null
-    if (status === "complete" && comparison.hasEvaluation && usageCheck?.allowed) {
+    const ai = status === "complete" && comparison.hasEvaluation ? await startAiAnalysis(userId, supabase) : null
+    if (ai && !ai.refused) {
       const { data: evalRow } = await supabase
         .from("bid_evaluations")
         .select("composite_score")
@@ -337,7 +335,7 @@ export async function POST(req: Request) {
       })
       if (result.success) {
         aiDeltaSummary = result.text.trim()
-        await incrementAiAnalysis(await agencyEntitlementId(userId, supabase), supabase)
+        await ai.used()
       }
     }
 

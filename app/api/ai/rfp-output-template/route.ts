@@ -4,6 +4,7 @@ import { streamText } from "ai"
 import { anthropic } from "@ai-sdk/anthropic"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 
 export const maxDuration = 120
 export const runtime = 'nodejs'
@@ -121,12 +122,14 @@ Do not output JSON. Use markdown-style headings (##) for sections. Keep it under
 CLIENT BRIEF (for context - respect scrubbing rules only when illustrating placeholder style):
 ${briefText}`
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const result = streamText({
       model: anthropic("claude-sonnet-4-6"),
       prompt,
       temperature: 0.35,
       maxOutputTokens: 8192,
       abortSignal: req.signal,
+      onFinish: ({ finishReason }) => (finishReason === "error" ? undefined : ai.used()),
     })
 
     return result.toTextStreamResponse()

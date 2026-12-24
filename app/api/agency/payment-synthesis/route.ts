@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs"
 import { streamText } from "ai"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { VENDOR_NAME_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 export const dynamic = "force-dynamic"
@@ -320,6 +321,7 @@ Prioritize: paying vendors after the agency receives client funds, flagging any 
 
     console.log("[api/agency/payment-synthesis] synthesized user prompt", summary)
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const result = streamText({
       model: "anthropic/claude-sonnet-4-6" as any,
       system: systemPrompt,
@@ -327,6 +329,7 @@ Prioritize: paying vendors after the agency receives client funds, flagging any 
       temperature: 0.2,
       maxOutputTokens: 4096,
       abortSignal: req.signal,
+      onFinish: ({ finishReason }) => (finishReason === "error" ? undefined : ai.used()),
     })
 
     return result.toTextStreamResponse({

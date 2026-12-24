@@ -2,6 +2,7 @@ import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { callAnthropicAnalysis } from "@/lib/ai-bid-analysis"
 import { loadBidAnalysisContext, formatBidContextForPrompt } from "@/lib/bid-analysis-context"
 import { computeCompositeScore } from "@/lib/bid-scoring"
@@ -352,13 +353,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ response
         const rubricBlock = rubricForPrompt
           ? `\n\nScored against this RFP's own criteria:\n${rubricForPrompt}`
           : ""
+        const ai = await startOtherAiCall(auth.userId, supabase)
         const result = await callAnthropicAnalysis({
           systemPrompt:
             "You are a procurement analyst. Based on this bid and its evaluation composite score, write one sentence recommending whether to move forward with this vendor and why. Plain prose, no markdown.",
           userContent: `${bidContext}${rubricBlock}\n\n${scoreSummary}`,
           maxTokens: 200,
         })
-        if (result.success) aiRecommendation = result.text.trim()
+        if (result.success) {
+          aiRecommendation = result.text.trim()
+          await ai.used()
+        }
       }
     }
 

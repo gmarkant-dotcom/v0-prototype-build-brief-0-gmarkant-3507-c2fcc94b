@@ -6,8 +6,9 @@ import { agencyGateResponse } from "@/lib/api-auth"
 import { callAnthropicAnalysis, tryParseJsonObject } from "@/lib/ai-bid-analysis"
 import { loadBidAnalysisContext, formatBidContextForPrompt } from "@/lib/bid-analysis-context"
 import { computeCompositeScore } from "@/lib/bid-scoring"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
-import { agencyEntitlementId, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
+import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { writeResponsePrivate } from "@/lib/server/rfp-response-private"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -163,8 +164,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
     const refused = await agencyGateResponse(user.id, supabase)
     if (refused) return refused
 
-    const usageCheck = await checkUsageLimit(await agencyEntitlementId(user.id, supabase), supabase, "ai_analyses")
-    if (!usageCheck.allowed) return usageLimitResponse(usageCheck)
+    // Taken from the allowance here, and given back when the request ends unless used() is reached.
+    const ai = await startAiAnalysis(user.id, supabase)
+    if (ai.refused) return usageLimitResponse(ai.refused)
 
     const { data: response, error: responseErr } = await supabase
       .from("partner_rfp_responses")
@@ -380,7 +382,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ respons
       console.error("[api] failure", { route, method: "POST", message: responseSync.error.message, code: "sync_response_composite" })
     }
 
-    await incrementAiAnalysis(await agencyEntitlementId(user.id, supabase), supabase)
+    await ai.used()
     return NextResponse.json({ scores: allScores || [], composite_score: composite })
   } catch (error) {
     console.error("[api] failure", {

@@ -4,6 +4,7 @@ import { generateText, Output } from "ai"
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateRefusal } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { unwrapOne } from "@/lib/org-contact"
@@ -278,6 +279,7 @@ Return a JSON object with key "milestones": an array of 3–8 payment milestones
 
 Total of suggested amounts should not exceed the implied awarded budget unless the brief clearly allows; align dates with the proposed timeline and payment terms above.`
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const result = await generateText({
       model: "anthropic/claude-sonnet-4-6" as any,
       output: Output.object({
@@ -297,6 +299,7 @@ Total of suggested amounts should not exceed the implied awarded budget unless t
       )
     }
 
+    await ai.used()
     return NextResponse.json({ milestones: parsed.milestones }, { headers: noStore })
   } catch (error) {
     Sentry.captureException(error)

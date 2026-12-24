@@ -6,6 +6,7 @@ import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { recordMilestone } from "@/lib/milestone-events"
 
 const scopeItemSchema = z.object({
@@ -120,6 +121,7 @@ Template label: ${templateHint}
 CLIENT BRIEF:
 ${briefText}`
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const result = await generateText({
       model: anthropic("claude-sonnet-4-6"),
       output: Output.object({
@@ -228,6 +230,7 @@ ${briefText}`
     if (!parsed) {
       const fallback = tryParseJsonObject(result.text)
       if (fallback) {
+        await ai.used()
         return NextResponse.json({ masterBrief: fallback })
       }
       return NextResponse.json(
@@ -239,6 +242,7 @@ ${briefText}`
       )
     }
 
+    await ai.used()
     return NextResponse.json({ masterBrief: parsed })
   } catch (error) {
     Sentry.captureException(error)

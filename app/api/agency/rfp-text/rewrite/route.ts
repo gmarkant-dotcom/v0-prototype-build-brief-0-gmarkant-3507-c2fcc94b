@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireAgencyRole } from "@/lib/api-auth"
-import { agencyEntitlementId, resolveCallerOrgIds } from "@/lib/entitlements"
-import { checkUsageLimit, incrementAiAnalysis, usageLimitResponse } from "@/lib/usage-tracking"
+import { resolveCallerOrgIds } from "@/lib/entitlements"
+import { startAiAnalysis } from "@/lib/server/ai-allowance"
+import { usageLimitResponse } from "@/lib/usage-tracking"
 import { callAnthropicAnalysis, tryParseJsonObject } from "@/lib/ai-bid-analysis"
 import { readProjectClientNames } from "@/lib/server/rfp-vendor-text"
 
@@ -19,7 +20,7 @@ export const maxDuration = 60
  *  2. zod on the body, with size limits (at most 30 fields, 6000 characters each, 20000 in all).
  *  3. ORGANIZATION CHECK: the project must belong to one of the caller's organizations, read on the
  *     SESSION client under RLS and filtered by org_id. Anything else is 404 (no existence oracle).
- *  4. Usage: the ai_analyses quota is checked before the model call and counted after a success.
+ *  4. Usage: one analysis is taken before the model call and given back unless it succeeds.
  *  5. One model call. The client names given to the model are server-derived (the project's client
  *     name and its linked client profile's name), never taken from the request.
  *  6. NO TEXT IN LOGS: failures log the route, codes and counts only.
@@ -90,9 +91,9 @@ export async function POST(req: Request) {
     if (!namesByProject.has(body.project_id)) return NextResponse.json({ error: "Project not found" }, { status: 404 })
     const clientNames = namesByProject.get(body.project_id) ?? []
 
-    const entitlementId = await agencyEntitlementId(user.id, supabase)
-    const usageCheck = await checkUsageLimit(entitlementId, supabase, "ai_analyses")
-    if (!usageCheck.allowed) return usageLimitResponse(usageCheck)
+    // Taken from the allowance here, and given back when the request ends unless used() is reached.
+    const ai = await startAiAnalysis(user.id, supabase)
+    if (ai.refused) return usageLimitResponse(ai.refused)
 
     const instructions = [
       body.client_hidden
@@ -130,7 +131,7 @@ export async function POST(req: Request) {
       rewrites.push({ field: r.field, text: r.text.slice(0, MAX_FIELD_CHARS) })
     }
 
-    await incrementAiAnalysis(entitlementId, supabase)
+    await ai.used()
     console.log("[api] success", { route, method: "POST", userId: user.id, fieldCount: body.fields.length, rewriteCount: rewrites.length })
     return NextResponse.json({ rewrites })
   } catch (error) {

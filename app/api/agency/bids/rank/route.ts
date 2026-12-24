@@ -2,6 +2,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 import { callAnthropicAnalysis } from "@/lib/ai-bid-analysis"
 import { resolveResponseScope, hashScopeGroup } from "@/lib/bid-analysis-context"
 import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
@@ -97,6 +98,7 @@ export async function POST(req: Request) {
       })
       .join("\n")
 
+    const ai = await startOtherAiCall(user.id, supabase)
     const result = await callAnthropicAnalysis({
       systemPrompt: RANKING_SYSTEM_PROMPT,
       userContent: `Scope: ${scope.scopeItemName}\n\n${vendorSummary}`,
@@ -108,6 +110,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Analysis unavailable" }, { status: 502 })
     }
 
+    await ai.used()
     const topRankedId = ranked[0]?.id as string
     const { error: saveErr } = await supabase
       .from("bid_evaluations")

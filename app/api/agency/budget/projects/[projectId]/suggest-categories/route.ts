@@ -5,6 +5,7 @@ import { z } from "zod"
 import { canUseAgencyAi, type EntitlementProfile } from "@/lib/entitlements"
 import { listCategoryMerges, listProjectCategories } from "@/lib/server/budget/chart"
 import { budgetRouteProject, failureResponse, noStore, readJson, serverError } from "@/lib/server/budget/http"
+import { startOtherAiCall } from "@/lib/server/ai-allowance"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 90
@@ -110,6 +111,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
       return NextResponse.json({ error: "This batch is too long to classify. Send fewer rows.", code: "too_long" }, { status: 413, headers: noStore })
     }
 
+    const ai = await startOtherAiCall(session.userId, session.client)
     let output: unknown
     try {
       const result = await generateText({
@@ -131,6 +133,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
     if (!shape.success) {
       return NextResponse.json({ suggestions: [], discarded: rows.length }, { headers: noStore })
     }
+    await ai.used()
     const sent = new Set(rows.map((r) => r.index))
     const seen = new Set<number>()
     const suggestions: Array<
