@@ -103,6 +103,10 @@ project and change a payment, which is why invitations stay off.
    time; `docs/data-removal.md` no longer speaks of copies.
 5. Put these in the next migration: two-step sign-in for direct access to the database, the plan gap, and invoice
    files above 4 MB if you want them.
+   The number 130 is taken, so the next one is 131.
+6. Check whether production has migration 130 (partnerships need a paid lead agency). It was on main before this
+   branch, marked "authored, not applied". Staging already behaves as if it has it, so my checks ran with that
+   rule in place. I found nothing in this branch that needs it.
 
 ## 5. Live checks, most important first
 
