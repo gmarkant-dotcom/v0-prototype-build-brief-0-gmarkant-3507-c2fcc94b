@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { HolographicBlobs } from "@/components/holographic-blobs"
-import { formatSubmittedAt, cn } from "@/lib/utils"
+import { formatDateTime, formatSubmittedAt, cn } from "@/lib/utils"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { buildBidTimeline } from "@/lib/bid-timeline"
 import { SwitchAccountButton } from "@/components/switch-account-button"
@@ -264,6 +264,7 @@ export default function GuestRfpRespondPage() {
   const [loadError, setLoadError] = useState<"expired" | "not_found" | "error" | null>(null)
   const [expiredAgencyName, setExpiredAgencyName] = useState<string | null>(null)
   const [expiredAfterBid, setExpiredAfterBid] = useState(false)
+  const [expiredAt, setExpiredAt] = useState<string | null>(null)
   const [payload, setPayload] = useState<GuestPayload | null>(null)
 
   /** G1: whether a logged-in session's account email matches this invite's target email.
@@ -324,6 +325,7 @@ export default function GuestRfpRespondPage() {
         setLoadError("expired")
         setExpiredAgencyName(data?.agencyName || null)
         setExpiredAfterBid(Boolean(data?.submitted))
+        setExpiredAt(typeof data?.expiredAt === "string" ? data.expiredAt : null)
         return
       }
       if (res.status === 404) {
@@ -709,7 +711,7 @@ export default function GuestRfpRespondPage() {
           </>
         ) : (
           <p className="text-foreground-muted text-sm leading-relaxed">
-            Links like this one work for 72 hours. Reply to the person at {expiredAgencyName || "the agency"} who invited you and ask
+            {expiredAt ? `It worked until ${formatDateTime(expiredAt)}. ` : ""}Reply to the person at {expiredAgencyName || "the agency"} who invited you and ask
             them to send it again.
           </p>
         )}
@@ -922,6 +924,9 @@ export default function GuestRfpRespondPage() {
             {biddingClosed && ` (${BIDDING_CLOSED_BADGE.toLowerCase()})`}
             {responseDeadlineUrgency === "red" && " (past due)"}
           </div>
+        )}
+        {!hasSubmittedBid && tokenRow.expires_at && (
+          <p className="text-xs text-foreground-muted">This link works until {formatDateTime(tokenRow.expires_at)}. You need no account to send your bid.</p>
         )}
 
         {/* Persistent guest banner - visible on every tab, not just Status & Feedback, so the

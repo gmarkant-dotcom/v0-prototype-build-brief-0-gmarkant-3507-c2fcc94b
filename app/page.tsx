@@ -68,14 +68,14 @@ const agencyFeatures = [
   },
   {
     title: stepTitle("budgeting"),
-    description: "Build and track each project's budget: estimates, actuals, fee versus cost, and margin.",
+    description: "Build and track each project's budget: estimates, actuals, fee versus cost, and margin. Vendors send their invoices here, and nothing counts until you accept it.",
   },
   {
     title: stepTitle("rfp-broadcast"),
     description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor by guest link. They can respond without creating an account.",
     callout: {
       title: "No-signup vendor bidding",
-      description: "Send an RFP link any vendor can open, review, and bid on with zero account creation. The link works for 72 hours, and you can send it again.",
+      description: "Send an RFP link any vendor can open, review, and bid on with zero account creation. The link works until your bid date, for at least 72 hours, and you can send it again.",
     },
   },
   {
@@ -115,7 +115,7 @@ const partnerFeatures = [
   },
   {
     title: "Delivery & Projects",
-    description: "Track your active engagements, submit status updates, and see your delivery performance scores.",
+    description: "Track your active engagements, submit status updates, send your invoices, and see your delivery performance scores.",
   },
 ]
 

@@ -17,6 +17,7 @@ import {
 import { isResendRequest, planMagicLinkResend, type ResendExistingToken } from "@/lib/magic-link-resend"
 import { recordMilestones, type MilestoneEvent } from "@/lib/milestone-events"
 import { defaultResponseDeadlineIso } from "@/lib/rfp-response-deadline"
+import { guestLinkExpiry } from "@/lib/guest-link-time"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { vendorTokenReferenceMaterials } from "@/lib/rfp-vendor-copy"
 import {
@@ -275,8 +276,8 @@ export async function POST(request: NextRequest) {
         ? (existingToken.token as string)
         : crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "")
     // Always refreshed: a resend is a renewed invitation, whether the token itself is new or
-    // reused - resending is exactly how an agency extends a vendor's window to respond.
-    const expires_at = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString()
+    // reused. The live token is kept, so sending with a later bid date also moves the link already sent.
+    const expires_at = guestLinkExpiry(responseDeadline)
 
     // 079: a write is attributed to ONE organization, not to the caller's whole membership
     // set. resolveCallerWriteOrgId() picks the organization the caller owns, then
@@ -744,7 +745,7 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * F7. THE RESEND PATH. Renews one existing invitation: a fresh 72-hour expiry, the same token while
+ * F7. THE RESEND PATH. Renews one existing invitation: a fresh expiry (lib/guest-link-time.ts), the same token while
  * it is live (a new one once it has lapsed), the stored deadline unless it is missing or passed,
  * and the invitation email again. It writes only the columns in RESEND_WRITABLE_TOKEN_COLUMNS, so
  * evaluation criteria, budget categories, reference materials, business criteria, the scope item,

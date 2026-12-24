@@ -13,6 +13,8 @@
  * keeps the value the first send wrote, whatever the request body says.
  */
 
+import { guestLinkExpiry } from "./guest-link-time"
+
 /** The only token columns a resend writes. Anything not listed is left as it is. */
 export const RESEND_WRITABLE_TOKEN_COLUMNS = [
   "token",
@@ -24,9 +26,6 @@ export const RESEND_WRITABLE_TOKEN_COLUMNS = [
 ] as const
 
 export type ResendWritableColumn = (typeof RESEND_WRITABLE_TOKEN_COLUMNS)[number]
-
-/** Same 72-hour window as a first send (app/api/agency/rfp/magic-link/route.ts). */
-export const MAGIC_LINK_TTL_MS = 72 * 60 * 60 * 1000
 
 /** An explicit flag only. A body without it is a first send, exactly as before. */
 export function isResendRequest(body: unknown): boolean {
@@ -67,9 +66,8 @@ export function planMagicLinkResend(input: {
   // Same rule as a first send: a live token is reused so the link in the vendor's inbox keeps
   // working, an expired one is replaced.
   const token = expired ? input.mintToken() : existing.token
-  const expiresAt = new Date(nowMs + MAGIC_LINK_TTL_MS).toISOString()
 
-  const patch: ResendPlan["patch"] = { expires_at: expiresAt }
+  const patch: ResendPlan["patch"] = {}
   if (token !== existing.token) patch.token = token
 
   const name = (input.requestVendorName || "").trim()
@@ -95,6 +93,10 @@ export function planMagicLinkResend(input: {
       patch.response_deadline = responseDeadline
     }
   }
+
+  // The same rule as a first send, from the date the vendor will read.
+  const expiresAt = guestLinkExpiry(responseDeadline, nowMs)
+  patch.expires_at = expiresAt
 
   return {
     patch,

@@ -53,6 +53,7 @@ const tiers: Tier[] = [
       "Full AI suite (bid analysis, comparison, scoring, vendor intelligence)",
       "Business criteria and compliance tracking",
       "Guest links for vendors without an account",
+      "Vendor invoices, sent and accepted in one place",
       "Delivery performance reviews",
       "Email support",
     ],
@@ -104,6 +105,7 @@ const comparisonRows: ComparisonRow[] = [
   { label: "AI Bid Analysis & Comparison", starter: true, professional: true, enterprise: true },
   { label: "AI Bid Scoring & Evaluation", starter: true, professional: true, enterprise: true },
   { label: "Business Criteria Tracking", starter: true, professional: true, enterprise: true },
+  { label: "Vendor Invoices", starter: true, professional: true, enterprise: true },
   { label: "Delivery Performance Reviews", starter: true, professional: true, enterprise: true },
   { label: "Vendor Reliability Intelligence", starter: true, professional: true, enterprise: true },
   { label: "Support", starter: "Email", professional: "Priority", enterprise: "Dedicated" },
@@ -128,7 +130,7 @@ const pricingFaqs: FAQ[] = [
   },
   {
     q: "Is there really no cost for vendors?",
-    a: "Correct. Vendors access Ligament to collaborate with Lead Agency users for free. They can receive RFPs, submit bids, manage onboarding, and track project delivery at no cost. Lead Agency users pay for full platform functionality.",
+    a: "Correct. Vendors access Ligament to collaborate with Lead Agency users for free. They can receive RFPs, submit bids, manage onboarding, track project delivery, and send invoices at no cost. Lead Agency users pay for full platform functionality.",
   },
   {
     q: "What happens if I hit my project or analysis limit?",

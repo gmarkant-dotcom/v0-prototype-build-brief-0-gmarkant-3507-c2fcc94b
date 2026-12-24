@@ -29,7 +29,7 @@ const generalFAQs: FAQ[] = [
   },
   {
     q: "Do I need to create an account to submit a bid?",
-    a: "No. If a lead agency sends you a guest link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link stays active for 72 hours. After that, ask the agency to send it again. Creating an account afterward is optional. With one, you can follow your bids and choose to be listed on the marketplace.",
+    a: "No. If a lead agency sends you a guest link, you can view the full project brief and submit a complete bid without creating a Ligament account. Your link works until the agency's bid date, and for at least 72 hours. The page shows the exact time. After that, ask the agency to send it again. Creating an account afterward is optional. With one, you can follow your bids and choose to be listed on the marketplace.",
   },
   {
     q: "Is my data secure?",
@@ -52,7 +52,7 @@ const leadFAQs: FAQ[] = [
   },
   {
     q: "What is a guest link?",
-    a: "The fastest way to get a bid from any vendor, no Ligament account required. Add a vendor's email and name and send an instant, secure, personalized link valid for 72 hours. They can view the brief, upload files, and submit a complete bid, then are invited to create a profile afterward to keep tracking it.",
+    a: "The fastest way to get a bid from any vendor, no Ligament account required. Add a vendor's email and name and send an instant, secure, personalized link. It works until your bid date, for at least 72 hours and at most 90 days. They can view the brief, upload files, and submit a complete bid, then are invited to create a profile afterward to keep tracking it.",
   },
   {
     q: "How does Bid Management work?",
@@ -65,6 +65,10 @@ const leadFAQs: FAQ[] = [
   {
     q: "What is Onboarding?",
     a: "After awarding a bid, send a structured onboarding package with kickoff details, brand guidelines, and key project documents. Vendors mark the package as reviewed in their portal, and you see that on the Onboarding page.",
+  },
+  {
+    q: "How do vendor invoices work?",
+    a: "A vendor you awarded work sends its invoice as a file, with the amount, number and date. You find it under Budgeting, in the project's Documents. Accept it and the amount you confirm is added to the project's costs, or return it with a reason. Nothing is added to your budget before you accept. Ligament does not pay the invoice: you pay your vendor as you do today.",
   },
   {
     q: "What is Delivery Performance?",
@@ -107,7 +111,7 @@ const partnerFAQs: FAQ[] = [
   },
   {
     q: "What happens after I win a bid?",
-    a: "You will receive an onboarding package with kickoff details, brand guidelines, and project documents. Mark it as reviewed in your portal, and the engagement appears in Delivery & Projects where you submit status updates and track the project through to completion.",
+    a: "You will receive an onboarding package with kickoff details, brand guidelines, and project documents. Mark it as reviewed in your portal, and the engagement appears in Delivery & Projects where you submit status updates and track the project through to completion. You send your invoices from Invoices & Payments, and see there whether the agency accepted or returned each one. Ligament records invoices and payments. It does not move money.",
   },
   {
     q: "Can agencies see how I performed on past projects?",

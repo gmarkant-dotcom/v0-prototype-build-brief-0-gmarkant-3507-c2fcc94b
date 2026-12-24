@@ -22,7 +22,7 @@ import { useSelectedProject } from "@/contexts/selected-project-context"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { lightningNotEmailed } from "@/lib/email-outcome-copy"
+import { lightningNotEmailed, linkWorksUntil } from "@/lib/email-outcome-copy"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn } from "@/lib/utils"
 import { sayError } from "@/lib/say-error"
@@ -119,6 +119,7 @@ type SendResult = {
   attached?: boolean
   /** False when the invitation was saved but Resend did not accept the email. */
   emailSent?: boolean
+  expiresAt?: string | null
 }
 
 function formatDateOnly(raw: string | null | undefined): string | null {
@@ -650,7 +651,7 @@ function MagicRfpContent() {
           results.push({ email: r.email, name: r.name, success: false, error: sayError(data?.error, "Failed to send the invitation") })
           setRecipients((prev) => prev.map((x) => (x.id === r.id ? { ...x, sendStatus: "error" } : x)))
         } else {
-          results.push({ email: r.email, name: r.name, success: true, token: data.token, attached: data.attached === true, emailSent: data.email_sent === true })
+          results.push({ email: r.email, name: r.name, success: true, token: data.token, attached: data.attached === true, emailSent: data.email_sent === true, expiresAt: typeof data.expires_at === "string" ? data.expires_at : null })
           setRecipients((prev) => prev.map((x) => (x.id === r.id ? { ...x, sendStatus: "sent" } : x)))
         }
       } catch {
@@ -1175,7 +1176,7 @@ function MagicRfpContent() {
               <GlassCardHeader
                 label="Step 2"
                 title="Add recipients"
-                description="Every recipient gets their own 72-hour link - no Ligament account needed to bid."
+                description="Every recipient gets their own link and needs no Ligament account to bid. It works until the bid date, and for at least 72 hours."
               />
 
               <div className="space-y-3">
@@ -1348,10 +1349,10 @@ function MagicRfpContent() {
                         {!r.success
                           ? r.error || "Failed to send invitation"
                           : !r.emailSent
-                            ? lightningNotEmailed(r.attached === true)
+                            ? lightningNotEmailed(r.attached === true, r.expiresAt)
                             : r.attached
-                              ? "Invitation sent - already in their portal inbox"
-                              : "Invitation sent - expires in 72 hours"}
+                              ? "Invitation sent. It is also in their Ligament inbox."
+                              : `Invitation sent. ${r.expiresAt ? linkWorksUntil(r.expiresAt) : ""}`}
                       </div>
                     </div>
                   </div>

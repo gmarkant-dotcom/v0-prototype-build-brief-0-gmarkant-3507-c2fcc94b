@@ -3,6 +3,7 @@
  *   npx -y tsx lib/agency-invite-request.test.ts
  */
 import assert from "node:assert/strict"
+import { linkWorksUntil } from "./email-outcome-copy"
 import {
   buildCardInviteRequest,
   buildWizardGuestInviteBody,
@@ -170,13 +171,13 @@ check("wizard: budget capped at 200", (buildWizardGuestInviteBody({ ...wizardInp
 // ---------------------------------------------------------------------------------------------
 // G3: messages
 // ---------------------------------------------------------------------------------------------
-check("first ok", describeInviteOutcome({ mode: "first", status: 200, data: { email_sent: true, attached: false } }), {
+check("first ok", describeInviteOutcome({ mode: "first", status: 200, data: { email_sent: true, attached: false, expires_at: "2027-01-07T12:00:00Z" } }), {
   tone: "success",
-  message: "Invitation sent. The link expires in 72 hours.",
+  message: `Invitation sent. ${linkWorksUntil("2027-01-07T12:00:00Z")}`,
 })
-check("resend ok", describeInviteOutcome({ mode: "resend", status: 200, data: { email_sent: true } }), {
+check("resend ok", describeInviteOutcome({ mode: "resend", status: 200, data: { email_sent: true, expires_at: "2027-01-07T12:00:00Z" } }), {
   tone: "success",
-  message: "Invitation resent. The link expires in 72 hours.",
+  message: `Invitation resent. ${linkWorksUntil("2027-01-07T12:00:00Z")}`,
 })
 check("ok, no email, attached", describeInviteOutcome({ mode: "resend", status: 200, data: { email_sent: false, attached: true } }).tone, "warning")
 check("ok, no email, not attached", describeInviteOutcome({ mode: "first", status: 200, data: { email_sent: false, attached: false } }), {

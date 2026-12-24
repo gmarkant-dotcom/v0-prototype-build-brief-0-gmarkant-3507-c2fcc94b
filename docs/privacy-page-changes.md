@@ -49,7 +49,7 @@ Only needed once mailbox import is offered. Google asks for its own statement ab
 **Section 10, Data Retention. Add, with periods you choose:**
 
 > We keep an account's data while the account is open and for [period] after it is closed. Guest links stop
-> working after 72 hours. Backups are deleted after [period].
+> working at the bid date, after at least 72 hours and at most 90 days. Backups are deleted after [period].
 
 ## Terms page (`app/terms/page.tsx`)
 

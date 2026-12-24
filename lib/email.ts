@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs"
+import { guestLinkLasts } from "@/lib/guest-link-time"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { Resend } from "resend"
 import { invitationPath } from "@/lib/auth-journey"
@@ -240,9 +241,11 @@ export function deadlineSentence(deadline: string | null | undefined): string {
   if (!deadline) return ""
   const at = new Date(deadline)
   if (!Number.isFinite(at.getTime()) || at.getTime() < Date.now()) return ""
-  const day = new Date(at.getTime() - 11 * 60 * 60 * 1000)
-  return `Bids are due by ${day.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.`
+  return `Bids are due by ${deadlineDay(at)}.`
 }
+
+const deadlineDay = (at: Date) =>
+  new Date(at.getTime() - 11 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
 
 export function buildVendorInvitationEmail(opts: {
   agencyName: string
@@ -258,7 +261,7 @@ export function buildVendorInvitationEmail(opts: {
   const ctaUrl = `${siteBaseUrl()}/rfp/respond/${opts.token}`
   const ctaText = "View Brief & Submit Bid"
   const due = deadlineSentence(opts.deadline)
-  const body = `${opts.scopeSummary}${due ? `\n\n${due}` : ""}\n\nYou can read the request and send your bid from the button below. You do not need an account.\n\nThe link is for you and works for 72 hours. If it has stopped working, ask ${opts.agencyName} to send it again.`
+  const body = `${opts.scopeSummary}${due ? `\n\n${due}` : ""}\n\nYou can read the request and send your bid from the button below. You do not need an account.\n\nThe link is for you and works ${guestLinkLasts(opts.deadline, opts.deadline ? deadlineDay(new Date(opts.deadline)) : "")}. If it has stopped working, ask ${opts.agencyName} to send it again.`
   return {
     subject,
     html: buildBrandedEmailHtml({ title: subject, recipientName, body, ctaText, ctaUrl }),

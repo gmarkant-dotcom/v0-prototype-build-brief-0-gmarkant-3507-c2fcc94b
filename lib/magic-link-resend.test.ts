@@ -5,7 +5,6 @@
 import assert from "node:assert/strict"
 import {
   isResendRequest,
-  MAGIC_LINK_TTL_MS,
   planMagicLinkResend,
   RESEND_WRITABLE_TOKEN_COLUMNS,
   type ResendExistingToken,
@@ -80,7 +79,10 @@ for (const [i, shape] of shapes.entries()) {
 const live = plan({})
 check("live: token reused", live.token, base.token)
 check("live: no token key in patch", "token" in live.patch, false)
-check("live: expiry renewed 72h", live.patch.expires_at, new Date(NOW + MAGIC_LINK_TTL_MS).toISOString())
+check("live: works until the bid date", live.patch.expires_at, base.response_deadline)
+check("bid date tomorrow: still 72 hours", plan({ response_deadline: "2026-11-07T12:00:00.000Z" }).expiresAt, "2026-11-09T12:00:00.000Z")
+check("no date known: 72 hours", plan({ response_deadline: undefined }).expiresAt, "2026-11-09T12:00:00.000Z")
+check("passed date: until the new one", plan({ response_deadline: "2026-11-01T23:59:59.000Z" }).expiresAt, DEFAULT_DEADLINE)
 check("live: status pending", live.patch.status, "pending")
 check("live: submitted_at cleared", live.patch.submitted_at, null)
 check("live: future deadline kept", "response_deadline" in live.patch, false)

@@ -179,6 +179,7 @@ async function main() {
     BROADCAST_NOT_EMAILED,
     lightningNotEmailed(true),
     lightningNotEmailed(false),
+    lightningNotEmailed(false, "2027-01-07T12:00:00Z"),
     NDA_NOTIFY_NOT_EMAILED,
     POOL_INVITE_NOT_EMAILED,
     POOL_RESEND_NOT_EMAILED,
@@ -198,6 +199,9 @@ async function main() {
   const due = "2099-01-07T04:59:59.000Z"
   const guest = { agencyName: "Studio North", projectName: "Fair", scopeSummary: "A stand.", token: "t" }
   check("a guest link says by when", buildVendorInvitationEmail({ ...guest, deadline: due }).text!.includes("Bids are due by January 6, 2099."), true)
+  check("and how long the link works", buildVendorInvitationEmail({ ...guest, deadline: new Date(Date.now() + 14 * 86_400_000).toISOString() }).text!.includes("works until the bids are due, on "), true)
+  check("a far date is capped", buildVendorInvitationEmail({ ...guest, deadline: due }).text!.includes("works for 90 days."), true)
+  check("without a date it is 72 hours", buildVendorInvitationEmail(guest).text!.includes("works for 72 hours."), true)
   check("and nothing when there is no date", buildVendorInvitationEmail(guest).text!.includes("due by"), false)
   const sent = { agencyName: "Studio North", requests: [{ name: "Stand", requiresNda: false }], token: "t" }
   check("so does an invitation by address", buildRequestInvitationEmail({ ...sent, deadline: due }).text!.includes("Bids are due by January 6, 2099."), true)

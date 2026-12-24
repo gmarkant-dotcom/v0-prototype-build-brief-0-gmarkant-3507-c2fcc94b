@@ -17,6 +17,7 @@
  *      flag the wizard holds, so it no longer writes them as empty.
  *  G3. describeInviteOutcome turns a route response into one message the agency can read.
  */
+import { linkWorksUntil } from "./email-outcome-copy"
 
 import { pickVendorCopy } from "./rfp-vendor-copy"
 
@@ -143,7 +144,7 @@ export function describeInviteOutcome(input: {
   }
   if (status >= 200 && status < 300) {
     if (data.email_sent === true) {
-      return { tone: "success", message: `Invitation ${verb}. The link expires in 72 hours.` }
+      return { tone: "success", message: `Invitation ${verb}.${typeof data.expires_at === "string" ? ` ${linkWorksUntil(data.expires_at)}` : ""}` }
     }
     if (data.attached === true) {
       return {

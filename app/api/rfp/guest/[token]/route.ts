@@ -371,6 +371,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
           error: "expired",
           agencyName: view?.company_name ?? view?.display_name ?? null,
           submitted: Boolean(tokenRow.response_id),
+          expiredAt: tokenRow.expires_at,
         },
         { status: 410 }
       )
