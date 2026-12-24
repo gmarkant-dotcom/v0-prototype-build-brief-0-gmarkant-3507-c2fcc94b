@@ -207,7 +207,7 @@ export function DocumentsTab({ projectId }: { projectId: string }) {
         ) : (
           <div>
             <label className={labelClass}>Vendor</label>
-            <select className={`${selectClass} w-full`} value={shareWith} onChange={(e) => setShareWith(e.target.value)}>
+            <select aria-label="Vendor" className={`${selectClass} w-full`} value={shareWith} onChange={(e) => setShareWith(e.target.value)}>
               <option value="">Choose...</option>
               {model.shareable.map((p) => (
                 <option key={p.id} value={p.id}>

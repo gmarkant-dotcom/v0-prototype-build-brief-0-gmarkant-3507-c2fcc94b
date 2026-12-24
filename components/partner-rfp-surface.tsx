@@ -831,7 +831,7 @@ function PartnerRFPsContent({ surface }: { surface: RfpSurface }) {
             <div className="flex items-center gap-4 flex-wrap">
               <div className="relative flex-1 min-w-[220px] max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-vendor-muted/70" />
-                <Input
+                <Input aria-label="Search agency or scope"
                   placeholder="Search agency or scope…"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
@@ -940,7 +940,7 @@ function PartnerRFPsContent({ surface }: { surface: RfpSurface }) {
           <>
             <div className="relative max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-vendor-muted/70" />
-              <Input
+              <Input aria-label="Search agency or scope"
                 placeholder="Search agency or scope…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

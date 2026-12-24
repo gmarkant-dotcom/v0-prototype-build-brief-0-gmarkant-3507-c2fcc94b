@@ -75,7 +75,7 @@ export function Stage03OnboardingProduction() {
 
   if (isLoadingProjects) {
     return (
-      <div className="p-8 max-w-6xl">
+      <div className="pt-4 md:p-8 max-w-6xl">
         <StageHeader
           step="onboarding"
           title="Onboarding + Ways of Working"
@@ -93,7 +93,7 @@ export function Stage03OnboardingProduction() {
   if (!selectedProject) {
     if (projects.length > 0) {
       return (
-        <div className="p-8 max-w-6xl">
+        <div className="pt-4 md:p-8 max-w-6xl">
           <StageHeader
             step="onboarding"
             title="Onboarding + Ways of Working"
@@ -108,7 +108,7 @@ export function Stage03OnboardingProduction() {
       )
     }
     return (
-      <div className="p-8 max-w-6xl">
+      <div className="pt-4 md:p-8 max-w-6xl">
         <StageHeader
           step="onboarding"
           title="Onboarding + Ways of Working"
@@ -155,7 +155,7 @@ export function Stage03OnboardingProduction() {
   }
 
   return (
-    <div className="p-8 max-w-6xl">
+    <div className="pt-4 md:p-8 max-w-6xl">
       <StageHeader
         step="onboarding"
         title="Onboarding + Ways of Working"
@@ -179,7 +179,7 @@ export function Stage03OnboardingProduction() {
           <div className="space-y-2">
             <Label>Vendor</Label>
             <Select value={assignmentId} onValueChange={setAssignmentId}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Vendor">
                 <SelectValue placeholder="Select assignment" />
               </SelectTrigger>
               <SelectContent>
@@ -230,7 +230,7 @@ export function Stage03OnboardingProduction() {
 
           <div className="space-y-2">
             <Label>Message to vendor (optional)</Label>
-            <Textarea
+            <Textarea aria-label="Message to vendor (optional)"
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
               placeholder="Kickoff context, links, or scheduling notes…"

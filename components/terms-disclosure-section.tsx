@@ -151,6 +151,7 @@ function NoteInput({
       value={value}
       onChange={(e) => onChange(e.target.value.slice(0, 200))}
       disabled={disabled}
+      aria-label={placeholder || "Note (optional)"}
       placeholder={placeholder || "Note (optional)"}
       maxLength={200}
       className={cn(inputClass(theme, false), "w-full")}
@@ -214,6 +215,7 @@ function DaysPicker({
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
           disabled={disabled}
+          aria-label="Number of days"
           placeholder="Number of days"
           className={cn(inputClass(theme, hasError), "w-32")}
         />
@@ -332,6 +334,8 @@ export function TermsDisclosureSection({
               min={0}
               max={100}
               step="any"
+              inputMode="decimal"
+              aria-label="Percent, 0 to 100"
               value={value.payment.deposit_pct ?? ""}
               onChange={(e) =>
                 onChange({
@@ -391,6 +395,8 @@ export function TermsDisclosureSection({
               min={0}
               max={100}
               step="any"
+              inputMode="decimal"
+              aria-label="Percent, 0 to 100"
               value={value.kill_fee.amount ?? ""}
               onChange={(e) =>
                 onChange({
@@ -413,6 +419,7 @@ export function TermsDisclosureSection({
                 })
               }
               disabled={disabled}
+              aria-label="Kill fee amount"
               placeholder="$0"
               className={cn(inputClass(theme, killFeeErrors.length > 0 && value.kill_fee.amount == null), "w-32")}
             />

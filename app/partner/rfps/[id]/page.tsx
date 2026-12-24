@@ -1906,7 +1906,7 @@ export default function PartnerRfpDetailPage() {
             </p>
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">Proposal *</label>
-              <Textarea
+              <Textarea aria-label="Proposal"
                 value={proposalText}
                 onChange={(e) => {
                   formTouchedRef.current = true
@@ -1947,6 +1947,7 @@ export default function PartnerRfpDetailPage() {
                     </div>
                   ) : (
                     <CurrencyInput
+                      aria-label="Your price"
                       value={budgetAmount}
                       onChange={(raw) => {
                         formTouchedRef.current = true
@@ -1960,6 +1961,7 @@ export default function PartnerRfpDetailPage() {
                     />
                   )}
                   <select
+                    aria-label="Currency"
                     value={budgetCurrency}
                     onChange={(e) => {
                       formTouchedRef.current = true
@@ -1978,6 +1980,7 @@ export default function PartnerRfpDetailPage() {
                 </div>
                 {budgetCurrency === "Other" && (
                   <Input
+                    aria-label="Other currency"
                     value={budgetCurrencyOther}
                     onChange={(e) => {
                       formTouchedRef.current = true
@@ -2000,7 +2003,7 @@ export default function PartnerRfpDetailPage() {
               <div>
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">Timeline proposal *</label>
                 <div className="flex flex-wrap gap-2 items-center">
-                  <Input
+                  <Input aria-label="Timeline proposal"
                     type="number"
                     inputMode="numeric"
                     min={1}
@@ -2016,6 +2019,7 @@ export default function PartnerRfpDetailPage() {
                     disabled={!canEdit}
                   />
                   <select
+                    aria-label="Days, weeks or months"
                     value={timelineUnit}
                     onChange={(e) => {
                       formTouchedRef.current = true
@@ -2087,7 +2091,7 @@ export default function PartnerRfpDetailPage() {
                     <div className="flex flex-wrap gap-3 items-start justify-between">
                       <div className="flex flex-wrap gap-2 items-center flex-1 min-w-[200px]">
                         <label className="font-mono text-2xs text-vendor-muted uppercase shrink-0">Label</label>
-                        <select
+                        <select aria-label="Label"
                           value={d.tag}
                           onChange={(e) =>
                             updateDraft(d.id, { tag: e.target.value as AttachmentTag, otherLabel: e.target.value === "other" ? d.otherLabel : "" })
@@ -2103,6 +2107,7 @@ export default function PartnerRfpDetailPage() {
                         </select>
                         {d.tag === "other" && (
                           <Input
+                            aria-label="Name for this file"
                             value={d.otherLabel}
                             onChange={(e) => updateDraft(d.id, { otherLabel: e.target.value })}
                             placeholder="Describe this attachment"
@@ -2165,7 +2170,7 @@ export default function PartnerRfpDetailPage() {
                     {d.source === "url" && (
                       <div>
                         <label className="block font-mono text-2xs text-vendor-muted uppercase mb-1">URL</label>
-                        <Input
+                        <Input aria-label="URL"
                           value={d.urlInput}
                           onChange={(e) => updateDraft(d.id, { urlInput: e.target.value, storedUrl: null })}
                           placeholder="https://…"
@@ -2392,7 +2397,7 @@ export default function PartnerRfpDetailPage() {
                     return (
                       <div
                         key={key}
-                        className="flex items-center justify-between gap-4 p-3 rounded-lg border border-vendor-border bg-vendor-surface"
+                        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 p-3 rounded-lg border border-vendor-border bg-vendor-surface"
                       >
                         <label className="flex items-center gap-3 min-w-0 cursor-pointer">
                           <input
@@ -2402,7 +2407,7 @@ export default function PartnerRfpDetailPage() {
                             onChange={(e) => updateBusinessCriteriaInsurance(key, { has_coverage: e.target.checked })}
                             className="w-4 h-4 rounded border-vendor-border"
                           />
-                          <span className="font-display font-bold text-sm text-vendor-foreground truncate">
+                          <span className="font-display font-bold text-sm text-vendor-foreground">
                             <HelpTerm term={key} theme="light">{INSURANCE_LABELS[key]}</HelpTerm>
                             {minimum ? ` (min. ${minimum})` : ""}
                           </span>
@@ -2412,7 +2417,8 @@ export default function PartnerRfpDetailPage() {
                           onChange={(e) => updateBusinessCriteriaInsurance(key, { limit: e.target.value || null })}
                           placeholder="Your limit, e.g. $1M/$2M"
                           disabled={!canEdit}
-                          className={cn(inputClass, "w-44 shrink-0")}
+                          aria-label={`${INSURANCE_LABELS[key]}: your limit`}
+                          className={cn(inputClass, "w-full sm:w-44 shrink-0")}
                         />
                       </div>
                     )
@@ -2482,7 +2488,7 @@ export default function PartnerRfpDetailPage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Change notes (optional)
                   </label>
-                  <Textarea
+                  <Textarea aria-label="Change notes (optional)"
                     value={changeNotes}
                     onChange={(e) => {
                       formTouchedRef.current = true

@@ -85,7 +85,7 @@ export default function ClientProfilesPage() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-5xl space-y-8">
+      <div className="p-4 md:p-8 max-w-5xl space-y-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="font-display font-bold text-3xl text-foreground">Clients + Projects</h1>

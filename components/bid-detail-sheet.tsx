@@ -797,7 +797,7 @@ function BidDetailSheetInner({
                     <label className="block font-mono text-2xs uppercase text-foreground-muted mb-1">
                       Agency Feedback
                     </label>
-                    <Textarea
+                    <Textarea aria-label="Agency Feedback"
                       value={feedbackDraft}
                       onChange={(e) => setFeedbackDraft(e.target.value)}
                       placeholder="Share notes or next steps for the vendor..."

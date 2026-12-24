@@ -310,7 +310,7 @@ export function BidCompareView({ initialRows, onBack }: { initialRows: BidRow[];
   }
 
   return (
-    <div className="p-8 max-w-7xl space-y-6">
+    <div className="p-4 md:p-8 max-w-7xl space-y-6">
       <button
         type="button"
         onClick={onBack}

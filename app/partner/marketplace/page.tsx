@@ -164,7 +164,7 @@ export default function PartnerMarketplacePage() {
 
         <div className="relative max-w-md">
           <Search className="w-4 h-4 text-vendor-muted/70 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
+          <Input aria-label="Search agencies"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search agencies..."

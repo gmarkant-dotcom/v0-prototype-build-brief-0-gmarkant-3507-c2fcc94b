@@ -331,7 +331,7 @@ export default function AgencyPartnerProfilePage() {
   if (isDemo) {
     return (
       <AgencyLayout>
-        <div className="p-8 max-w-4xl mx-auto">
+        <div className="p-4 md:p-8 max-w-4xl mx-auto">
           <Link
             href="/agency/pool"
             className="inline-flex items-center gap-2 font-mono text-xs text-foreground-muted hover:text-accent mb-6"
@@ -356,7 +356,7 @@ export default function AgencyPartnerProfilePage() {
   if (loading) {
     return (
       <AgencyLayout>
-        <div className="p-8 max-w-6xl mx-auto flex items-center justify-center gap-2 text-foreground-muted py-24">
+        <div className="p-4 md:p-8 max-w-6xl mx-auto flex items-center justify-center gap-2 text-foreground-muted py-24">
           <Loader2 className="w-6 h-6 animate-spin shrink-0" />
           Loading vendor…
         </div>
@@ -367,7 +367,7 @@ export default function AgencyPartnerProfilePage() {
   if (error || !profile) {
     return (
       <AgencyLayout>
-        <div className="p-8 max-w-4xl mx-auto">
+        <div className="p-4 md:p-8 max-w-4xl mx-auto">
           <Link
             href="/agency/pool"
             className="inline-flex items-center gap-2 font-mono text-xs text-foreground-muted hover:text-accent mb-6"
@@ -417,7 +417,7 @@ export default function AgencyPartnerProfilePage() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-6xl mx-auto space-y-8">
+      <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-8">
         <Link
           href="/agency/pool"
           className="inline-flex items-center gap-2 font-mono text-xs text-foreground-muted hover:text-accent"
@@ -791,7 +791,7 @@ export default function AgencyPartnerProfilePage() {
           <div className="space-y-5">
             <div>
               <Label className="font-mono text-2xs text-foreground-muted uppercase">Notes</Label>
-              <Textarea
+              <Textarea aria-label="Notes"
                 value={notesState.notes ?? ""}
                 onChange={(e) => setNotesState((s) => ({ ...s, notes: e.target.value }))}
                 rows={4}

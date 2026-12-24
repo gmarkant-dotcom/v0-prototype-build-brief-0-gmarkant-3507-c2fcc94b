@@ -164,6 +164,13 @@ const demoOnboardingPackets: OnboardingPacket[] = [
   },
 ]
 
+/** What the vendor reads under each document. Keyed by the stored value. */
+const DOCUMENT_KIND: Record<string, string> = {
+  agency_doc: "Agency document",
+  project_doc: "Project document",
+  template: "Template",
+}
+
 type ApiPkgDoc = {
   id: string
   label: string
@@ -442,7 +449,7 @@ export default function PartnerOnboardingPage() {
   return (
     <PartnerLayout>
       <div className="space-y-6">
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="font-display font-bold text-3xl text-vendor-foreground">Onboarding</h1>
             <p className="text-vendor-muted-strong mt-1">
@@ -590,7 +597,7 @@ export default function PartnerOnboardingPage() {
                           >
                             <div>
                               <div className="font-medium text-vendor-foreground">{doc.label}</div>
-                              <div className="font-mono text-2xs text-vendor-muted uppercase">{doc.document_role}</div>
+                              <div className="text-xs text-vendor-muted">{DOCUMENT_KIND[doc.document_role] ?? "Document"}</div>
                             </div>
                             {/* Stored files come back as an attachment (api/partner/onboarding/file), so
                                 those download; anything else is a link that opens in a new tab. */}

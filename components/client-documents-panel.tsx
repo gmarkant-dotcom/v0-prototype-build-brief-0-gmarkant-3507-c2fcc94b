@@ -225,7 +225,7 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
           <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted block mb-1">
             Label
           </label>
-          <Input
+          <Input aria-label="Label"
             value={linkLabel}
             onChange={(e) => setLinkLabel(e.target.value)}
             placeholder="Brand guidelines"
@@ -236,7 +236,7 @@ export function ClientDocumentsPanel({ clientId }: { clientId: string }) {
           <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted block mb-1">
             Link
           </label>
-          <Input
+          <Input aria-label="Link"
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://..."

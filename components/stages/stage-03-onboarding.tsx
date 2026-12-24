@@ -320,7 +320,7 @@ export function Stage03Onboarding() {
   }
   
   return (
-    <div className="p-8 max-w-6xl">
+    <div className="pt-4 md:p-8 max-w-6xl">
       <StageHeader
         step="onboarding"
         title="Onboarding + Ways of Working"

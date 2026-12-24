@@ -218,7 +218,7 @@ export function MarketplaceContent({ compact = false, excludePartnerIds }: Marke
         <h2 className="font-display font-bold text-xl text-foreground">Discover Vendors</h2>
         <div className="relative max-w-md">
           <Search className="w-4 h-4 text-foreground-muted absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
+          <Input aria-label="Search vendors"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search vendors..."

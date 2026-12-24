@@ -74,7 +74,7 @@ function TemplateEditor() {
   }
 
   return (
-    <div className="p-8 max-w-5xl space-y-8">
+    <div className="p-4 md:p-8 max-w-5xl space-y-8">
       <Link href="/agency/budgeting" className="inline-flex items-center gap-1 font-mono text-2xs text-foreground-muted hover:text-foreground">
         <ChevronLeft className="w-3.5 h-3.5" /> Budgeting
       </Link>

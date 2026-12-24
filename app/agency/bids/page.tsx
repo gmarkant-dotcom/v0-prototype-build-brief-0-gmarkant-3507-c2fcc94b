@@ -159,7 +159,7 @@ function BidCard({
   }
 
   return (
-    <div className="flex items-start gap-3 p-4 rounded-lg border border-border/40 bg-white/5 hover:bg-white/8 transition-colors">
+    <div className="flex items-start gap-3 max-sm:flex-wrap p-4 rounded-lg border border-border/40 bg-white/5 hover:bg-white/8 transition-colors">
       {canSelect && (
         <Checkbox
           checked={selected}
@@ -272,7 +272,7 @@ function BidCard({
           />
         )}
       </div>
-      <div className="shrink-0 flex items-center gap-1.5">
+      <div className="shrink-0 flex items-center gap-1.5 max-sm:w-full max-sm:justify-end">
         {row.status === "awarded" && row.inbox?.project_id && (
           <Link
             href={`/agency/project?projectId=${encodeURIComponent(row.inbox.project_id)}&responseId=${encodeURIComponent(row.id)}`}
@@ -901,7 +901,7 @@ function AgencyBidsPageInner() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-5xl space-y-6 pb-24">
+      <div className="p-4 md:p-8 max-w-5xl space-y-6 pb-24">
         {/* 1d. THE SAME SENTENCE FOR WITHDRAWN, DELETED AND NOT-YOURS.
             This page cannot tell those apart - the id simply is not in the org-scoped array -
             and it must not appear to, because wording that distinguishes them is an existence
@@ -951,7 +951,7 @@ function AgencyBidsPageInner() {
         <div className="flex items-center gap-4 flex-wrap">
           <div className="relative flex-1 min-w-[240px] max-w-lg">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground-muted" />
-            <Input
+            <Input aria-label="Search client, vendor, or project"
               placeholder="Search client, vendor, or project…"
               value={search}
               onChange={e => setSearch(e.target.value)}

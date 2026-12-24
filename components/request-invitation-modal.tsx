@@ -146,7 +146,7 @@ export function RequestInvitationModal({ isOpen, onClose, partnerName }: Request
                 <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                   Lead Agency Name
                 </label>
-                <Input
+                <Input aria-label="Lead Agency Name"
                   value={agencyName}
                   onChange={(e) => setAgencyName(e.target.value)}
                   placeholder="e.g., Creative Partners Inc."
@@ -159,7 +159,7 @@ export function RequestInvitationModal({ isOpen, onClose, partnerName }: Request
                 <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                   Agency Contact Email
                 </label>
-                <Input
+                <Input aria-label="Agency Contact Email"
                   type="email"
                   value={agencyEmail}
                   onChange={(e) => setAgencyEmail(e.target.value)}
@@ -173,7 +173,7 @@ export function RequestInvitationModal({ isOpen, onClose, partnerName }: Request
                 <label className="block font-mono text-2xs text-foreground-muted uppercase tracking-wider mb-2">
                   Message (Optional)
                 </label>
-                <Textarea
+                <Textarea aria-label="Message (Optional)"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Introduce yourself and explain why you'd like to work together..."

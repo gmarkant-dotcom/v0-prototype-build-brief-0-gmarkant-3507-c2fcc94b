@@ -538,7 +538,7 @@ function BriefInterpretationContent() {
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="p-8 max-w-3xl space-y-6">
+    <div className="p-4 md:p-8 max-w-3xl space-y-6">
         {/* Inline Project Selector */}
         {!isDemo && (
           <InlineProjectSelector
@@ -620,7 +620,7 @@ function BriefInterpretationContent() {
                     <label className="font-mono text-2xs text-foreground-muted uppercase block">
                       Google Docs or Slides URL
                     </label>
-                    <Input
+                    <Input aria-label="Google Docs or Slides URL"
                       placeholder="https://docs.google.com/document/d/..."
                       value={googleLink}
                       onChange={(e) => { setGoogleLink(e.target.value); setGoogleLinkError(null) }}
@@ -652,7 +652,7 @@ function BriefInterpretationContent() {
                     <label className="font-mono text-2xs text-foreground-muted uppercase block">
                       Paste Brief Content
                     </label>
-                    <Textarea
+                    <Textarea aria-label="Paste Brief Content"
                       placeholder="Paste the client brief content here..."
                       value={pastedContent}
                       onChange={(e) => setPastedContent(e.target.value)}
@@ -724,7 +724,7 @@ function BriefInterpretationContent() {
               <label className="font-mono text-2xs text-foreground-muted uppercase block">
                 Optional: Additional brief details
               </label>
-              <Textarea
+              <Textarea aria-label="Optional: Additional brief details"
                 placeholder="Paste extra requirements or missing text if extraction was incomplete. Appended when analyzing."
                 value={briefAugmentText}
                 onChange={(e) => setBriefAugmentText(e.target.value)}

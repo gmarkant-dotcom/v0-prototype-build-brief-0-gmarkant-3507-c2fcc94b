@@ -162,20 +162,20 @@ export function ReferenceMaterialsInput({ projectId, agencyId, onChange, seedMat
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
-        <div className="flex-1 flex gap-2">
-          <Input
+        <div className="flex-1 flex flex-col sm:flex-row gap-2">
+          <Input aria-label="Web address"
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             onKeyDown={handleLinkKeyDown}
             placeholder="https://..."
             className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
           />
-          <Input
+          <Input aria-label="Label (optional)"
             value={linkLabel}
             onChange={(e) => setLinkLabel(e.target.value)}
             onKeyDown={handleLinkKeyDown}
             placeholder="Label (optional)"
-            className="w-40 shrink-0 bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
+            className="w-full sm:w-40 shrink-0 bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
           />
           <Button
             type="button"

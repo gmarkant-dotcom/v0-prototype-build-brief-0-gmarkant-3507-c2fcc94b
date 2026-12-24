@@ -702,7 +702,7 @@ export default function PartnerProfilePage() {
             {uploadError}
           </div>
         )}
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="font-display font-bold text-3xl text-vendor-foreground">Profile & Capabilities</h1>
             <p className="text-vendor-muted-strong mt-1">
@@ -756,11 +756,11 @@ export default function PartnerProfilePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">Account Email</label>
-              <Input value={accountEmail} readOnly className="border-vendor-border bg-gray-100 text-vendor-foreground" />
+              <Input aria-label="Account Email" value={accountEmail} readOnly className="border-vendor-border bg-gray-100 text-vendor-foreground" />
             </div>
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">Account Full Name</label>
-              <Input value={accountFullName} readOnly className="border-vendor-border bg-gray-100 text-vendor-foreground" />
+              <Input aria-label="Account Full Name" value={accountFullName} readOnly className="border-vendor-border bg-gray-100 text-vendor-foreground" />
             </div>
           </div>
           <label className="flex items-start justify-between gap-4 cursor-pointer">
@@ -773,7 +773,7 @@ export default function PartnerProfilePage() {
               </p>
               {discoverabilityMsg && <p className="text-xs text-vendor-muted mt-2">{discoverabilityMsg}</p>}
             </div>
-            <Switch checked={discoverable} onCheckedChange={toggleDiscoverability} disabled={discoverabilitySaving} />
+            <Switch className="data-[state=unchecked]:bg-vendor-muted" checked={discoverable} onCheckedChange={toggleDiscoverability} disabled={discoverabilitySaving} />
           </label>
         </div>
         
@@ -816,12 +816,12 @@ export default function PartnerProfilePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Company Name
               </label>
-              <Input
+              <Input aria-label="Company Name"
                 value={formData.companyName}
                 onChange={(e) => setFormData(prev => ({ ...prev, companyName: e.target.value }))}
                 className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -832,7 +832,7 @@ export default function PartnerProfilePage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Company Website
               </label>
-              <Input
+              <Input aria-label="Company Website"
                 type="text"
                 value={formData.companyWebsite}
                 onChange={(e) => setFormData(prev => ({ ...prev, companyWebsite: e.target.value }))}
@@ -842,7 +842,7 @@ export default function PartnerProfilePage() {
             </div>
             <div>
               <label className="font-mono text-2xs uppercase text-vendor-muted block mb-2">Company LinkedIn URL</label>
-              <Input
+              <Input aria-label="Company LinkedIn URL"
                 type="url"
                 value={formData.companyLinkedin ?? ""}
                 onChange={(e) => setFormData((p) => ({ ...p, companyLinkedin: e.target.value }))}
@@ -855,7 +855,7 @@ export default function PartnerProfilePage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Company Type
               </label>
-              <select
+              <select aria-label="Company Type"
                 value={formData.type}
                 onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value }))}
                 className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
@@ -931,7 +931,7 @@ export default function PartnerProfilePage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Location
               </label>
-              <input
+              <input aria-label="Location"
                 ref={locationInputRef}
                 defaultValue={formData.location || ""}
                 onChange={(e) => setFormData((p) => ({ ...p, location: e.target.value }))}
@@ -941,12 +941,12 @@ export default function PartnerProfilePage() {
               />
             </div>
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                   Team Size
                 </label>
-                <select
+                <select aria-label="Team Size"
                   value={formData.teamSize}
                   onChange={(e) => setFormData(prev => ({ ...prev, teamSize: e.target.value }))}
                 className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
@@ -962,7 +962,7 @@ export default function PartnerProfilePage() {
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                   Year Founded
                 </label>
-                <Input
+                <Input aria-label="Year Founded"
                   value={formData.yearFounded}
                   onChange={(e) => setFormData(prev => ({ ...prev, yearFounded: e.target.value }))}
                   className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -970,11 +970,11 @@ export default function PartnerProfilePage() {
               </div>
             </div>
             
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Company Bio
               </label>
-              <Textarea
+              <Textarea aria-label="Company Bio"
                 value={formData.bio}
                 onChange={(e) => setFormData(prev => ({ ...prev, bio: e.target.value }))}
                 className="min-h-[120px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -985,7 +985,7 @@ export default function PartnerProfilePage() {
         </div>
 
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
-          <div className="flex items-start justify-between gap-4 mb-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-6">
             <div>
               <h2 className="font-display font-bold text-lg text-vendor-foreground">Partnership context</h2>
               <p className="text-sm text-vendor-muted-strong mt-1">
@@ -1015,7 +1015,7 @@ export default function PartnerProfilePage() {
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                   Partnership
                 </label>
-                <select
+                <select aria-label="Partnership"
                   value={selectedPartnershipId}
                   onChange={(e) => {
                     setContextSaved(false)
@@ -1035,7 +1035,7 @@ export default function PartnerProfilePage() {
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                   Bio
                 </label>
-                <Textarea
+                <Textarea aria-label="Bio"
                   value={selectedPartnershipContext.bio}
                   onChange={(e) => updateSelectedPartnershipContext({ bio: e.target.value })}
                   className="min-h-[120px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -1048,7 +1048,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Reel URL
                   </label>
-                  <Input
+                  <Input aria-label="Reel URL"
                     value={selectedPartnershipContext.reel_url}
                     onChange={(e) => updateSelectedPartnershipContext({ reel_url: e.target.value })}
                     placeholder="https://vimeo.com/partnership-specific-reel"
@@ -1060,7 +1060,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Capabilities Tags
                   </label>
-                  <Input
+                  <Input aria-label="Capabilities Tags"
                     value={selectedPartnershipContext.capabilities_tags_input}
                     onChange={(e) => updateSelectedPartnershipContext({ capabilities_tags_input: e.target.value })}
                     placeholder="Production, Motion Design, Creator Content"
@@ -1076,7 +1076,7 @@ export default function PartnerProfilePage() {
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                   Credentials Notes
                 </label>
-                <Textarea
+                <Textarea aria-label="Credentials Notes"
                   value={selectedPartnershipContext.credentials_notes}
                   onChange={(e) => updateSelectedPartnershipContext({ credentials_notes: e.target.value })}
                   className="min-h-[100px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -1093,7 +1093,7 @@ export default function PartnerProfilePage() {
                     <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                       Deposit Percent
                     </label>
-                    <Input
+                    <Input aria-label="Deposit Percent"
                       type="number"
                       value={selectedPartnershipContext.deposit_percent}
                       onChange={(e) => updateSelectedPartnershipContext({ deposit_percent: e.target.value })}
@@ -1104,7 +1104,7 @@ export default function PartnerProfilePage() {
                     <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                       Net Days
                     </label>
-                    <Input
+                    <Input aria-label="Net Days"
                       type="number"
                       value={selectedPartnershipContext.net_days}
                       onChange={(e) => updateSelectedPartnershipContext({ net_days: e.target.value })}
@@ -1115,7 +1115,7 @@ export default function PartnerProfilePage() {
                     <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                       Schedule Preference
                     </label>
-                    <Input
+                    <Input aria-label="Schedule Preference"
                       value={selectedPartnershipContext.schedule_preference}
                       onChange={(e) => updateSelectedPartnershipContext({ schedule_preference: e.target.value })}
                       placeholder="Milestone-based, Net 30, etc."
@@ -1126,7 +1126,7 @@ export default function PartnerProfilePage() {
                     <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                       Notes
                     </label>
-                    <Input
+                    <Input aria-label="Notes"
                       value={selectedPartnershipContext.payment_notes}
                       onChange={(e) => updateSelectedPartnershipContext({ payment_notes: e.target.value })}
                       placeholder="Additional payment notes"
@@ -1180,7 +1180,7 @@ export default function PartnerProfilePage() {
               Add Custom Capability
             </label>
             <div className="flex gap-2">
-              <Input
+              <Input aria-label="Add Custom Capability"
                 value={customCapability}
                 onChange={(e) => setCustomCapability(e.target.value)}
                 placeholder="e.g., Aerial Cinematography, VR/360 Video..."
@@ -1209,7 +1209,7 @@ export default function PartnerProfilePage() {
         
         {/* Credentials / Portfolio */}
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
             <div>
               <h2 className="font-display font-bold text-lg text-vendor-foreground">Credentials & portfolio</h2>
               <p className="text-sm text-vendor-muted-strong">
@@ -1233,7 +1233,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Project Title
                   </label>
-                  <Input
+                  <Input aria-label="Project Title"
                     value={newProject.title}
                     onChange={(e) => setNewProject(prev => ({ ...prev, title: e.target.value }))}
                     placeholder="Project name"
@@ -1244,7 +1244,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Client
                   </label>
-                  <Input
+                  <Input aria-label="Client"
                     value={newProject.client}
                     onChange={(e) => setNewProject(prev => ({ ...prev, client: e.target.value }))}
                     placeholder="Client name"
@@ -1255,7 +1255,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Year
                   </label>
-                  <Input
+                  <Input aria-label="Year"
                     value={newProject.year}
                     onChange={(e) => setNewProject(prev => ({ ...prev, year: e.target.value }))}
                     placeholder="2024"
@@ -1266,7 +1266,7 @@ export default function PartnerProfilePage() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Relevant Context
                   </label>
-                  <Textarea
+                  <Textarea aria-label="Relevant Context"
                     value={newProject.relevant_context}
                     onChange={(e) => setNewProject(prev => ({ ...prev, relevant_context: e.target.value }))}
                     placeholder="Share context about objectives, your contribution, outcomes, and why this work is relevant."
@@ -1377,7 +1377,7 @@ export default function PartnerProfilePage() {
                 Link to your reel
               </label>
               <div className="flex gap-2">
-                <Input
+                <Input aria-label="Link to your reel"
                   type="url"
                   value={reelUrl}
                   onChange={(e) => setReelUrl(e.target.value)}
@@ -1395,7 +1395,7 @@ export default function PartnerProfilePage() {
                 A link to a document that summarizes what you do.
               </p>
               <div className="flex gap-2">
-                <Input
+                <Input aria-label="Web address"
                   value={capabilitiesOverviewUrl}
                   onChange={(e) => setCapabilitiesOverviewUrl(e.target.value)}
                   type="url"
@@ -1427,7 +1427,7 @@ export default function PartnerProfilePage() {
                       placeholder="Work example title"
                       className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
                     />
-                    <Input
+                    <Input aria-label="Web address"
                       value={newWorkExample.url}
                       onChange={(e) => setNewWorkExample((prev) => ({ ...prev, url: e.target.value }))}
                       placeholder="https://example.com/work-item"

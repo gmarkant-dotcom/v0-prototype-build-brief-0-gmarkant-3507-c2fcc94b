@@ -444,7 +444,7 @@ export default function AgencyTeamRosterClient({
 
   return (
     <AgencyShell>
-      <div className="p-8 max-w-4xl space-y-6">
+      <div className="p-4 md:p-8 max-w-4xl space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="font-display font-bold text-3xl text-foreground">Team</h1>
@@ -488,7 +488,7 @@ export default function AgencyTeamRosterClient({
                 <label className="block font-mono text-2xs uppercase tracking-wider text-foreground-muted mb-2">
                   Email address
                 </label>
-                <Input
+                <Input aria-label="Email address"
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -500,7 +500,7 @@ export default function AgencyTeamRosterClient({
                 <label className="block font-mono text-2xs uppercase tracking-wider text-foreground-muted mb-2">
                   Role
                 </label>
-                <select
+                <select aria-label="Role"
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value as InvitableRole)}
                   className="h-9 rounded-md border border-border/30 bg-white/5 px-3 text-sm text-foreground"

@@ -9,7 +9,7 @@ function OnboardingContent() {
   const { selectedProject, setSelectedProject, projects, isLoadingProjects } = useSelectedProject()
 
   return (
-    <div className="p-8">
+    <div className="p-4 md:p-8">
       <InlineProjectSelector
         selectedProject={selectedProject}
         projects={projects}

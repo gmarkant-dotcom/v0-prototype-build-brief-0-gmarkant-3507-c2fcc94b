@@ -34,12 +34,8 @@ export default function AgencyUserProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
-  const [notificationPrefs, setNotificationPrefs] = useState({
-    newBidReceived: true,
-    partnerInvitationAccepted: true,
-    projectUpdate: true,
-    platformAnnouncements: true,
-  })
+  // The one preference the senders read (readOrgRecipients in lib/email.ts). Older saved keys are kept as they are.
+  const [notificationPrefs, setNotificationPrefs] = useState<{ email?: boolean }>({ email: true })
 
   useEffect(() => {
     const load = async () => {
@@ -219,7 +215,7 @@ export default function AgencyUserProfilePage() {
 
   return (
     <AgencyShell>
-      <div className="p-8 max-w-3xl space-y-6">
+      <div className="p-4 md:p-8 max-w-3xl space-y-6">
         <div>
           <h1 className="font-display font-bold text-3xl text-foreground">User Profile</h1>
           <p className="text-foreground-muted mt-1">Manage your personal account information.</p>
@@ -229,11 +225,11 @@ export default function AgencyUserProfilePage() {
           <h2 className="font-display font-bold text-lg text-foreground">Account information</h2>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Full Name</label>
-            <Input value={fullName} onChange={(e) => setFullName(e.target.value)} className="bg-white/5 border-border text-foreground" />
+            <Input aria-label="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="bg-white/5 border-border text-foreground" />
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Display Name</label>
-            <Input
+            <Input aria-label="Display Name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="bg-white/5 border-border text-foreground"
@@ -242,7 +238,7 @@ export default function AgencyUserProfilePage() {
           {titleAvailable && (
             <div>
               <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Job Title <span className="text-foreground-muted">(optional)</span></label>
-              <Input
+              <Input aria-label="Job Title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Senior Producer"
@@ -253,12 +249,12 @@ export default function AgencyUserProfilePage() {
           )}
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Email</label>
-            <Input value={email} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
+            <Input aria-label="Email" value={email} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
             <p className="mt-1 text-xs text-foreground-muted">Read-only, email changes are managed through account auth.</p>
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Personal LinkedIn URL <span className="text-foreground-muted">(optional)</span></label>
-            <Input
+            <Input aria-label="Personal LinkedIn URL"
               type="url"
               value={personalLinkedin}
               onChange={(e) => setPersonalLinkedin(e.target.value)}
@@ -286,7 +282,7 @@ export default function AgencyUserProfilePage() {
           <h2 className="font-display font-bold text-lg text-foreground">Password & security</h2>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Current Password</label>
-            <Input
+            <Input aria-label="Current Password"
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -295,7 +291,7 @@ export default function AgencyUserProfilePage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">New Password</label>
-            <Input
+            <Input aria-label="New Password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -305,7 +301,7 @@ export default function AgencyUserProfilePage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Confirm New Password</label>
-            <Input
+            <Input aria-label="Confirm New Password"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -326,40 +322,18 @@ export default function AgencyUserProfilePage() {
 
         <div className="bg-white/5 border border-border/40 rounded-xl p-6 space-y-4">
           <h2 className="font-display font-bold text-lg text-foreground">Notification preferences</h2>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">Email me when a new bid is received</span>
-              <Switch
-                checked={notificationPrefs.newBidReceived}
-                onCheckedChange={(checked) => setNotificationPrefs((prev) => ({ ...prev, newBidReceived: checked }))}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">Email me when a vendor invitation is accepted</span>
-              <Switch
-                checked={notificationPrefs.partnerInvitationAccepted}
-                onCheckedChange={(checked) =>
-                  setNotificationPrefs((prev) => ({ ...prev, partnerInvitationAccepted: checked }))
-                }
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">Email me on project updates</span>
-              <Switch
-                checked={notificationPrefs.projectUpdate}
-                onCheckedChange={(checked) => setNotificationPrefs((prev) => ({ ...prev, projectUpdate: checked }))}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">Email me platform announcements</span>
-              <Switch
-                checked={notificationPrefs.platformAnnouncements}
-                onCheckedChange={(checked) =>
-                  setNotificationPrefs((prev) => ({ ...prev, platformAnnouncements: checked }))
-                }
-              />
-            </div>
-          </div>
+          <label className="flex items-start justify-between gap-4 cursor-pointer">
+            <span>
+              <span className="block text-sm text-foreground">Email me about requests, bids, projects and payments</span>
+              <span className="block text-sm text-foreground-muted mt-1">
+                When this is off, you still see all of it under the bell in Ligament. Emails about your account and your password always arrive.
+              </span>
+            </span>
+            <Switch
+              checked={notificationPrefs.email !== false}
+              onCheckedChange={(checked) => setNotificationPrefs((prev) => ({ ...prev, email: checked }))}
+            />
+          </label>
           <div className="flex justify-end">
             <Button onClick={saveAccountInformation} disabled={saving} className="bg-accent text-accent-foreground hover:bg-accent/90">
               {saving ? "Saving..." : "Save Preferences"}

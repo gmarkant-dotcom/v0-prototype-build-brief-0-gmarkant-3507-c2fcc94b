@@ -792,7 +792,7 @@ function PartnerActiveEngagementInner() {
                             <div className="grid sm:grid-cols-2 gap-4">
                               <div>
                                 <Label className="font-mono text-2xs text-vendor-muted uppercase">Workflow status</Label>
-                                <select
+                                <select aria-label="Workflow status"
                                   value={ui.formStatus}
                                   onChange={(e) =>
                                     setAssignmentUi((prev) => ({
@@ -814,7 +814,7 @@ function PartnerActiveEngagementInner() {
                               </div>
                               <div>
                                 <Label className="font-mono text-2xs text-vendor-muted uppercase">Budget status</Label>
-                                <select
+                                <select aria-label="Budget status"
                                   value={ui.formBudget}
                                   onChange={(e) =>
                                     setAssignmentUi((prev) => ({
@@ -858,7 +858,7 @@ function PartnerActiveEngagementInner() {
                             </div>
                             <div>
                               <Label className="font-mono text-2xs text-vendor-muted uppercase">Notes</Label>
-                              <Textarea
+                              <Textarea aria-label="Notes"
                                 value={ui.formNotes}
                                 onChange={(e) =>
                                   setAssignmentUi((prev) => ({

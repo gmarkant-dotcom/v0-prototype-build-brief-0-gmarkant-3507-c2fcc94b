@@ -366,7 +366,7 @@ export default function AgencyProfileSettingsPage() {
 
   return (
     <AgencyShell>
-      <div className="p-8 max-w-4xl space-y-6">
+      <div className="p-4 md:p-8 max-w-4xl space-y-6">
         <div>
           <h1 className="font-display font-bold text-3xl text-foreground">Agency Profile</h1>
           <p className="text-foreground-muted mt-1">
@@ -378,11 +378,11 @@ export default function AgencyProfileSettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div>
               <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Account Full Name</label>
-              <Input value={form.full_name} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
+              <Input aria-label="Account Full Name" value={form.full_name} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
             </div>
             <div>
               <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Account Email</label>
-              <Input value={form.email} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
+              <Input aria-label="Account Email" value={form.email} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
             </div>
           </div>
           <div className="flex items-center gap-5">
@@ -424,7 +424,7 @@ export default function AgencyProfileSettingsPage() {
         <div className="bg-white/5 border border-border/40 rounded-xl p-6 space-y-5">
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Company Name</label>
-            <Input
+            <Input aria-label="Company Name"
               value={form.company_name}
               onChange={(e) => setForm((p) => ({ ...p, company_name: e.target.value }))}
               className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
@@ -432,7 +432,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Company Website</label>
-            <Input
+            <Input aria-label="Company Website"
               type="text"
               value={form.company_website}
               onChange={(e) => setForm((p) => ({ ...p, company_website: e.target.value }))}
@@ -442,7 +442,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Company LinkedIn URL</label>
-            <Input
+            <Input aria-label="Company LinkedIn URL"
               type="url"
               value={form.company_linkedin_url}
               onChange={(e) => setForm((p) => ({ ...p, company_linkedin_url: e.target.value }))}
@@ -452,7 +452,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Default non-disclosure agreement (NDA) link</label>
-            <Input
+            <Input aria-label="Default non-disclosure agreement (NDA) link"
               type="url"
               value={form.default_nda_url}
               onChange={(e) => setForm((p) => ({ ...p, default_nda_url: e.target.value }))}
@@ -465,7 +465,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Agency Type / Specialization</label>
-            <Input
+            <Input aria-label="Agency Type / Specialization"
               value={form.agency_type}
               onChange={(e) => setForm((p) => ({ ...p, agency_type: e.target.value }))}
               placeholder="e.g. Sports Marketing, Production, Brand Strategy"
@@ -537,7 +537,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Company Description / Bio</label>
-            <Textarea
+            <Textarea aria-label="Company Description / Bio"
               value={form.bio}
               onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
               className="min-h-[120px] bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
@@ -587,7 +587,7 @@ export default function AgencyProfileSettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Location</label>
-              <input
+              <input aria-label="Location"
                 ref={locationInputRef}
                 defaultValue={form.location || ""}
                 onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
@@ -626,7 +626,7 @@ export default function AgencyProfileSettingsPage() {
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Scheduling Link</label>
-            <Input
+            <Input aria-label="Scheduling Link"
               value={form.meeting_url}
               onChange={(e) => setForm((p) => ({ ...p, meeting_url: e.target.value }))}
               placeholder="https://calendly.com/your-team/intro"
@@ -672,7 +672,7 @@ export default function AgencyProfileSettingsPage() {
                           <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                             Certifying Body
                           </label>
-                          <Input
+                          <Input aria-label="Certifying Body"
                             value={designation.certifying_body || ""}
                             onChange={(e) => updateDesignation(key, { certifying_body: e.target.value || null })}
                             placeholder="e.g. NMSDC, WBENC, NGLCC"
@@ -684,7 +684,7 @@ export default function AgencyProfileSettingsPage() {
                           <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                             Certification Number
                           </label>
-                          <Input
+                          <Input aria-label="Certification Number"
                             value={designation.certification_number || ""}
                             onChange={(e) => updateDesignation(key, { certification_number: e.target.value || null })}
                             className="bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
@@ -719,7 +719,7 @@ export default function AgencyProfileSettingsPage() {
                 <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                   Years in Business
                 </label>
-                <Input
+                <Input aria-label="Years in Business"
                   type="number"
                   value={businessCriteria.company_facts.years_in_business ?? ""}
                   onChange={(e) => {
@@ -733,7 +733,7 @@ export default function AgencyProfileSettingsPage() {
                 <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                   Union Signatory
                 </label>
-                <Input
+                <Input aria-label="Union Signatory"
                   value={businessCriteria.company_facts.union_signatory}
                   onChange={(e) => updateCompanyFacts({ union_signatory: e.target.value })}
                   placeholder="e.g. SAG-AFTRA, IATSE"
@@ -744,7 +744,7 @@ export default function AgencyProfileSettingsPage() {
                 <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                   Sustainability Approach
                 </label>
-                <Textarea
+                <Textarea aria-label="Sustainability Approach"
                   value={businessCriteria.company_facts.sustainability_approach}
                   onChange={(e) => updateCompanyFacts({ sustainability_approach: e.target.value })}
                   className="min-h-[90px] bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"
@@ -755,7 +755,7 @@ export default function AgencyProfileSettingsPage() {
                 <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
                   Workforce Diversity Summary
                 </label>
-                <Textarea
+                <Textarea aria-label="Workforce Diversity Summary"
                   value={businessCriteria.company_facts.workforce_diversity_summary}
                   onChange={(e) => updateCompanyFacts({ workforce_diversity_summary: e.target.value })}
                   className="min-h-[90px] bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50"

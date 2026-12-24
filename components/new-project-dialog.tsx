@@ -169,7 +169,7 @@ export function NewProjectDialog({ trigger, goTo = "/agency" }: { trigger: React
               }}
             />
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="grid gap-2">
               <Label htmlFor="new-budget" className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
                 Budget

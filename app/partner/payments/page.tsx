@@ -809,7 +809,7 @@ function PartnerPaymentsPageLegacy() {
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider">
                   Client / Project
                 </label>
-                <select
+                <select aria-label="Client / Project"
                   value={selectedProjectFilter}
                   onChange={(e) => setSelectedProjectFilter(e.target.value)}
                   className="w-full h-10 px-3 rounded-lg border border-vendor-foreground/30 bg-vendor-surface text-sm text-vendor-foreground"
@@ -1005,7 +1005,7 @@ function PartnerPaymentsPageLegacy() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Preferred payment terms
                   </label>
-                  <select
+                  <select aria-label="Preferred payment terms"
                     value={rateInfo.payment_terms}
                     onChange={(e) => setRateInfo((prev) => ({ ...prev, payment_terms: e.target.value }))}
                     className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
@@ -1023,7 +1023,7 @@ function PartnerPaymentsPageLegacy() {
                   <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                     Custom terms
                   </label>
-                  <Input
+                  <Input aria-label="Custom terms"
                     value={rateInfo.payment_terms_custom}
                     onChange={(e) => setRateInfo((prev) => ({ ...prev, payment_terms_custom: e.target.value }))}
                     className="border-vendor-border text-vendor-foreground"
@@ -1034,7 +1034,7 @@ function PartnerPaymentsPageLegacy() {
 
               <div>
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">Notes</label>
-                <Textarea
+                <Textarea aria-label="Notes"
                   value={rateInfo.notes}
                   onChange={(e) => setRateInfo((prev) => ({ ...prev, notes: e.target.value }))}
                   className="border-vendor-border text-vendor-foreground min-h-[100px]"

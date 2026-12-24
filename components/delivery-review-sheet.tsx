@@ -336,7 +336,7 @@ export function DeliveryReviewSheet({
                 <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted">
                   Client feedback
                 </label>
-                <Textarea
+                <Textarea aria-label="Client feedback"
                   value={clientFeedback}
                   onChange={(e) => setClientFeedback(e.target.value)}
                   placeholder="How did the client respond to this vendor's work?"

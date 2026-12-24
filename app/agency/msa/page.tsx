@@ -212,7 +212,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
   const projectContext = useSelectedProjectSafe()
   if (!projectContext) {
     return (
-      <div className="p-8 max-w-6xl mx-auto">
+      <div className="p-4 md:p-8 max-w-6xl mx-auto">
         <div className="flex items-center gap-2 text-foreground-muted py-12">
           <Loader2 className="w-6 h-6 animate-spin" />
           Loading…
@@ -980,7 +980,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
   const detailProjectGroups = selectedProjectGroup ? [selectedProjectGroup] : []
 
   return (
-      <div className="p-8 max-w-6xl mx-auto space-y-10">
+      <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-10">
         {!hideProjectHeader && <SelectedProjectHeader />}
         <div>
           <h1 className="font-display font-black text-3xl text-foreground tracking-tight">Cash Flow &amp; Payments</h1>

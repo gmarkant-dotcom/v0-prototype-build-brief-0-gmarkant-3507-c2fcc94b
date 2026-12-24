@@ -162,7 +162,7 @@ export function BusinessCriteriaEditor({
         <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">
           Additional notes
         </label>
-        <Textarea
+        <Textarea aria-label="Additional notes"
           value={value.notes}
           onChange={(e) => onChangeNotes(e.target.value)}
           placeholder="Any other procurement requirements bidders should know about."

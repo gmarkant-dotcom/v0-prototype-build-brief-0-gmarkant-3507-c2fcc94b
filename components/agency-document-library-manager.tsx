@@ -282,6 +282,7 @@ export function AgencyDocumentLibraryManager() {
 
         <div className="border-t border-border/40 pt-3 space-y-2">
           <Input
+            aria-label={`${slot.title}: name for the new version`}
             placeholder="Label for new version"
             value={forms[key]?.label || ""}
             onChange={(e) => setForm(key, { label: e.target.value })}
@@ -307,6 +308,7 @@ export function AgencyDocumentLibraryManager() {
           </div>
           <div className="flex gap-2">
             <Input
+              aria-label={`${slot.title}: web address`}
               placeholder="Or paste URL"
               value={forms[key]?.url || ""}
               onChange={(e) => setForm(key, { url: e.target.value })}

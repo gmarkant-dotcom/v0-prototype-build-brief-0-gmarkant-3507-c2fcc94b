@@ -251,14 +251,14 @@ function StatusTab({ project }: { project: PartnerProject }) {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1">
             <label className="font-mono text-2xs uppercase tracking-wider text-vendor-muted">Workflow Status</label>
-            <select value={workflowStatus} onChange={e => setWorkflowStatus(e.target.value)}
+            <select aria-label="Workflow Status" value={workflowStatus} onChange={e => setWorkflowStatus(e.target.value)}
               className="w-full h-9 px-3 rounded-lg border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground">
               {WORKFLOW_STATUSES.map(s => <option key={s} value={s}>{WORKFLOW_LABEL[s]}</option>)}
             </select>
           </div>
           <div className="space-y-1">
             <label className="font-mono text-2xs uppercase tracking-wider text-vendor-muted">Budget Status</label>
-            <select value={budgetStatus} onChange={e => setBudgetStatus(e.target.value)}
+            <select aria-label="Budget Status" value={budgetStatus} onChange={e => setBudgetStatus(e.target.value)}
               className="w-full h-9 px-3 rounded-lg border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground">
               {BUDGET_STATUSES.map(s => <option key={s} value={s}>{BUDGET_LABEL[s]}</option>)}
             </select>
@@ -274,7 +274,7 @@ function StatusTab({ project }: { project: PartnerProject }) {
         </div>
         <div className="space-y-1">
           <label className="font-mono text-2xs uppercase tracking-wider text-vendor-muted">Notes</label>
-          <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
+          <textarea aria-label="Notes" value={notes} onChange={e => setNotes(e.target.value)} rows={3}
             placeholder="Progress update, blockers, next steps…"
             className="w-full rounded-lg border border-vendor-border bg-vendor-surface px-3 py-2 text-sm text-vendor-foreground placeholder:text-vendor-muted/70 resize-none" />
         </div>
@@ -816,7 +816,7 @@ export default function PartnerProjectsPage() {
         <div className="flex items-center gap-4 flex-wrap">
           <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-vendor-muted/70" />
-            <Input placeholder="Search projects, agencies, or clients..." value={search} onChange={e => setSearch(e.target.value)}
+            <Input aria-label="Search projects, agencies, or clients" placeholder="Search projects, agencies, or clients..." value={search} onChange={e => setSearch(e.target.value)}
               className="pl-10 bg-vendor-surface border-vendor-border text-vendor-foreground placeholder:text-vendor-muted/70" />
           </div>
           <div className="flex items-center gap-2 shrink-0">

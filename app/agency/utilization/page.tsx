@@ -239,7 +239,7 @@ function AgencyUtilizationPageInner({ filterProjectId, skipLayout = false }: { f
   }, [loading, urlProjectId, projects])
 
   const innerContent = (
-    <div className={skipLayout ? "space-y-6" : "p-8 max-w-6xl mx-auto space-y-8"}>
+    <div className={skipLayout ? "space-y-6" : "p-4 md:p-8 max-w-6xl mx-auto space-y-8"}>
       {!skipLayout && (
         <div>
           <h1 className="font-display font-black text-3xl text-foreground tracking-tight">Utilization</h1>
@@ -485,7 +485,7 @@ export default function AgencyUtilizationPage() {
     <Suspense
       fallback={
         <AgencyLayout>
-          <div className="p-8 max-w-6xl mx-auto flex items-center justify-center gap-2 text-foreground-muted py-16">
+          <div className="p-4 md:p-8 max-w-6xl mx-auto flex items-center justify-center gap-2 text-foreground-muted py-16">
             <Loader2 className="w-6 h-6 animate-spin shrink-0" />
             Loading utilization…
           </div>

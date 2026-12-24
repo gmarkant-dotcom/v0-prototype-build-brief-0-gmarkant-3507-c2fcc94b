@@ -319,7 +319,7 @@ export function BidBudgetCategories({
                 </HelpTerm>{" "}
                 (optional)
               </label>
-              <Input
+              <Input aria-label="(optional)"
                 value={entry.note}
                 onChange={(e) => patch(category.key, { note: e.target.value })}
                 disabled={disabled}

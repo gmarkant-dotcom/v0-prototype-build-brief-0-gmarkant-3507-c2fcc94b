@@ -101,7 +101,7 @@ function ContactFormContent() {
             <form onSubmit={onSubmit} className="space-y-4">
               <div>
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Full name</label>
-                <Input
+                <Input aria-label="Full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
@@ -110,7 +110,7 @@ function ContactFormContent() {
               </div>
               <div>
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Work email</label>
-                <Input
+                <Input aria-label="Work email"
                   type="email"
                   value={workEmail}
                   onChange={(e) => setWorkEmail(e.target.value)}
@@ -120,7 +120,7 @@ function ContactFormContent() {
               </div>
               <div>
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Company name</label>
-                <Input
+                <Input aria-label="Company name"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   maxLength={CONTACT_COMPANY_MAX}
@@ -131,7 +131,7 @@ function ContactFormContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Company size</label>
-                  <select
+                  <select aria-label="Company size"
                     value={companySize}
                     onChange={(e) => setCompanySize(e.target.value)}
                     required
@@ -146,7 +146,7 @@ function ContactFormContent() {
                 </div>
                 <div>
                   <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Role</label>
-                  <select
+                  <select aria-label="Role"
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
                     required
@@ -165,7 +165,7 @@ function ContactFormContent() {
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">
                   Which plan are you interested in?
                 </label>
-                <select
+                <select aria-label="Which plan are you interested in?"
                   value={plan}
                   onChange={(e) => setPlan(e.target.value)}
                   className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white text-sm text-gray-900"
@@ -180,7 +180,7 @@ function ContactFormContent() {
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">
                   Message / anything else you&apos;d like to share
                 </label>
-                <Textarea
+                <Textarea aria-label="Message / anything else you&apos;d like to share"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   maxLength={CONTACT_MESSAGE_MAX}

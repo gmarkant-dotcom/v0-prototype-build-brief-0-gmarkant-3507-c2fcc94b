@@ -613,7 +613,7 @@ export default function PartnerDashboardPage() {
                   needsResponseCollapsed && "-rotate-90"
                 )}
               />
-              <h2 className="font-display font-bold text-lg text-vendor-foreground truncate group-hover:text-vendor-foreground/80">
+              <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
                 Needs your response ({queueRows.length})
               </h2>
             </button>
@@ -763,7 +763,7 @@ export default function PartnerDashboardPage() {
                   overdueCollapsed && "-rotate-90"
                 )}
               />
-              <h2 className="font-display font-bold text-lg text-vendor-foreground truncate group-hover:text-vendor-foreground/80">
+              <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
                 Overdue payments ({overdueMilestones.length})
               </h2>
             </button>
@@ -1156,7 +1156,7 @@ export default function PartnerDashboardPage() {
                   activityCollapsed && "-rotate-90"
                 )}
               />
-              <h2 className="font-display font-bold text-lg text-vendor-foreground truncate group-hover:text-vendor-foreground/80">
+              <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
                 Recent Activity ({activityItems.length})
               </h2>
             </button>

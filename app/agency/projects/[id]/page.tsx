@@ -159,7 +159,7 @@ function ProjectDetailContent() {
   }
 
   return (
-    <div className="p-8 max-w-3xl">
+    <div className="p-4 md:p-8 max-w-3xl">
       <div className="flex items-center gap-3 mb-8">
         <Button
           variant="outline"
@@ -180,7 +180,7 @@ function ProjectDetailContent() {
           <Label className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
             Project Name
           </Label>
-          <Input
+          <Input aria-label="Project Name"
             value={form.name ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             className="bg-white/5 border-border text-foreground"
@@ -191,7 +191,7 @@ function ProjectDetailContent() {
           <Label className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
             Client
           </Label>
-          <Input
+          <Input aria-label="Client"
             value={form.client_name ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, client_name: e.target.value }))}
             className="bg-white/5 border-border text-foreground"
@@ -226,7 +226,7 @@ function ProjectDetailContent() {
           <Label className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
             Description
           </Label>
-          <Textarea
+          <Textarea aria-label="Description"
             value={form.description ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             className="bg-white/5 border-border text-foreground min-h-[100px]"
@@ -239,6 +239,7 @@ function ProjectDetailContent() {
             Budget
           </Label>
           <CurrencyInput
+            aria-label="Budget"
             value={form.budget_range ?? ""}
             onChange={(raw) => setForm((f) => ({ ...f, budget_range: raw }))}
             className="bg-white/5 border-border text-foreground"
@@ -251,7 +252,7 @@ function ProjectDetailContent() {
             <Label className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
               Start Date
             </Label>
-            <Input
+            <Input aria-label="Start Date"
               type="date"
               value={toDateInput(form.start_date ?? null)}
               onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value || null }))}
@@ -262,7 +263,7 @@ function ProjectDetailContent() {
             <Label className="font-mono text-xs uppercase tracking-wider text-foreground-muted">
               End Date
             </Label>
-            <Input
+            <Input aria-label="End Date"
               type="date"
               value={toDateInput(form.end_date ?? null)}
               onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value || null }))}

@@ -8,7 +8,7 @@ import { HolographicBlobs } from "./holographic-blobs"
 import { LigamentLogo } from "./ligament-logo"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Mail, Plus } from "lucide-react"
+import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Mail, Plus, Menu, X } from "lucide-react"
 import { SelectedProjectProvider, useSelectedProject, type MasterProject } from "@/contexts/selected-project-context"
 import { PaidUserProvider } from "@/contexts/paid-user-context"
 import { AgencySubscriptionGate } from "@/components/agency-subscription-gate"
@@ -380,6 +380,15 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  // Going to a page closes the phone menu, and so does Escape.
+  useEffect(() => setMenuOpen(false), [pathname])
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false)
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [menuOpen])
   const [projectSelectorOpen, setProjectSelectorOpen] = useState(false)
   const [userName, setUserName] = useState("Lead Agency")
   const [userInitials, setUserInitials] = useState("LA")
@@ -501,8 +510,24 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
     <div className="min-h-screen relative">
       <HolographicBlobs />
 
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 bottom-0 w-[260px] glass border-r border-border z-20 flex flex-col">
+      {/* Sidebar. From 768 px it is always there. Below that it is closed until the menu button in the
+          bar at the top of <main> opens it: `invisible` also takes its links out of the tab order. */}
+      {menuOpen && (
+        <button
+          type="button"
+          aria-label="Close the menu"
+          onClick={() => setMenuOpen(false)}
+          className="md:hidden fixed inset-0 z-[15] bg-black/80"
+        />
+      )}
+      <aside
+        id="agency-menu"
+        aria-label="Menu"
+        className={cn(
+          "fixed left-0 top-0 bottom-0 w-[260px] glass border-r border-border z-20 flex flex-col max-md:bg-background max-md:transition-transform motion-reduce:transition-none",
+          !menuOpen && "max-md:-translate-x-full max-md:invisible"
+        )}
+      >
         {/* Logo */}
         <div className="p-6 border-b border-border">
           {/* THE ONLY STRUCTURAL CHANGE THIS LAYOUT TAKES FOR THE BELL: the logo gains a row
@@ -515,7 +540,17 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
                   sidebar and over the page title. */}
               <LigamentLogo size="sm" variant="primary" />
             </Link>
-            <NotificationBell variant="agency" />
+            <div className="max-md:hidden">
+              <NotificationBell variant="agency" />
+            </div>
+            <button
+              type="button"
+              aria-label="Close the menu"
+              onClick={() => setMenuOpen(false)}
+              className="md:hidden -mt-1 -mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-foreground hover:bg-white/5"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
           <div className="mt-2 font-mono text-2xs text-accent bg-accent/10 px-2 py-1 rounded inline-block">
             Lead Agency
@@ -585,7 +620,7 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
             </Tooltip>
           </div>
 
-          {/* HQ SECTION. Rendered from navSections[0] through the same NavSectionBlock the
+          {/* THE OVERVIEW SECTION. Rendered from navSections[0] through the same NavSectionBlock the
               other sections use, where it used to be a hand-written copy of that markup.
               Keeps its own mb-4 so the spacing above the project selector is unchanged. */}
           <NavSectionBlock section={navSections[0]} pathname={pathname} className="mb-4" />
@@ -844,7 +879,21 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
       </aside>
       
       {/* Main Content */}
-      <main className="ml-[260px] min-h-screen relative z-10">
+      <main className="md:ml-[260px] min-h-screen relative z-10">
+        <div className="md:hidden relative z-30 flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-2">
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="agency-menu"
+            onClick={() => setMenuOpen(true)}
+            className="-ml-2 flex h-11 items-center gap-2 rounded-lg px-3 text-sm text-foreground hover:bg-white/5"
+          >
+            <Menu className="w-5 h-5" />
+            Menu
+          </button>
+          <LigamentLogo size="sm" variant="primary" />
+          <NotificationBell variant="agency" />
+        </div>
         <UsageLimitBanner />
         {children}
       </main>

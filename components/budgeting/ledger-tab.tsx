@@ -279,15 +279,15 @@ export function LedgerTab({ projectId }: { projectId: string }) {
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className={labelClass}>Date</label>
-            <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="bg-background border-border text-foreground [color-scheme:dark]" />
+            <Input aria-label="Date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="bg-background border-border text-foreground [color-scheme:dark]" />
           </div>
           <div>
             <label className={labelClass}>Payee</label>
-            <Input value={form.payee} maxLength={300} onChange={(e) => setForm({ ...form, payee: e.target.value })} className="bg-background border-border text-foreground" />
+            <Input aria-label="Payee" value={form.payee} maxLength={300} onChange={(e) => setForm({ ...form, payee: e.target.value })} className="bg-background border-border text-foreground" />
           </div>
           <div>
             <label className={labelClass}>Amount (a credit is negative)</label>
-            <Input
+            <Input aria-label="Amount (a credit is negative)"
               value={form.amount}
               inputMode="decimal"
               placeholder="0.00"
@@ -297,7 +297,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
           </div>
           <div>
             <label className={labelClass}>Category</label>
-            <select className={`${selectClass} w-full`} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value, lineId: "" })}>
+            <select aria-label="Category" className={`${selectClass} w-full`} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value, lineId: "" })}>
               <option value="">Choose...</option>
               {model.liveCategories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -308,7 +308,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
           </div>
           <div>
             <label className={labelClass}>Line (optional)</label>
-            <select className={`${selectClass} w-full`} value={form.lineId} disabled={!form.categoryId} onChange={(e) => setForm({ ...form, lineId: e.target.value })}>
+            <select aria-label="Line (optional)" className={`${selectClass} w-full`} value={form.lineId} disabled={!form.categoryId} onChange={(e) => setForm({ ...form, lineId: e.target.value })}>
               <option value="">Not on a line</option>
               {linesForCategory(form.categoryId).map((l) => (
                 <option key={l.id} value={l.id}>
@@ -319,7 +319,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
           </div>
           <div>
             <label className={labelClass}>Document</label>
-            <select className={`${selectClass} w-full`} value={form.documentId} onChange={(e) => setForm({ ...form, documentId: e.target.value })}>
+            <select aria-label="Document" className={`${selectClass} w-full`} value={form.documentId} onChange={(e) => setForm({ ...form, documentId: e.target.value })}>
               <option value="">Choose...</option>
               <option value={MANUAL}>Manual entry (no file)</option>
               {model.docs
@@ -460,7 +460,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
         <div className="space-y-3">
           <div>
             <label className={labelClass}>Duplicate of (the entry kept)</label>
-            <select className={`${selectClass} w-full`} value={keepId} onChange={(e) => setKeepId(e.target.value)}>
+            <select aria-label="Duplicate of (the entry kept)" className={`${selectClass} w-full`} value={keepId} onChange={(e) => setKeepId(e.target.value)}>
               <option value="">Not a duplicate (voided for another reason)</option>
               {model.active
                 .filter((x) => x.id !== (dialog?.kind === "void" ? dialog.entry.id : ""))
@@ -473,7 +473,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
           </div>
           <div>
             <label className={labelClass}>Reason (required)</label>
-            <Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
+            <Textarea aria-label="Reason (required)" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
           </div>
         </div>
       </BudgetDialog>
@@ -498,7 +498,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
         <div className="space-y-3">
           <div>
             <label className={labelClass}>Category</label>
-            <select className={`${selectClass} w-full`} value={moveTo.categoryId} onChange={(e) => setMoveTo({ categoryId: e.target.value, lineId: "" })}>
+            <select aria-label="Category" className={`${selectClass} w-full`} value={moveTo.categoryId} onChange={(e) => setMoveTo({ categoryId: e.target.value, lineId: "" })}>
               <option value="">Choose...</option>
               {model.liveCategories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -509,7 +509,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
           </div>
           <div>
             <label className={labelClass}>Line (optional)</label>
-            <select className={`${selectClass} w-full`} value={moveTo.lineId} disabled={!moveTo.categoryId} onChange={(e) => setMoveTo({ ...moveTo, lineId: e.target.value })}>
+            <select aria-label="Line (optional)" className={`${selectClass} w-full`} value={moveTo.lineId} disabled={!moveTo.categoryId} onChange={(e) => setMoveTo({ ...moveTo, lineId: e.target.value })}>
               <option value="">Not on a line</option>
               {linesForCategory(moveTo.categoryId).map((l) => (
                 <option key={l.id} value={l.id}>
@@ -538,7 +538,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
       >
         <div>
           <label className={labelClass}>Reason (required)</label>
-          <Textarea value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
+          <Textarea aria-label="Reason (required)" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} className="bg-background border-border text-foreground" />
         </div>
       </BudgetDialog>
 
@@ -558,7 +558,7 @@ export function LedgerTab({ projectId }: { projectId: string }) {
       >
         <div>
           <label className={labelClass}>Original entry</label>
-          <select className={`${selectClass} w-full`} value={originalId} onChange={(e) => setOriginalId(e.target.value)}>
+          <select aria-label="Original entry" className={`${selectClass} w-full`} value={originalId} onChange={(e) => setOriginalId(e.target.value)}>
             <option value="">Choose...</option>
             {dialog?.kind === "refund"
               ? refundCandidates(dialog.entry).map((x) => (

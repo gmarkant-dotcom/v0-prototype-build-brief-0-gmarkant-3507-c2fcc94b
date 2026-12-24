@@ -330,6 +330,14 @@
   color: var(--accent);
 }
 
+/* On a phone every button is tall enough for a thumb. Words inside a sentence that explain a
+   term (components/help-term.tsx) are inline, so this leaves them alone. */
+@media (pointer: coarse) and (max-width: 767px) {
+  button:not([role='switch']):not([role='checkbox']):not([role='radio']) {
+    min-height: 2.25rem;
+  }
+}
+
 /* Custom scrollbar for dark theme */
 ::-webkit-scrollbar {
   width: 8px;

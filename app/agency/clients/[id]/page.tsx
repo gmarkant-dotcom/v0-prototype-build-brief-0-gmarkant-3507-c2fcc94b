@@ -140,7 +140,7 @@ export default function ClientProfileDetailPage() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-4xl space-y-6">
+      <div className="p-4 md:p-8 max-w-4xl space-y-6">
         <Link
           href="/agency/clients"
           className="inline-flex items-center gap-1 font-mono text-2xs text-foreground-muted transition-colors [@media(hover:hover)]:hover:text-foreground"
@@ -187,7 +187,7 @@ export default function ClientProfileDetailPage() {
                 <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted block mb-1.5">
                   Client name
                 </label>
-                <Input
+                <Input aria-label="Client name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="bg-background border-border text-foreground"
@@ -197,7 +197,7 @@ export default function ClientProfileDetailPage() {
                 <label className="font-mono text-2xs uppercase tracking-wider text-foreground-muted block mb-1.5">
                   Internal notes
                 </label>
-                <Textarea
+                <Textarea aria-label="Internal notes"
                   rows={4}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}

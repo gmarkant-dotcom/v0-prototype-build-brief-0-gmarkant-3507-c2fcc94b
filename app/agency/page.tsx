@@ -1613,7 +1613,7 @@ function AgencyRFPContent() {
   ]
   
   return (
-      <div className="p-8 max-w-5xl">
+      <div className="p-4 md:p-8 max-w-5xl">
         {/* Inline Project Selector */}
         {!isDemo && (
           <InlineProjectSelector
@@ -1828,7 +1828,7 @@ function AgencyRFPContent() {
                       <label className="font-mono text-2xs text-foreground-muted uppercase block">
                         Google Docs or Slides URL
                       </label>
-                      <Input
+                      <Input aria-label="Google Docs or Slides URL"
                         placeholder="https://docs.google.com/document/d/..."
                         value={googleLink}
                         onChange={(e) => { setGoogleLink(e.target.value); setBriefUploadError(null) }}
@@ -1861,7 +1861,7 @@ function AgencyRFPContent() {
                       <label className="font-mono text-2xs text-foreground-muted uppercase block">
                         Paste Brief Content
                       </label>
-                      <Textarea
+                      <Textarea aria-label="Paste Brief Content"
                         placeholder="Paste the client brief content here..."
                         value={pastedContent}
                         onChange={(e) => setPastedContent(e.target.value)}
@@ -1942,7 +1942,7 @@ function AgencyRFPContent() {
                 <label className="font-mono text-2xs text-foreground-muted uppercase block">
                   Optional: Additional brief details
                 </label>
-                <Textarea
+                <Textarea aria-label="Optional: Additional brief details"
                   placeholder="Paste extra requirements or missing text if extraction was incomplete. Appended when you generate."
                   value={briefAugmentText}
                   onChange={(e) => setBriefAugmentText(e.target.value)}
@@ -2706,7 +2706,7 @@ function AgencyRFPContent() {
                       Invite New Partner
                     </label>
                     <div className="space-y-3 p-4 rounded-lg bg-white/5 border border-border">
-                      <Input
+                      <Input aria-label="Invite New Partner"
                         placeholder="Contact name"
                         value={recipientDrafts[item.id]?.name || ""}
                         onChange={(e) =>
@@ -2886,7 +2886,7 @@ function AgencyRFPContent() {
                 <label className="font-mono text-2xs text-foreground-muted uppercase block">
                   Response Deadline
                 </label>
-                <Input
+                <Input aria-label="Response Deadline"
                   type="date"
                   value={responseDeadlineDate}
                   onChange={(e) => setResponseDeadlineDate(e.target.value)}
@@ -2960,7 +2960,7 @@ function AgencyRFPContent() {
                     <label className="font-mono text-2xs text-foreground-muted uppercase block">
                       NDA signing link
                     </label>
-                    <Input
+                    <Input aria-label="NDA signing link"
                       value={ndaSigningLink}
                       onChange={(e) => setNdaSigningLink(e.target.value)}
                       placeholder="https://www.docusign.com/"
@@ -3151,7 +3151,7 @@ class RFPErrorBoundary extends Component<{ children: ReactNode }, { error: Error
   render() {
     if (this.state.error) {
       return (
-        <div className="p-8 max-w-2xl">
+        <div className="p-4 md:p-8 max-w-2xl">
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6">
             <div className="font-display font-bold text-lg text-foreground mb-2">Something went wrong</div>
             <p className="text-sm text-foreground-muted mb-4">

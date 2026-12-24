@@ -242,6 +242,7 @@ export default function PricingPage() {
           <button
             type="button"
             role="switch"
+            aria-label="Show yearly prices"
             aria-checked={cycle === "annual"}
             onClick={() => setCycle((c) => (c === "annual" ? "monthly" : "annual"))}
             className="relative w-12 h-6 rounded-full bg-white/10 border border-white/20 transition-colors shrink-0"

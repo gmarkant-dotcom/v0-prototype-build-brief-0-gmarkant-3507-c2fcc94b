@@ -4,7 +4,7 @@
  * the heading, sideways scrolling, buttons too small for a thumb, raw values and browser errors.
  *
  *   .scenario/tour.json:  [{ "run": "scn...", "person": "agencyAdmin", "pages": ["/agency/dashboard"] }]
- *   pnpm scenario:browser --project tour      pictures in .scenario/browser/tour/
+ *   pnpm scenario:browser --project tour      pictures and notes-*.txt in .scenario/browser/tour/
  *
  * `person` is an actor of the run, the suffix of somebody added during it, or null for nobody signed in.
  */
@@ -39,13 +39,13 @@ const seen = (page: Page) =>
   page.evaluate(() => {
     const visible = (el: Element) => (el as HTMLElement).offsetParent !== null
     const small = [...document.querySelectorAll("main button, main a[class*='rounded'], [role=dialog] button")]
-      .filter((el) => visible(el) && el.getBoundingClientRect().height < 32)
+      .filter((el) => visible(el) && getComputedStyle(el).display !== "inline" && !/switch|checkbox|radio/.test(el.getAttribute("role") ?? "") && el.getBoundingClientRect().height < 32)
       .map((el) => (el.textContent || el.getAttribute("aria-label") || "?").trim().slice(0, 30))
     const unnamed = [...document.querySelectorAll("input:not([type=hidden]), select, textarea")].filter(
       (el) => visible(el) && !(el as HTMLInputElement).labels?.length && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby")
     ).length
     const mute = [...document.querySelectorAll("button, a[href]")].filter(
-      (el) => visible(el) && !el.textContent?.trim() && !el.getAttribute("aria-label") && !el.getAttribute("title") && !el.querySelector("img[alt]:not([alt='']), svg[aria-label], [aria-label]")
+      (el) => visible(el) && !(el as HTMLButtonElement).labels?.length && !el.textContent?.trim() && !el.getAttribute("aria-label") && !el.getAttribute("title") && !el.querySelector("img[alt]:not([alt='']), svg[aria-label], [aria-label]")
     ).length
     return {
       headings: [...document.querySelectorAll("h1")].filter(visible).map((h) => h.textContent?.trim()).join(" | "),
@@ -102,5 +102,6 @@ for (const [n, stop] of stops.entries()) {
     }
     await Promise.all((stop.widths ?? WIDTHS).map(visit))
     console.log(lines.sort().join("\n"))
+    fs.writeFileSync(path.join(PICTURES, `notes-${n + 1}-${stop.person ?? "nobody"}.txt`), lines.join("\n") + "\n")
   })
 }

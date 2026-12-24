@@ -734,7 +734,7 @@ function MagicRfpContent() {
   }
 
   return (
-      <div className="p-8 max-w-3xl">
+      <div className="p-4 md:p-8 max-w-3xl">
         {!isDemo && (
           <InlineProjectSelector
             selectedProject={selectedProject}
@@ -759,7 +759,7 @@ function MagicRfpContent() {
         </div>
 
         {/* Step indicator */}
-        <div className="flex items-center gap-2 mb-8">
+        <div className="flex flex-wrap items-center gap-2 mb-8">
           {([1, 2, 3] as const).map((n) => (
             <div key={n} className="flex items-center gap-2">
               <span
@@ -814,7 +814,7 @@ function MagicRfpContent() {
                   <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
                     Project name
                   </label>
-                  <Input
+                  <Input aria-label="Project name"
                     value={brief.projectName}
                     onChange={(e) => setBrief((prev) => ({ ...prev, projectName: e.target.value }))}
                     placeholder="Q3 Brand Campaign"
@@ -825,7 +825,7 @@ function MagicRfpContent() {
                   <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
                     Client name
                   </label>
-                  <Input
+                  <Input aria-label="Client name"
                     value={brief.clientName}
                     onChange={(e) => setBrief((prev) => ({ ...prev, clientName: e.target.value }))}
                     placeholder="Client Inc."
@@ -857,7 +857,7 @@ function MagicRfpContent() {
                     <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
                       Budget range <span className="text-foreground-muted/60 normal-case">(optional)</span>
                     </label>
-                    <Input
+                    <Input aria-label="Budget range"
                       value={brief.budgetRange}
                       onChange={(e) => setBrief((prev) => ({ ...prev, budgetRange: e.target.value }))}
                       placeholder="$50,000 – $100,000"
@@ -868,7 +868,7 @@ function MagicRfpContent() {
                     <label className="font-mono text-2xs text-foreground-muted uppercase block mb-2">
                       Timeline <span className="text-foreground-muted/60 normal-case">(optional)</span>
                     </label>
-                    <Input
+                    <Input aria-label="Timeline"
                       value={brief.timeline}
                       onChange={(e) => setBrief((prev) => ({ ...prev, timeline: e.target.value }))}
                       placeholder="e.g. Q3 2026, 8 weeks"
@@ -1096,7 +1096,7 @@ function MagicRfpContent() {
                   <label className="font-mono text-2xs text-foreground-muted uppercase block">
                     Response Deadline
                   </label>
-                  <Input
+                  <Input aria-label="Response Deadline"
                     type="date"
                     value={responseDeadlineDate}
                     onChange={(e) => setResponseDeadlineDate(e.target.value)}

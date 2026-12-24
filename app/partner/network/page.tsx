@@ -739,7 +739,7 @@ function AgencyNetworkPageInner() {
         {/* Unified search */}
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-vendor-muted/70" />
-          <Input
+          <Input aria-label="Search agencies by name or location"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search agencies by name or location..."
@@ -1239,7 +1239,7 @@ function AgencyNetworkPageInner() {
               <div className="space-y-4">
                 <div>
                   <label className="font-mono text-2xs text-vendor-muted uppercase tracking-wider block mb-2">Message (Optional)</label>
-                  <Textarea
+                  <Textarea aria-label="Message (Optional)"
                     value={requestMessage}
                     onChange={(e) => setRequestMessage(e.target.value)}
                     placeholder="Introduce yourself and explain why you'd like to join their network..."

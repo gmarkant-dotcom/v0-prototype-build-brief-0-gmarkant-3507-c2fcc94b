@@ -752,7 +752,7 @@ function ActiveEngagementsContent() {
   }, [partners, groupBy, search, currentProject])
 
   return (
-    <div className="p-8 max-w-6xl space-y-6">
+    <div className="p-4 md:p-8 max-w-6xl space-y-6">
       {/* Page header */}
       <div>
         <StageStepMarker step="delivery-performance" />
@@ -787,7 +787,7 @@ function ActiveEngagementsContent() {
           <div className="flex items-center gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground-muted" />
-              <Input placeholder="Search client, vendor, or scope…" value={search} onChange={e => setSearch(e.target.value)}
+              <Input aria-label="Search client, vendor, or scope" placeholder="Search client, vendor, or scope…" value={search} onChange={e => setSearch(e.target.value)}
                 className="pl-9 h-9 bg-white/5 border-border text-foreground placeholder:text-foreground-muted/50 text-sm" />
             </div>
             <div className="flex items-center gap-2 shrink-0">

@@ -70,7 +70,7 @@ function PlanAndAccess() {
   const lapsed = !isPaid && !isDemo && !isAdmin
 
   return (
-    <div className="p-8 max-w-2xl">
+    <div className="p-4 md:p-8 max-w-2xl">
       <p className="font-mono text-2xs uppercase tracking-wider text-foreground-muted mb-2">
         Settings
       </p>

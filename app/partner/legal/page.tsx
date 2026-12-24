@@ -289,12 +289,12 @@ export default function PartnerLegalPage() {
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
           <h2 className="font-display font-bold text-lg text-vendor-foreground mb-6">Entity information</h2>
           
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Legal Entity Name
               </label>
-              <Input
+              <Input aria-label="Legal Entity Name"
                 value={entityInfo.legalName}
                 onChange={(e) => setEntityInfo(prev => ({ ...prev, legalName: e.target.value }))}
                 className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -324,7 +324,7 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 EIN
               </label>
-              <Input
+              <Input aria-label="EIN"
                 value={entityInfo.ein}
                 onChange={(e) => setEntityInfo(prev => ({ ...prev, ein: e.target.value }))}
                 className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -336,18 +336,18 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 State of Incorporation
               </label>
-              <Input
+              <Input aria-label="State of Incorporation"
                 value={entityInfo.stateOfIncorporation}
                 onChange={(e) => setEntityInfo(prev => ({ ...prev, stateOfIncorporation: e.target.value }))}
                 className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
               />
             </div>
             
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Business Address
               </label>
-              <Input
+              <Input aria-label="Business Address"
                 value={entityInfo.address}
                 onChange={(e) => setEntityInfo(prev => ({ ...prev, address: e.target.value }))}
                 className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -425,7 +425,7 @@ export default function PartnerLegalPage() {
 
         {/* Business Criteria: shared header + save action governs both cards below */}
         <div className="space-y-6">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div>
               <h2 className="font-display font-bold text-xl text-vendor-foreground">Business criteria</h2>
               <p className="text-sm text-vendor-muted-strong mt-1">
@@ -474,7 +474,7 @@ export default function PartnerLegalPage() {
                         <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                           Certifying Body
                         </label>
-                        <Input
+                        <Input aria-label="Certifying Body"
                           value={designation.certifying_body || ""}
                           onChange={(e) => updateDesignation(key, { certifying_body: e.target.value || null })}
                           placeholder="e.g. NMSDC, WBENC, NGLCC"
@@ -486,7 +486,7 @@ export default function PartnerLegalPage() {
                         <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                           Certification Number
                         </label>
-                        <Input
+                        <Input aria-label="Certification Number"
                           value={designation.certification_number || ""}
                           onChange={(e) => updateDesignation(key, { certification_number: e.target.value || null })}
                           className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -520,7 +520,7 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Years in Business
               </label>
-              <Input
+              <Input aria-label="Years in Business"
                 type="number"
                 value={businessCriteria.company_facts.years_in_business ?? ""}
                 onChange={(e) => {
@@ -534,7 +534,7 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Union Signatory
               </label>
-              <Input
+              <Input aria-label="Union Signatory"
                 value={businessCriteria.company_facts.union_signatory}
                 onChange={(e) => updateCompanyFacts({ union_signatory: e.target.value })}
                 placeholder="e.g. SAG-AFTRA, IATSE"
@@ -545,7 +545,7 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Sustainability Approach
               </label>
-              <Textarea
+              <Textarea aria-label="Sustainability Approach"
                 value={businessCriteria.company_facts.sustainability_approach}
                 onChange={(e) => updateCompanyFacts({ sustainability_approach: e.target.value })}
                 className="min-h-[90px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -556,7 +556,7 @@ export default function PartnerLegalPage() {
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
                 Workforce Diversity Summary
               </label>
-              <Textarea
+              <Textarea aria-label="Workforce Diversity Summary"
                 value={businessCriteria.company_facts.workforce_diversity_summary}
                 onChange={(e) => updateCompanyFacts({ workforce_diversity_summary: e.target.value })}
                 className="min-h-[90px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
@@ -579,20 +579,22 @@ export default function PartnerLegalPage() {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between gap-4 p-3 rounded-lg bg-vendor-background border border-vendor-border"
+                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 p-3 rounded-lg bg-vendor-background border border-vendor-border"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Checkbox
+                      aria-label={INSURANCE_LABELS[key]}
                       checked={coverage.has_coverage}
                       onCheckedChange={(checked) => updateInsurance(key, { has_coverage: checked === true })}
                       className="border-vendor-border data-[state=checked]:bg-accent data-[state=checked]:border-accent"
                     />
-                    <HelpTerm term={key} theme="light" className="font-display font-bold text-sm text-vendor-foreground truncate">
+                    <HelpTerm term={key} theme="light" className="font-display font-bold text-sm text-vendor-foreground text-left">
                       {INSURANCE_LABELS[key]}
                     </HelpTerm>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <Input
+                      aria-label={`${INSURANCE_LABELS[key]}: your limit`}
                       value={coverage.limit || ""}
                       onChange={(e) => {
                         const value = e.target.value

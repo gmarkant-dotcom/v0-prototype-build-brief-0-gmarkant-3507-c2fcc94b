@@ -582,7 +582,7 @@ export function Stage03OnboardingWorkflow() {
 
   if (isLoadingProjects) {
     return (
-      <div className="p-8 max-w-6xl">
+      <div className="pt-4 md:p-8 max-w-6xl">
         <StageHeader
           step="onboarding"
           title="Onboarding + Ways of Working"
@@ -600,7 +600,7 @@ export function Stage03OnboardingWorkflow() {
   if (!selectedProject) {
     if (projects.length > 0) {
       return (
-        <div className="p-8 max-w-6xl">
+        <div className="pt-4 md:p-8 max-w-6xl">
           <StageHeader
             step="onboarding"
             title="Onboarding + Ways of Working"
@@ -615,7 +615,7 @@ export function Stage03OnboardingWorkflow() {
       )
     }
     return (
-      <div className="p-8 max-w-6xl">
+      <div className="pt-4 md:p-8 max-w-6xl">
         <StageHeader
           step="onboarding"
           title="Onboarding + Ways of Working"
@@ -632,7 +632,7 @@ export function Stage03OnboardingWorkflow() {
   }
 
   return (
-    <div className="p-8 max-w-6xl">
+    <div className="pt-4 md:p-8 max-w-6xl">
       <StageHeader
         step="onboarding"
         title="Onboarding + Ways of Working"
@@ -658,7 +658,7 @@ export function Stage03OnboardingWorkflow() {
             <div className="space-y-2">
               <Label>Vendor</Label>
               <Select value={partnerSelectionKey} onValueChange={setPartnerSelectionKey}>
-                <SelectTrigger className="bg-white/5 border-border">
+                <SelectTrigger aria-label="Vendor" className="w-full min-w-0 bg-white/5 border-border [&>span]:truncate">
                   <SelectValue placeholder="Select vendor" />
                 </SelectTrigger>
                 <SelectContent>
@@ -876,7 +876,7 @@ export function Stage03OnboardingWorkflow() {
                     </Button>
                   </div>
                   {p.source === "url" ? (
-                    <Input
+                    <Input aria-label="Web address"
                       placeholder="https://…"
                       value={p.urlInput}
                       onChange={(e) =>
@@ -958,7 +958,7 @@ export function Stage03OnboardingWorkflow() {
             {kickoffType === "calendly" && (
               <div>
                 <Label className="text-xs font-mono text-foreground-muted">Calendly or scheduling URL</Label>
-                <Input
+                <Input aria-label="Calendly or scheduling URL"
                   value={kickoffUrl}
                   onChange={(e) => setKickoffUrl(e.target.value)}
                   placeholder="https://calendly.com/…"
@@ -978,7 +978,7 @@ export function Stage03OnboardingWorkflow() {
 
           <GlassCard className="p-6 space-y-4">
             <Label className="text-xs font-mono text-foreground-muted">Optional message</Label>
-            <Textarea
+            <Textarea aria-label="Optional message"
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
               className="bg-white/5 border-border min-h-[80px]"
@@ -1033,7 +1033,7 @@ export function Stage03OnboardingWorkflow() {
                   <div className="space-y-2">
                     <label className="font-mono text-2xs uppercase text-foreground-muted">Document URL</label>
                     <div className="flex gap-2">
-                      <input
+                      <input aria-label="Document URL"
                         className="flex-1 rounded-lg border border-border bg-white/5 px-3 py-2 text-sm text-foreground"
                         placeholder="https://…"
                         value={docUrlDraft[selectedPartnerAgreement.id] ?? selectedPartnerAgreement.document_url ?? ""}

@@ -263,7 +263,7 @@ function ResetPasswordContent() {
                     New Password
                   </label>
                   <div className="relative">
-                    <Input
+                    <Input aria-label="New Password"
                       type={showPassword ? "text" : "password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -287,7 +287,7 @@ function ResetPasswordContent() {
                     Confirm Password
                   </label>
                   <div className="relative">
-                    <Input
+                    <Input aria-label="Confirm Password"
                       type={showConfirmPassword ? "text" : "password"}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}

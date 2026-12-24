@@ -1601,7 +1601,7 @@ function PartnerPoolPageInner() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-7xl">
+      <div className="p-4 md:p-8 max-w-7xl">
         {/* The title keeps at least 24rem (basis-96). When that and the buttons do not fit side by
             side, the buttons wrap below it. */}
         <div className="flex flex-wrap items-start justify-between gap-x-6 mb-6">
@@ -1692,7 +1692,7 @@ function PartnerPoolPageInner() {
         <GlassCard className="mb-6">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex-1 min-w-[200px]">
-              <Input
+              <Input aria-label="Search by company, contact, or email"
                 placeholder="Search by company, contact, or email..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -2316,10 +2316,10 @@ function PartnerPoolPageInner() {
                             rather than two competing actions: a shared bordered group with the
                             acronym leading each label, so the differing word is the first thing
                             read rather than the middle one, at roughly half the previous width.
-                            The group does not wrap internally, so they can never stack into
-                            identical-looking twins. */}
+                            The labels are whole words now, so the group wraps where the card is
+                            narrow; it used to run off the left edge of the card. */}
                         {isActive && !bl && (!p.ndaConfirmedAt || !p.msaConfirmedAt) && (
-                          <div className="flex items-center gap-1 flex-nowrap rounded-md border border-border/60 p-0.5">
+                          <div className="flex flex-wrap items-center gap-1 rounded-md border border-border/60 p-0.5">
                             <span className="font-mono text-2xs uppercase tracking-wider text-foreground-muted px-1.5">
                               Confirm
                             </span>
@@ -3195,7 +3195,7 @@ function PartnerPoolPageInner() {
                   <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                     Vendor Email *
                   </label>
-                  <Input
+                  <Input aria-label="Vendor Email"
                     type="email"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
@@ -3208,7 +3208,7 @@ function PartnerPoolPageInner() {
                   <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                     Invitation Message (Optional)
                   </label>
-                  <Textarea
+                  <Textarea aria-label="Invitation Message (Optional)"
                     value={inviteMessage}
                     onChange={(e) => setInviteMessage(e.target.value)}
                     placeholder="We'd love to have you join our vendor network for upcoming projects..."
@@ -3442,7 +3442,7 @@ function AddEditPartnerModal({
                 <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                   Company Name
                 </label>
-                <Input
+                <Input aria-label="Company Name"
                   value={formData.companyName}
                   onChange={(e) => setFormData(prev => ({ ...prev, companyName: e.target.value }))}
                   placeholder="e.g., Studio X Productions"
@@ -3453,7 +3453,7 @@ function AddEditPartnerModal({
                 <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                   Contact Name
                 </label>
-                <Input
+                <Input aria-label="Contact Name"
                   value={formData.contactName}
                   onChange={(e) => setFormData(prev => ({ ...prev, contactName: e.target.value }))}
                   placeholder="e.g., Jamie Rivera"
@@ -3472,7 +3472,7 @@ function AddEditPartnerModal({
                 <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                   Email *
                 </label>
-                <Input
+                <Input aria-label="Email"
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
@@ -3484,7 +3484,7 @@ function AddEditPartnerModal({
                 <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                   Phone
                 </label>
-                <Input
+                <Input aria-label="Phone"
                   value={formData.phone}
                   onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
                   placeholder="(555) 123-4567"
@@ -3495,7 +3495,7 @@ function AddEditPartnerModal({
                 <label className="font-mono text-2xs text-foreground-muted uppercase tracking-wider block mb-2">
                   Website
                 </label>
-                <Input
+                <Input aria-label="Website"
                   value={formData.website}
                   onChange={(e) => setFormData(prev => ({ ...prev, website: e.target.value }))}
                   placeholder="www.vendor.com"

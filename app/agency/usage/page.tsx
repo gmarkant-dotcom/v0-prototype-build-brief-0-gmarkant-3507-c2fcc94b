@@ -98,7 +98,7 @@ export default function AgencyUsagePage() {
 
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-3xl mx-auto space-y-8">
+      <div className="p-4 md:p-8 max-w-3xl mx-auto space-y-8">
         <div>
           <h1 className="font-display font-black text-3xl text-foreground tracking-tight">Usage</h1>
           <p className="text-foreground-muted mt-2 text-sm max-w-2xl">

@@ -182,7 +182,7 @@ export default function DocumentsPage() {
   if (!isDemo) {
     return (
       <AgencyLayout>
-        <div className="p-8 max-w-6xl">
+        <div className="p-4 md:p-8 max-w-6xl">
           <StageHeader
             icon="◈"
             title="Master Documents"
@@ -267,7 +267,7 @@ export default function DocumentsPage() {
   
   return (
     <AgencyLayout>
-      <div className="p-8 max-w-6xl">
+      <div className="p-4 md:p-8 max-w-6xl">
         <StageHeader
           icon="◈"
           title="Master Documents"
@@ -339,7 +339,7 @@ export default function DocumentsPage() {
           </div>
           
           <div className="flex gap-3">
-            <Input
+            <Input aria-label="Search documents"
               placeholder="Search documents..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -709,7 +709,7 @@ export default function DocumentsPage() {
                     Google Docs/Slides Link
                   </label>
                   <div className="flex gap-2">
-                    <Input
+                    <Input aria-label="Google Docs/Slides Link"
                       placeholder="https://docs.google.com/..."
                       value={googleDocLink}
                       onChange={(e) => setGoogleDocLink(e.target.value)}
