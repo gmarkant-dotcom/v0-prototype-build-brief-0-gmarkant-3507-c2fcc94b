@@ -31,7 +31,6 @@ type Milestone = {
   paid_at: string | null
   /** The vendor's own confirmation (migration 128). */
   receipt_confirmed_at: string | null
-  notes: string | null
   partnership_id: string | null
   project_id: string
   project_name: string
@@ -121,7 +120,6 @@ export function PaymentSchedule({ projectId, className }: { projectId?: string; 
                         {overdue ? "Overdue" : STATUS_LABEL[m.status] || m.status}
                       </span>
                     </div>
-                    {m.notes && <p className="text-xs text-vendor-muted mt-1 italic break-words">{m.notes}</p>}
                     {m.paid_at && <p className="font-mono text-2xs text-green-900 mt-1">Marked paid by the agency {formatDate(m.paid_at)}</p>}
                     {m.receipt_confirmed_at && <p className="font-mono text-2xs text-green-900 mt-1">You confirmed receipt {formatDate(m.receipt_confirmed_at)}</p>}
                     {note && <p className="text-xs text-vendor-muted-strong mt-1">{note}</p>}

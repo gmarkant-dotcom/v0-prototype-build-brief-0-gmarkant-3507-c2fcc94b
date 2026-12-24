@@ -27,6 +27,7 @@ import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { statusAfterAward } from '@/lib/project-status'
 import { companyNameOf } from "@/lib/server/company-name"
+import { withRecordNotes, withoutNotes, writeRecordNote } from "@/lib/server/record-notes"
 
 export const dynamic = 'force-dynamic'
 
@@ -81,7 +82,11 @@ export async function GET(
 
     if (error) throw error
 
-    const shapedAssignments = (assignments || []).map((row) => {
+    // The agency's own notes live beside the assignment, where the vendor cannot read them (131).
+    const noted = await withRecordNotes(supabase, 'assignment', (assignments || []) as Record<string, unknown>[])
+    if (noted.error) console.error('[api] assignment notes not read', { projectId, code: noted.error.code })
+
+    const shapedAssignments = noted.rows.map((row) => {
       const record = row as Record<string, unknown>
       const pship = unwrapOne(record.partnership as Record<string, unknown> | Record<string, unknown>[] | null)
       if (!pship) return record
@@ -176,9 +181,6 @@ export async function POST(
       partnership_id: partnershipId,
       status: 'invited',
     }
-    if (notes) {
-      insertPayload.notes = notes
-    }
 
     const { data: assignment, error } = await supabase
       // 079-EMBED: rewritten from `partner:profiles!partnerships_partner_id_fkey(...)`.
@@ -197,6 +199,13 @@ export async function POST(
       .single()
 
     if (error) throw error
+
+    const noteText = typeof notes === 'string' ? notes.trim() : ''
+    if (noteText) {
+      // The assignment stands without its note, so a failure is recorded and the vendor is still told.
+      const { error: noteErr } = await writeRecordNote(supabase, 'assignment', assignment.id, noteText)
+      if (noteErr) console.error('[api] assignment note not saved', { assignmentId: assignment.id, code: noteErr.code })
+    }
 
     // Inviting a vendor does not change the project's status. This used to write 'open', which the
     // database refuses, so a draft project has always stayed a draft until work is awarded.
@@ -395,7 +404,7 @@ export async function PATCH(
         }))
       }
 
-      return NextResponse.json({ assignment: updated })
+      return NextResponse.json({ assignment: withoutNotes(updated) })
     }
 
     if (isAgency) {

@@ -1793,7 +1793,8 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                               </select>
                               <input
                                 className="rounded-lg border border-border bg-white/5 px-3 py-2 text-sm sm:col-span-2 lg:col-span-1"
-                                placeholder="Notes"
+                                placeholder="Private note (the vendor does not see it)"
+                                aria-label="Private note, not shown to the vendor"
                                 value={f.notes}
                                 onChange={(e) =>
                                   setNewMilestone((prev) => ({
@@ -1835,7 +1836,12 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                                   g.milestones.map((m) => (
                                     <tr key={m.id} className="border-b border-border/30 last:border-0">
                                       <td className="py-3 px-3">{m.partner_name || "—"}</td>
-                                      <td className="py-3 px-3 font-medium text-foreground">{m.title}</td>
+                                      <td className="py-3 px-3 font-medium text-foreground">
+                                        {m.title}
+                                        {m.notes && (
+                                          <p className="mt-1 max-w-[280px] break-words text-xs font-normal text-foreground-muted">Private note: {m.notes}</p>
+                                        )}
+                                      </td>
                                       <td className="py-3 px-3 tabular-nums">{formatMoney(m.amount, m.currency)}</td>
                                       <td className="py-3 px-3 font-mono text-xs">{m.due_date}</td>
                                       <td className="py-3 px-3">

@@ -8,6 +8,7 @@ import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { unwrapOne } from "@/lib/org-contact"
 import { readOwnProfile } from "@/lib/own-profile"
+import { withRecordNotes } from "@/lib/server/record-notes"
 
 type VendorContactRow = {
   display_name: string | null
@@ -164,10 +165,11 @@ export async function POST(req: Request) {
     //
     // Renaming the predicate to org_id or lead_org_id instead would have invented a column
     // and kept the bug. See docs/079-rename-execution-report.md, judgment calls.
-    const { data: existingMilestones } = await supabase
+    const { data: existingRows } = await supabase
       .from("payment_milestones")
-      .select("title, amount, currency, due_date, status, notes")
+      .select("id, title, amount, currency, due_date, status, notes")
       .eq("response_id", response_id)
+    const existingMilestones = (await withRecordNotes(supabase, "payment", existingRows ?? [])).rows.map(({ id: _id, ...m }) => m)
 
     // The company by its organization, and the profile of its designated contact. vendor_org_id is
     // not a person's id. A guest bid has no organization, so there is nothing to read.
@@ -205,7 +207,7 @@ export async function POST(req: Request) {
       : "Vendor profile: not available"
 
     const existingBlock =
-      (existingMilestones || []).length > 0
+      existingMilestones.length > 0
         ? JSON.stringify(existingMilestones, null, 2)
         : "None yet for this awarded response."
 

@@ -6,6 +6,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { VENDOR_NAME_SELECT, vendorNameOf } from "@/lib/org-contact"
 import { readPaymentReceipts } from "@/lib/server/payment-receipts"
+import { withRecordNotes, writeRecordNote } from "@/lib/server/record-notes"
 
 export const dynamic = "force-dynamic"
 
@@ -121,6 +122,11 @@ export async function GET() {
         milestoneRows = (data ?? []) as Record<string, unknown>[]
       }
     }
+
+    // The agency's own notes live beside the payment, where the vendor cannot read them (131).
+    const noted = await withRecordNotes(supabase, "payment", milestoneRows)
+    if (noted.error) console.error("[api/agency/msa/milestones] notes not read", noted.error)
+    milestoneRows = noted.rows
 
     // The vendor's own word (128), shown beside the agency's status and never merged into it.
     const receipts = await readPaymentReceipts(supabase, milestoneRows.map((m) => String(m.id)))
@@ -493,7 +499,6 @@ export async function POST(req: Request) {
         currency,
         due_date,
         status: "pending",
-        notes: notes || null,
         partnership_id,
         response_id,
       })
@@ -505,7 +510,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
     }
 
-    return NextResponse.json({ milestone: row }, { headers: noStore })
+    if (notes) {
+      const { error: noteErr } = await writeRecordNote(supabase, "payment", row.id as string, notes)
+      if (noteErr) {
+        // The form holds the payment and its note together: both are saved, or neither.
+        console.error("[api/agency/msa/milestones] POST note", { code: noteErr.code })
+        await supabase.from("payment_milestones").delete().eq("id", row.id as string)
+        return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
+      }
+    }
+
+    return NextResponse.json({ milestone: { ...row, notes: notes || null } }, { headers: noStore })
   } catch (e) {
     console.error("[api/agency/msa/milestones] POST", e)
     return NextResponse.json({ error: "Failed" }, { status: 500, headers: noStore })
@@ -592,7 +607,6 @@ export async function PATCH(req: Request) {
     }
     if (typeof body.currency === "string") updates.currency = body.currency.trim().toUpperCase()
     if (typeof body.due_date === "string") updates.due_date = body.due_date.trim()
-    if (body.notes !== undefined) updates.notes = body.notes === null ? null : String(body.notes).trim()
     if (typeof body.status === "string") {
       const s = body.status.trim().toLowerCase()
       if (!["pending", "invoiced", "paid"].includes(s)) {
@@ -618,6 +632,15 @@ export async function PATCH(req: Request) {
       console.error("[api/agency/msa/milestones] PATCH", error)
       return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
     }
+
+    if (body.notes !== undefined) {
+      const { error: noteErr } = await writeRecordNote(supabase, "payment", id, body.notes === null ? null : String(body.notes))
+      if (noteErr) {
+        console.error("[api/agency/msa/milestones] PATCH note", { code: noteErr.code })
+        return NextResponse.json({ error: "The payment was saved, but the note was not. Please try again." }, { status: 500, headers: noStore })
+      }
+    }
+    const [shown] = (await withRecordNotes(supabase, "payment", [row as Record<string, unknown>])).rows
 
     // The transition, not the requested status: `wasPaid` is the prior value read above, so a
     // re-save of an already-paid milestone is not a mark-paid act.
@@ -695,7 +718,7 @@ export async function PATCH(req: Request) {
       })
     }
 
-    return NextResponse.json({ milestone: row }, { headers: noStore })
+    return NextResponse.json({ milestone: shown }, { headers: noStore })
   } catch (e) {
     console.error("[api/agency/msa/milestones] PATCH", e)
     return NextResponse.json({ error: "Failed" }, { status: 500, headers: noStore })
