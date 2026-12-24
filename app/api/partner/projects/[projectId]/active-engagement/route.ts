@@ -49,15 +49,16 @@ function inboxRow(embed: AwardedResponseRow["partner_rfp_inbox"]): InboxSnippet 
   return Array.isArray(embed) ? embed[0] ?? null : embed
 }
 
-/** All awarded responses for this project + partnership + partner (one row per scope in UI). */
+/**
+ * All awarded responses for this project + partnership (one row per scope in UI). The rows handed in
+ * are already limited to the caller's own companies by the query, so no company is compared here.
+ */
 function responsesForAssignment(
   rows: AwardedResponseRow[],
   projectId: string,
-  partnershipId: string,
-  partnerId: string
+  partnershipId: string
 ): AwardedResponseRow[] {
   const candidates = rows.filter((r) => {
-    if (r.vendor_org_id !== partnerId) return false
     const inbox = inboxRow(r.partner_rfp_inbox)
     if (!inbox || inbox.project_id !== projectId) return false
     if (inbox.partnership_id && inbox.partnership_id !== partnershipId) return false
@@ -290,7 +291,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
       // Never the stored address: files are private, so it opens for nobody. This route checks and streams.
       const onboardingDocuments = docs.map((d) => ({ label: d.label, url: `/api/partner/onboarding/file?documentId=${d.id}` }))
 
-      const forAssignment = responsesForAssignment(responses, projectId, partnershipId, user.id)
+      const forAssignment = responsesForAssignment(responses, projectId, partnershipId)
 
       if (forAssignment.length === 0) {
         engagements.push({

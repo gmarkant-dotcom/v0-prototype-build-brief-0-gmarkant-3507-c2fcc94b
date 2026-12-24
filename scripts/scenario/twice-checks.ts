@@ -99,6 +99,12 @@ const twoClicks: Check = {
     if (packages.length !== 1) problems.push(`two clicks on send documents made ${packages.length} packages`)
     const documents = mails(c, won.person.email, /onboarding/i)
     if (documents !== 1) problems.push(`two clicks on send documents sent ${documents} emails`)
+
+    // The winner's page for this job names the scope and carries the price that was bid.
+    const job = await c.attemptAs(won.person, "GET", `/api/partner/projects/${c.ids.projectA}/active-engagement`)
+    const shown = job.json?.engagements?.[0]
+    if (shown?.scopeItemName !== "Stage lights") problems.push(`the winner's job page names the scope "${shown?.scopeItemName ?? ""}"`)
+    if (!String(shown?.budgetProposal ?? "").includes("5000")) problems.push("the winner's job page does not show the price that was bid")
     return problems.length ? fail(problems.join("; ")) : pass()
   },
 }
