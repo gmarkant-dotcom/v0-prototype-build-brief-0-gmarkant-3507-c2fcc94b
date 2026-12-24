@@ -123,6 +123,7 @@ export default function PartnerProfilePage() {
   
   // Combined disciplines list (default + custom)
   const allDisciplines = [...disciplines, ...customDisciplines]
+  const NOT_CHOSEN = <option value="">Choose one</option>
   
   const addCustomDiscipline = () => {
     if (customDisciplineInput.trim() && !allDisciplines.includes(customDisciplineInput.trim())) {
@@ -140,7 +141,7 @@ export default function PartnerProfilePage() {
     companyWebsite: "",
     companyLinkedin: "",
     type: "",
-    primaryDiscipline: disciplines[0],
+    primaryDiscipline: "",
     bio: "",
     location: "",
     selectedCapabilities: [] as string[],
@@ -263,10 +264,8 @@ export default function PartnerProfilePage() {
         })),
       )
       if (typeof window !== "undefined") {
-        const savedDiscipline = localStorage.getItem("partnerPrimaryDiscipline")
         const savedTeamSize = localStorage.getItem("partnerTeamSize")
         const savedYearFounded = localStorage.getItem("partnerYearFounded")
-        if (savedDiscipline) setFormData((prev) => ({ ...prev, primaryDiscipline: savedDiscipline }))
         if (savedTeamSize) setFormData((prev) => ({ ...prev, teamSize: savedTeamSize }))
         if (savedYearFounded) setFormData((prev) => ({ ...prev, yearFounded: savedYearFounded }))
       }
@@ -558,7 +557,7 @@ export default function PartnerProfilePage() {
             company_website: formData.companyWebsite || null,
             company_linkedin_url: formData.companyLinkedin || null,
             company_logo_url: companyLogoUrl || null,
-            agency_type: formData.primaryDiscipline,
+            agency_type: formData.primaryDiscipline || null,
             bio: formData.bio,
             location: formData.location,
             capabilities: formData.selectedCapabilities,
@@ -575,7 +574,6 @@ export default function PartnerProfilePage() {
         if (result.name) setFormData((prev) => ({ ...prev, companyName: result.name as string }))
       }
       if (typeof window !== "undefined") {
-        localStorage.setItem("partnerPrimaryDiscipline", formData.primaryDiscipline)
         localStorage.setItem("partnerTeamSize", formData.teamSize)
         localStorage.setItem("partnerYearFounded", formData.yearFounded)
       }
@@ -860,6 +858,7 @@ export default function PartnerProfilePage() {
                 onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value }))}
                 className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
               >
+                {NOT_CHOSEN}
                 <option value="production">Production Company</option>
                 <option value="agency">Agency</option>
                 <option value="freelancer">Freelancer / Individual</option>
@@ -908,7 +907,7 @@ export default function PartnerProfilePage() {
                   </Button>
                 </div>
               ) : (
-                <select
+                <select aria-label="Primary Discipline"
                   value={formData.primaryDiscipline}
                   onChange={(e) => {
                     if (e.target.value === "__custom__") {
@@ -919,7 +918,12 @@ export default function PartnerProfilePage() {
                   }}
                   className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
                 >
-                  {allDisciplines.map(d => (
+                  {NOT_CHOSEN}
+                  {/* A saved discipline that is not in the list (added in another browser) is still theirs. */}
+                  {(formData.primaryDiscipline && !allDisciplines.includes(formData.primaryDiscipline)
+                    ? [...allDisciplines, formData.primaryDiscipline]
+                    : allDisciplines
+                  ).map(d => (
                     <option key={d} value={d}>{d}</option>
                   ))}
                   <option value="__custom__">+ Add Custom Discipline</option>
@@ -951,6 +955,7 @@ export default function PartnerProfilePage() {
                   onChange={(e) => setFormData(prev => ({ ...prev, teamSize: e.target.value }))}
                 className="w-full h-10 px-3 rounded-md border border-vendor-border bg-vendor-surface text-sm text-vendor-foreground"
                 >
+                  {NOT_CHOSEN}
                   <option value="1">Solo</option>
                   <option value="2-4">2-4</option>
                   <option value="5-10">5-10</option>
