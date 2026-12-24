@@ -120,7 +120,30 @@ function noTypedSizes() {
   check("screens that type a size", found, [])
 }
 
+/** The bucket of migration 131 takes every photo the screens take, and nothing that can run in a browser. */
+function thePhotoBucket() {
+  const sql = readFileSync("supabase/migrations/131_confidentiality.sql", "utf8")
+  const set = /UPDATE storage\.buckets SET file_size_limit = (\d+), allowed_mime_types = ARRAY\[([^\]]+)\] WHERE id = 'avatars'/.exec(sql)
+  const types = [...(set?.[2] ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const screens = [...new Set(uploadAccept("image").split(",").map((e) => uploadMimeType(file(`a${e}`), "image")))]
+  check("the bucket takes the types the screens take", [...types].sort(), [...screens].sort())
+  check("and every size they take", Number(set?.[1]) >= uploadLimitBytes("image"), true)
+  check("at most 5 MB", Number(set?.[1]), 5 * 1024 * 1024)
+  // Only one place writes to it, and that place looks at the file itself first.
+  const writers: string[] = []
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (/\.tsx?$/.test(name) && !name.endsWith(".test.ts") && /\.storage\b/.test(readFileSync(p, "utf8"))) writers.push(p)
+    }
+  }
+  for (const dir of ["app", "components", "lib"]) walk(dir)
+  check("one place writes photos", writers, ["lib/server/keep-upload.ts"])
+}
+
 theFileItself().then(answers).then(() => {
   noTypedSizes()
+  thePhotoBucket()
   console.log(`upload-rules: ${passed} passed`)
 })
