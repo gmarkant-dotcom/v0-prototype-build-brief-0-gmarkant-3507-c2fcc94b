@@ -53,6 +53,45 @@ const whoIsAsking: Check = {
   },
 }
 
+const DAY = 24 * HOUR
+const linkTime: Check = {
+  id: "guest.link-time",
+  says: "A guest link works until the bid date, for at least 72 hours and at most 90 days; a later date moves the link already sent; the email and the page say the same",
+  check: async (c) => {
+    const problems: string[] = []
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString()
+    const near = (a: string | undefined, wanted: string) => Math.abs(new Date(a ?? 0).getTime() - new Date(wanted).getTime()) < 5 * 60_000
+    const ask = async (email: string, more: Record<string, unknown>) =>
+      c.attempt("agencyAdmin", "POST", "/api/agency/rfp/magic-link", { project_id: c.ids.projectA, vendor_email: email, vendor_name: "Alex Reed", scope_item_name: "Lighting plan", require_terms_disclosure: false, ...more })
+    const expiry = async (token: string) => (await c.find("rfp_magic_tokens", { token }, "expires_at"))[0]?.expires_at as string | undefined
+    const said = (email: string) => mails(c, email, /invited you to bid/).at(-1)?.html?.replace(/<[^>]+>/g, " ") ?? ""
+    const cases: [string, string, string, RegExp][] = [
+      ["time-soon", at(DAY), at(3 * DAY), /works for 72 hours/],
+      ["time-weeks", at(20 * DAY), at(20 * DAY), /works until the bids are due, on /],
+      ["time-far", at(200 * DAY), at(90 * DAY), /works for 90 days/],
+    ]
+    for (const [suffix, deadline, wanted, words] of cases) {
+      const email = c.testAddress(suffix)
+      const res = await ask(email, { response_deadline: deadline })
+      const saved = await expiry(res.json?.token)
+      if (!near(saved, wanted)) problems.push(`${suffix}: it works until ${saved}, not ${wanted}`)
+      if (!near(res.json?.expires_at, saved ?? "")) problems.push(`${suffix}: the agency is told ${res.json?.expires_at}`)
+      const page = await c.attemptAs(null, "GET", `/api/rfp/guest/${res.json?.token}`, undefined, LOG)
+      if (!near(page.json?.token?.expires_at, saved ?? "")) problems.push(`${suffix}: the page is told another time`)
+      if (c.emails() && !words.test(said(email))) problems.push(`${suffix}: the email does not say ${words}`)
+    }
+    // The bid date moves later: sent again with it, the link in the first email is the one that lives longer.
+    const email = c.testAddress("time-moved")
+    const first = await ask(email, { response_deadline: at(5 * DAY) })
+    const moved = await ask(email, { response_deadline: at(30 * DAY) })
+    if (moved.json?.token !== first.json?.token) problems.push("moving the date replaced a link that still worked")
+    if (!near(await expiry(first.json?.token), at(30 * DAY))) problems.push("the link already sent did not follow the date")
+    const again = await ask(email, { resend: true })
+    if (again.json?.token !== first.json?.token || !near(await expiry(first.json?.token), at(30 * DAY))) problems.push("Resend did not follow the same rule")
+    return problems.length ? fail(problems.join("; ")) : pass()
+  },
+}
+
 const oneEditEmailAnHour: Check = {
   id: "guest.edit-emails",
   says: "The agency is emailed about a guest's first bid, then about changes at most once an hour, and two clicks send one bid",
@@ -120,4 +159,4 @@ const guestHearsBack: Check = {
   },
 }
 
-export const GUEST_CHECKS: Check[] = [whoIsAsking, oneEditEmailAnHour, guestHearsBack]
+export const GUEST_CHECKS: Check[] = [whoIsAsking, linkTime, oneEditEmailAnHour, guestHearsBack]

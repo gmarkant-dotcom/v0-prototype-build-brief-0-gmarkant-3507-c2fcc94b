@@ -152,7 +152,7 @@ async function main() {
   const sendAll = async (answers: Array<boolean | "throw">) => {
     const sent: Sent[] = []
     const { value, logs } = await quietly(() =>
-      sendToOrgRecipients(two, (name) => ({ subject: `Hi ${name}`, html: "" }), { cc: "copy@ligament.example" }, async (mail) => {
+      sendToOrgRecipients(two, (name) => ({ subject: `Hi ${name}`, html: "" }), async (mail) => {
         sent.push({ to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}), subject: mail.subject })
         const answer = answers[sent.length - 1]
         if (answer === "throw") throw new Error("ada@north.example")
@@ -162,13 +162,13 @@ async function main() {
     return { accepted: value, sent, logs }
   }
   const ok = await sendAll([true, true])
-  check("one separate email each, the copy once", ok.sent, [
-    { to: "ada@north.example", cc: "copy@ligament.example", subject: "Hi Ada" },
+  check("one separate email each, and a copy to nobody", ok.sent, [
+    { to: "ada@north.example", subject: "Hi Ada" },
     { to: "ben@north.example", subject: "Hi Ben" },
   ])
   check("both accepted", ok.accepted, 2)
   const refused = await sendAll([false, true])
-  check("one refusal does not stop the next, which carries the copy", [refused.accepted, refused.sent[1].cc], [1, "copy@ligament.example"])
+  check("one refusal does not stop the next", [refused.accepted, refused.sent.length], [1, 2])
   const threwSend = await sendAll(["throw", true])
   check("nor does a throw", threwSend.accepted, 1)
   assert.ok(!/@/.test(refused.logs + threwSend.logs), "no address is logged")

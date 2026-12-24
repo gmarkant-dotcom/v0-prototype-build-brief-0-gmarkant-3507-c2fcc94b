@@ -34,8 +34,6 @@ const BY_LINK = "Nell Harrow"
 const HAS_ACCOUNT = "Bramble Hill Sound (test)"
 const SCOPE = "Exhibition stand"
 const HOUR = 60 * 60 * 1000
-/** Copies of bids and decisions go here today. Named so that a copy nobody expects is noticed. */
-const LIGAMENT = "hello@withligament.com"
 const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
 
 /** What the agency keeps to itself. */
@@ -46,6 +44,7 @@ const BIDS = {
   byLink: { words: "Reused aluminium, two people on site (test).", amount: 39470, digits: "39470" },
   hasAccount: { words: "Printed fabric walls, packed flat (test).", amount: 52930, digits: "52930" },
 }
+const INVOICE = { number: "KSB-7713", amount: 12345.67, digits: "12,345.67", note: "First third of the stand (test)." }
 
 /** Everything the story has made so far. */
 type Story = {
@@ -209,7 +208,7 @@ function emailed(c: Ctx, problems: string[], expected: [to: string, subject: Reg
   for (const [to, subject] of left) problems.push(`${labelOf(to)} was not emailed ${subject}`)
 }
 
-const VENDOR_SIDE = ["/api/partner/rfps", "/api/partner/rfps/bids", "/api/partner/projects", "/api/partner/payments", "/api/partner/onboarding-packages", "/api/notifications"]
+const VENDOR_SIDE = ["/api/partner/rfps", "/api/partner/rfps/bids", "/api/partner/projects", "/api/partner/payments", "/api/partner/invoices", "/api/partner/onboarding-packages", "/api/notifications"]
 const AGENCY_SIDE = ["/api/projects", "/api/agency/rfp-responses", "/api/agency/msa/milestones", "/api/agency/dashboard", "/api/agency/clients", "/api/notifications"]
 
 /** Reads everything each person's pages are given and looks for what is not theirs. */
@@ -226,10 +225,10 @@ async function nobodyElseSees(c: Ctx, problems: string[]): Promise<void> {
   const guest = [guestAddress, BIDS.byLink.words, BIDS.byLink.digits]
   const jobs: Promise<void>[] = []
   // The vendor who has the work learns whose it is: the rule of migration 126, not of the request.
-  if (story.byEmail) jobs.push(look(story.byEmail, VENDOR_SIDE, [...(story.assignment ? PRIVATE_FIGURES : agencyOnly), ...guest, HAS_ACCOUNT, BIDS.hasAccount.words, BIDS.hasAccount.digits]))
-  if (story.hasAccount) jobs.push(look(story.hasAccount, VENDOR_SIDE, [...agencyOnly, ...guest, BY_EMAIL, BIDS.byEmail.words, BIDS.byEmail.digits]))
+  if (story.byEmail) jobs.push(look(story.byEmail, VENDOR_SIDE, [...(story.assignment ? PRIVATE_FIGURES : agencyOnly), ...guest, HAS_ACCOUNT, BIDS.hasAccount.words, BIDS.hasAccount.digits, STAND_COSTS]))
+  if (story.hasAccount) jobs.push(look(story.hasAccount, VENDOR_SIDE, [...agencyOnly, ...guest, BY_EMAIL, BIDS.byEmail.words, BIDS.byEmail.digits, INVOICE.number, INVOICE.note]))
   // The other agency is approved, so its pages answer; it shares nothing with the first one yet.
-  if (story.other && story.project) jobs.push(look(story.other, AGENCY_SIDE, [CLIENT, story.projectName!, story.project, ...Object.values(BIDS).map((b) => b.words), HAS_ACCOUNT, BY_EMAIL]))
+  if (story.other && story.project) jobs.push(look(story.other, AGENCY_SIDE, [CLIENT, story.projectName!, story.project, ...Object.values(BIDS).map((b) => b.words), HAS_ACCOUNT, BY_EMAIL, INVOICE.number]))
   await Promise.all(jobs)
 }
 
@@ -410,8 +409,8 @@ const theyBid = step("three-bid", "All three send a bid with a file, ask nothing
   const again = await go(c, null, "GET", `/api/rfp/guest/${guest.token}`)
   if (again.json?.status !== "submitted" || !again.text.includes(BIDS.byLink.words)) problems.push("opened again, the guest's link does not show the bid")
   await after(c, problems, [
-    [agency.email, new RegExp(`Kestrel.*bid`, "i")], [LIGAMENT, /Kestrel.*bid/i],
-    [agency.email, new RegExp(`Bramble.*bid`, "i")], [LIGAMENT, /Bramble.*bid/i],
+    [agency.email, new RegExp(`Kestrel.*bid`, "i")],
+    [agency.email, new RegExp(`Bramble.*bid`, "i")],
     [agency.email, new RegExp(`${BY_LINK}.*bid`, "i")], [guest.email, /bid/i], [agency.email, new RegExp(`${BY_LINK} was added to your vendor pool`)],
   ])
 })
@@ -468,9 +467,9 @@ const theAgencyDecides = step("award-one-decline-two", "One is awarded and two a
   story.assignment = (await c.find("project_assignments", { project_id: had("project"), partnership_id: link?.id ?? "" }, "id"))[0]?.id
   if (!story.partnership || !story.assignment) problems.push("the award left no job behind")
   await after(c, problems, [
-    [winner.email, /award/i], [LIGAMENT, /award/i],
-    [loser.email, /update on your bid/i], [LIGAMENT, /update on your bid/i],
-    [guest.email, /update on your bid/i], [LIGAMENT, /update on your bid/i],
+    [winner.email, /award/i],
+    [loser.email, /update on your bid/i],
+    [guest.email, /update on your bid/i],
   ])
 })
 
@@ -513,6 +512,53 @@ const delivery = step("delivery-updates", "The winner reports a problem and then
   const at = await open(c, agency, button(c, agency.email, /status update/i))
   if (at.status !== 200 || !at.path.startsWith("/agency")) problems.push(`the agency's button opens ${hide(at.path)}`)
   await after(c, problems, [[agency.email, /status update/i], [winner.email, /has been reviewed/i], [agency.email, /status update/i]])
+})
+
+/** Where the agency files the invoice. The vendor is never told. */
+const STAND_COSTS = "Stand costs (test)"
+
+const invoice = step("invoice-and-acceptance", "The winner finds where to send an invoice and sends it; the agency gets from its email to the file, accepts it once, and the budget has it; the winner hears", async (c, problems) => {
+  const [agency, winner, loser, project] = [had("agency"), had("byEmail"), had("hasAccount"), had("project")]
+  if ((await go(c, winner, "GET", "/partner/payments")).status !== 200) problems.push("the invoices page does not open")
+  type Mine = { projects: { projectId: string; partnershipId: string; projectName: string; agencyName: string }[]; invoices: { id: string; status: string }[] }
+  const mine = async (who: Actor) => (await must(c, "the list of invoices", who, "GET", "/api/partner/invoices")).json as Mine
+  const work = (await mine(winner)).projects
+  if (work.length !== 1 || work[0].projectId !== project || work[0].agencyName !== AGENCY) problems.push(`the winner may invoice ${work.map((w) => `${w.projectName} for ${w.agencyName}`).join() || "nothing"}`)
+  if ((await mine(loser)).projects.length) problems.push("the declined vendor may invoice something")
+
+  const sendId = crypto.randomUUID()
+  const send = () => {
+    const form = new FormData()
+    form.append("file", new Blob([PDF.replace("Catalog", "Catalog/Lang(en)")], { type: "application/pdf" }), `invoice-${c.runId}.pdf`)
+    const fields = { sendId, projectId: project, partnershipId: had("partnership"), amount: INVOICE.digits, invoiceNumber: INVOICE.number, invoiceDate: new Date().toISOString().slice(0, 10), note: INVOICE.note }
+    for (const [k, v] of Object.entries(fields)) form.append(k, v)
+    return go(c, winner, "POST", "/api/partner/invoices", form)
+  }
+  const both = await Promise.all([send(), send()])
+  const id = both[0].json?.invoiceId as string | undefined
+  if (!id || both.some((r) => !r.ok || r.json?.invoiceId !== id)) throw new Error(`two clicks on send answered ${both.map((r) => `${r.status} ${says(r)}`).join(" and ")}`)
+
+  const at = await open(c, agency, button(c, agency.email, /sent an invoice for/i))
+  if (at.status !== 200 || !at.path.startsWith(`/agency/budgeting/${project}`)) problems.push(`the agency's button opens ${hide(at.path)} (${at.status})`)
+  const list = `/api/agency/budget/projects/${project}/invoices`
+  const waiting = await must(c, "the agency's list of invoices", agency, "GET", list)
+  if (waiting.json?.waitingCount !== 1 || !waiting.text.includes(BY_EMAIL)) problems.push("the agency does not see one invoice waiting, by name")
+  if (!(await opensFile(c, agency, `${list}/${id}/file`))) problems.push("the agency cannot open the file")
+  if (!(await opensFile(c, winner, `/api/partner/invoices/${id}/file`))) problems.push("the winner cannot open their own file")
+  if (await opensFile(c, loser, `/api/partner/invoices/${id}/file`)) problems.push("the declined vendor opens the file")
+  if (await opensFile(c, had("other"), `${list}/${id}/file`)) problems.push("another agency opens the file")
+
+  const category = await must(c, "a budget category", agency, "POST", `/api/agency/budget/projects/${project}/chart`, { action: "add", name: STAND_COSTS, feeOrCost: "cost" })
+  const categoryId = category.json?.category?.id ?? (await c.find("budget_project_categories", { project_id: project, name: STAND_COSTS }, "id"))[0]?.id
+  const accept = () => go(c, agency, "POST", `${list}/${id}/decision`, { action: "accept", categoryId, budgetLineId: null, amount: String(INVOICE.amount) })
+  const accepted = await Promise.all([accept(), accept()])
+  if (accepted.some((r) => !r.ok)) problems.push(`accepting it twice at once answered ${accepted.map((r) => `${r.status} ${says(r)}`).join(" and ")}`)
+  const entries = await c.find("ledger_entries", { project_id: project }, "amount, review_state")
+  if (entries.length !== 1 || Number(entries[0].amount) !== INVOICE.amount || entries[0].review_state !== "accepted") problems.push(`the budget has ${entries.length} entries`)
+  if ((await mine(winner)).invoices.map((i) => i.status).join() !== "accepted") problems.push("the winner does not see it as accepted")
+  const back = await open(c, winner, button(c, winner.email, /accepted your invoice/i))
+  if (back.status !== 200 || !back.path.startsWith(`/partner/projects/${project}`)) problems.push(`the winner's button opens ${hide(back.path)} (${back.status})`)
+  await after(c, problems, [[agency.email, /sent an invoice for/i], [winner.email, /accepted your invoice/i]])
 })
 
 const payment = step("payment-and-receipt", "The agency records a payment and marks it paid; the winner sees it by project and amount, confirms it, and the agency sees the confirmation", async (c, problems) => {
@@ -769,6 +815,7 @@ export const STRANGER_CHECKS: Check[] = [
   theAgencyDecides,
   onboarding,
   delivery,
+  invoice,
   payment,
   closes,
   otherAddress,

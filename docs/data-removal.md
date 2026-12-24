@@ -100,7 +100,7 @@ which table it names, and look there. Do not switch the rule off.
 | Place | What it holds | What to do |
 |---|---|---|
 | Resend | Every email sent, with addresses | Dashboard. Check how long it keeps them |
-| Your mailbox, hello@withligament.com | Copies of bids and decisions, and contact messages | Search for the company and delete |
+| Your mailbox, hello@withligament.com | Contact messages and new sign-ups. Until December 2026 also copies of bids and decisions | Search for the company and delete |
 | Sentry | Error reports. Since December 2026 without names, addresses or guest links. Older reports may hold them | Search for the address and the company name |
 | Anthropic | Text sent for artificial intelligence (AI) features | Check your agreement for how long it is kept |
 | Vercel | Server log lines, some with addresses in older versions | They expire on their own. Check your plan |

@@ -701,13 +701,11 @@ export function orgRecipientName(recipient: OrgRecipient): string {
 
 /**
  * One separate email per recipient, so nobody sees a colleague's address. Resolves to how many
- * Resend accepted, and never throws. `cc` goes on the first ACCEPTED email only: the copy is of the
- * event, not of each person told.
+ * Resend accepted, and never throws. Nobody else gets a copy, Ligament included (owner, December 2026).
  */
 export async function sendToOrgRecipients(
   recipients: OrgRecipient[],
   build: (recipientName: string) => { subject: string; html: string; text?: string },
-  options: { cc?: string } = {},
   send: typeof sendTransactionalEmail = sendTransactionalEmail
 ): Promise<number> {
   let accepted = 0
@@ -715,7 +713,6 @@ export async function sendToOrgRecipients(
     try {
       const sent = await send({
         to: recipient.email,
-        ...(options.cc && accepted === 0 ? { cc: options.cc } : {}),
         ...build(orgRecipientName(recipient)),
       })
       if (sent) accepted += 1

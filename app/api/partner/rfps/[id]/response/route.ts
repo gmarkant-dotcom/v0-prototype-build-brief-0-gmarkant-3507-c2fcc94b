@@ -525,8 +525,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             budgetSummary: formatBudgetForDisplay(budget_proposal),
             timelineSummary: formatTimelineForDisplay(timeline_proposal),
             isRevision,
-          }),
-        { cc: "hello@withligament.com" }
+          })
       )
       try {
         await notifyBidSubmitted(supabase, inbox.lead_org_id, partner_display_name, scopeItemName, saved.id, isRevision, emailAgency)

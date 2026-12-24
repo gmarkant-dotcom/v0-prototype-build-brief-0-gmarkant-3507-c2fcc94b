@@ -113,7 +113,7 @@ checks one after another, because each leaves something for the next.
 
 **`pnpm scenario:stranger`** (the same as `smoke --only stranger`) is a scenario of its own. Nobody is prepared for
 it: an agency and its vendors sign up, the agency meets the wall, is approved, and gets to a paid and closed
-project, through the app's routes and the buttons in the captured emails. After every step it compares who
+project, with one invoice sent and accepted on the way, through the app's routes and the buttons in the captured emails. After every step it compares who
 was emailed with who should have been, and looks for anything on the other people's pages that is not theirs.
 Then come the side paths: another address, a second browser, a link used twice, expired, withdrawn, sent
 again, two agencies, a file too large, two clicks, and a colleague. It stops at once if a company in it has
@@ -143,9 +143,9 @@ pixels wide, saved in `.scenario/browser/tour/`, for a person to look at).
 
 Test accounts get addresses like `qa+<run id>-vendor1@example.com`, built from
 `SCENARIO_TEST_EMAIL_BASE`, and every one must match `SCENARIO_EMAIL_ALLOW` or the run does not
-start. Any email the app tries to send to an address on neither list stops the run. The app copies
-`hello@withligament.com` on bid, shortlist and award emails; until you list it in
-`SCENARIO_EMAIL_CAPTURE_ONLY` (kept in the captured copy, never sent to), the run stops at `bids`.
+start. Any email the app tries to send to an address on neither list stops the run. Contact messages
+go to `hello@withligament.com`; it belongs in `SCENARIO_EMAIL_CAPTURE_ONLY` (kept in the captured copy,
+never sent to). Nothing about a bid or a decision may go there.
 
 The server also plays the collector of error reports, on its own port plus 40000, so that nothing is
 reported to the real one. What the app would have reported is in `.scenario/capture/reports.jsonl`.

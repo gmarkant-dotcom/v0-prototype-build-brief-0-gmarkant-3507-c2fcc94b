@@ -963,8 +963,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             ctaUrl: `${baseUrl}${bidder.path}`,
           }
           return { subject: feedbackSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
-        },
-        { cc: "hello@withligament.com" }
+        }
       )
 
       // Milestone: bid.feedback. The single clearest case for attribution in the product -
@@ -1112,8 +1111,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             ctaUrl: `${baseUrl}${bidder.isGuest && bidder.recipients[0] ? guestSignUpPath(bidder.recipients[0].email, "/partner/projects") : awardedProjectPath}`,
           }
           return { subject: awardSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
-        },
-        { cc: "hello@withligament.com" }
+        }
       )
 
       if (existing.vendor_org_id) {
@@ -1244,8 +1242,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             ctaUrl: `${baseUrl}${bidder.path}`,
           }
           return { subject: declineSubject, html: buildBrandedEmailHtml(mail), text: buildBrandedEmailText(mail) }
-        },
-        { cc: "hello@withligament.com" }
+        }
       )
 
       // Milestone: bid.decline. Vendor visible by whitelist. The decline reason is
