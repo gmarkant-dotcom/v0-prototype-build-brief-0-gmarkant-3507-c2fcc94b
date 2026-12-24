@@ -20,6 +20,8 @@ type Message = {
   interested_product: string
   company_name?: string | null
   message?: string | null
+  handled_at?: string | null
+  handled_by_name?: string | null
 }
 
 const given = (text: string | null | undefined) => (text && text !== "Not provided" ? text : null)
@@ -29,6 +31,28 @@ export default function AdminMessagesPage() {
   const [more, setMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [canMark, setCanMark] = useState(false)
+  const [marking, setMarking] = useState<string | null>(null)
+  const [markError, setMarkError] = useState<{ id: string; text: string } | null>(null)
+
+  const mark = async (id: string, handled: boolean) => {
+    setMarking(id)
+    setMarkError(null)
+    try {
+      const res = await fetch("/api/admin/messages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, handled }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "")
+      setMessages((seen) => (seen ?? []).map((m) => (m.id === id ? { ...m, handled_at: data.handled_at, handled_by_name: data.handled_by_name } : m)))
+    } catch (e) {
+      setMarkError({ id, text: sayError(e, "The mark was not saved") })
+    } finally {
+      setMarking(null)
+    }
+  }
 
   const load = useCallback(async (before?: string) => {
     setLoading(true)
@@ -39,6 +63,7 @@ export default function AdminMessagesPage() {
       if (!res.ok || !Array.isArray(data.messages)) throw new Error(data.error || "")
       setMessages((seen) => (before ? [...(seen ?? []), ...data.messages] : data.messages))
       setMore(data.more === true)
+      setCanMark(data.can_mark === true)
     } catch (e) {
       setError(sayError(e, "Failed to load the messages"))
     } finally {
@@ -57,8 +82,10 @@ export default function AdminMessagesPage() {
         <h1 className="font-display font-bold text-3xl text-white mb-2">Messages</h1>
         <p className="text-white/70 mb-2">What people wrote through the contact form and the help entry, newest first.</p>
         <p className="text-white/70 text-sm mb-8">
-          Each one is also emailed to hello@withligament.com. This page cannot tell you whether that email arrived, or whether somebody has
-          already answered. Look for it in the mailbox before you reply.
+          Each one is also emailed to hello@withligament.com. This page cannot tell you whether that email arrived.{" "}
+          {canMark
+            ? "Mark a message as handled when you have answered it, so nobody answers twice."
+            : "It cannot tell you whether somebody has already answered either. Look for it in the mailbox before you reply."}
         </p>
 
         {error && (
@@ -94,6 +121,29 @@ export default function AdminMessagesPage() {
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+              {canMark && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3 text-sm">
+                  {m.handled_at && (
+                    <span className="text-white/80">
+                      Handled{m.handled_by_name ? ` by ${m.handled_by_name}` : ""} on {formatDateTime(m.handled_at)}
+                    </span>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={marking === m.id}
+                    className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+                    onClick={() => void mark(m.id, !m.handled_at)}
+                  >
+                    {m.handled_at ? "Mark as not handled" : "Mark as handled"}
+                  </Button>
+                  {markError?.id === m.id && (
+                    <span role="alert" className="text-red-200">
+                      {markError.text}
+                    </span>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>

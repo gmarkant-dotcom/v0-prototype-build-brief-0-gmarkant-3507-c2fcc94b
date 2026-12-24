@@ -69,7 +69,7 @@ const contactMessageIsSeen: Check = {
       if (!sent.ok) return fail(`sending answered ${sent.status}: ${sent.json?.error ?? ""}`)
       const problems: string[] = []
       const list = await c.attemptAs(admin, "GET", "/api/admin/messages")
-      const found = ((list.json?.messages as { message: string | null; interested_product: string }[]) ?? []).find((m) => m.message === words)
+      const found = ((list.json?.messages as { id: string; message: string | null; interested_product: string }[]) ?? []).find((m) => m.message === words)
       if (!found) problems.push(`the administrator does not see it (${list.status})`)
       if (found && found.interested_product !== "help") problems.push("it is not marked as help")
       for (const [who, status] of [
@@ -78,6 +78,17 @@ const contactMessageIsSeen: Check = {
         ["nobody signed in", (await c.attemptAs(null, "GET", "/api/admin/messages")).status],
       ] as const)
         if (status !== 401 && status !== 403) problems.push(`${who} got ${status}`)
+      // The handled mark: administrators only. Before migration 131 the answer is "not enabled yet".
+      if (found) {
+        const mark = { id: found.id, handled: true }
+        for (const [who, status] of [
+          ["an agency", (await c.attempt("agencyAdmin", "PATCH", "/api/admin/messages", mark)).status],
+          ["nobody signed in", (await c.attemptAs(null, "PATCH", "/api/admin/messages", mark)).status],
+        ] as const)
+          if (status !== 401 && status !== 403) problems.push(`${who} marking it got ${status}`)
+        const marked = await c.attemptAs(admin, "PATCH", "/api/admin/messages", mark)
+        if (list.json?.can_mark === true ? !marked.ok || !marked.json?.handled_at : marked.status !== 503) problems.push(`marking it as handled answered ${marked.status}`)
+      }
       return problems.length ? fail(problems.join("; ")) : pass()
     } finally {
       // The row belongs to no company, so clean would not find it.
