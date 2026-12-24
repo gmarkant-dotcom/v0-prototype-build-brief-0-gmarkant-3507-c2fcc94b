@@ -340,7 +340,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const { data: existing, error: existingErr } = await supabase
       .from("partner_rfp_responses")
-      .select("id, status, vendor_org_id, attachments")
+      .select("id, status, vendor_org_id, attachments, updated_at, proposal_text, budget_proposal, timeline_proposal")
       .eq("inbox_item_id", inboxId)
       .in("vendor_org_id", callerOrgIds)
       .maybeSingle()
@@ -389,6 +389,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
               .update(attemptRow)
               .eq("id", existing.id)
               .eq("status", existing.status as string)
+              // And only the bid as it was read: of two changes at the same moment, the second finds no row.
+              .eq("updated_at", existing.updated_at as string)
               .select(columns)
               .single()
           ),
@@ -428,21 +430,38 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           .eq("id", inboxId)
       }
 
-      const { data: latestVersion } = await supabase
-        .from("partner_rfp_response_versions")
-        .select("version_number, created_at, proposal_text, budget_proposal, timeline_proposal, attachments")
-        .eq("response_id", saved.id)
-        .order("version_number", { ascending: false })
-        .limit(1)
-        .maybeSingle()
+      const readLatestVersion = async () => {
+        const { data } = await supabase
+          .from("partner_rfp_response_versions")
+          .select("version_number, created_at, proposal_text, budget_proposal, timeline_proposal, attachments")
+          .eq("response_id", saved.id)
+          .order("version_number", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        return data
+      }
+      const isThisBid = (kept: { proposal_text?: unknown; budget_proposal?: unknown; timeline_proposal?: unknown; attachments?: unknown }) =>
+        kept.proposal_text === proposal_text &&
+        kept.budget_proposal === budget_proposal &&
+        kept.timeline_proposal === timeline_proposal &&
+        JSON.stringify(normalizeAttachments(kept.attachments)) === JSON.stringify(attachments)
+      let latestVersion = await readLatestVersion()
+      // This very bid was already saved a moment ago: the other of two clicks is still recording its version.
+      // It is given three seconds. If it never does, this click records it, so no bid is left without one.
+      const otherClickIsSaving =
+        existing &&
+        existing.status !== "draft" &&
+        Math.abs(Date.now() - new Date(existing.updated_at as string).getTime()) < 60_000 &&
+        isThisBid(existing)
+      for (let i = 0; otherClickIsSaving && i < 12 && !(latestVersion && isThisBid(latestVersion)); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 250))
+        latestVersion = await readLatestVersion()
+      }
       // The same bid sent again within a minute is one bid: no second version, email or notification.
       const repeated =
         latestVersion &&
         Date.now() - new Date(latestVersion.created_at as string).getTime() < 60_000 &&
-        latestVersion.proposal_text === proposal_text &&
-        latestVersion.budget_proposal === budget_proposal &&
-        latestVersion.timeline_proposal === timeline_proposal &&
-        JSON.stringify(normalizeAttachments(latestVersion.attachments)) === JSON.stringify(attachments)
+        isThisBid(latestVersion)
       if (repeated) return NextResponse.json({ response: saved })
       const nextVersion = Number(latestVersion?.version_number || 0) + 1
       const versionInsertPayload = {
