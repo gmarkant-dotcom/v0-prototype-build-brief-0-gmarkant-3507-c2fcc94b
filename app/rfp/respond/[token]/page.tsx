@@ -335,6 +335,11 @@ export default function GuestRfpRespondPage() {
         return
       }
       setPayload(data)
+      // Whoever comes back after the agency has answered came for the answer.
+      const answer = data.status === "submitted" ? data.response : null
+      if (answer?.agency_feedback || ["awarded", "declined"].includes(answer?.status ?? "")) {
+        setActiveTab((now) => (now === "rfp-details" ? "status" : now))
+      }
     } catch {
       setLoadError("error")
     } finally {
@@ -903,7 +908,7 @@ export default function GuestRfpRespondPage() {
         {/* F2: response_deadline is absent on tokens minted before migration 074 applies -
             renders nothing rather than a fake/omitted deadline, matching the honest-empty-state
             rule everywhere else this value is shown. */}
-        {responseDeadlineLabel && (
+        {responseDeadlineLabel && !(hasSubmittedBid && ["awarded", "declined"].includes(response?.status ?? "")) && (
           <div
             className={cn(
               "rounded-lg border px-3 py-2 text-sm font-mono inline-flex items-center gap-2",

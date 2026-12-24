@@ -211,7 +211,8 @@ export default function PartnerOnboardingPage() {
   const onboardingPackets = isDemo ? demoOnboardingPackets : []
   const [packets, setPackets] = useState(onboardingPackets)
   const [apiPackages, setApiPackages] = useState<ApiOnboardingPackage[]>([])
-  const [apiLoading, setApiLoading] = useState(false)
+  // Loading from the first moment: "No documents to review" is only true once we have looked.
+  const [apiLoading, setApiLoading] = useState(!isDemo)
   const [apiError, setApiError] = useState<string | null>(null)
   const [selectedApiId, setSelectedApiId] = useState<string | null>(null)
   const [markingReviewed, setMarkingReviewed] = useState(false)

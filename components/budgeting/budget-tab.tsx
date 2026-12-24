@@ -610,7 +610,8 @@ function CategoryCard({
         </div>
       </header>
       {lineMath ? (
-        <div className="overflow-x-auto">
+        // relative: the hidden button names inside are positioned, and would widen the whole page on a phone.
+        <div className="relative overflow-x-auto">
           <div className={`${lineKind ? "min-w-[50rem]" : "min-w-[44rem]"} divide-y divide-border`}>
             {lines.length === 0 ? <p className="px-4 py-3 text-sm text-foreground-muted">No lines yet.</p> : null}
             {lines.length > 0 ? (

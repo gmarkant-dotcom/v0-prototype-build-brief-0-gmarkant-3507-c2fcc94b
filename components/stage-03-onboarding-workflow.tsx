@@ -654,7 +654,7 @@ export function Stage03OnboardingWorkflow() {
       ) : (
         <div className="space-y-6 mt-6">
           <GlassCard className="p-6 space-y-4">
-            <GlassCardHeader title="Vendor" description="One package per send - pick the vendor (assignment or awarded bid)." />
+            <GlassCardHeader title="Vendor" description="Choose who this package is for. Vendors you have awarded work to on this project are listed." />
             <div className="space-y-2">
               <Label>Vendor</Label>
               <Select value={partnerSelectionKey} onValueChange={setPartnerSelectionKey}>
@@ -767,7 +767,7 @@ export function Stage03OnboardingWorkflow() {
               description="Include key templates from your library in this package."
             />
             {templateDocs.length === 0 ? (
-              <p className="text-sm text-foreground-muted font-mono">No template rows in library yet.</p>
+              <p className="text-sm text-foreground-muted font-mono">No templates in your library yet. Add them under Master Documents.</p>
             ) : (
               <div className="space-y-2">
                 {templateDocs.map((d) => {
@@ -800,7 +800,7 @@ export function Stage03OnboardingWorkflow() {
           <GlassCard className="p-6 space-y-4">
             <GlassCardHeader
               title="Project documents"
-              description="Up to 10 items - paste a link or upload PDF/DOCX (same pattern as vendor bid attachments)."
+              description="Up to 10 items. Paste a link, or upload a PDF or Word file."
             />
             <div className="flex justify-end">
               <Button

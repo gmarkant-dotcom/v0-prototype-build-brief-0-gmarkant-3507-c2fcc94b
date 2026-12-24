@@ -250,7 +250,7 @@ export default function AgencyUserProfilePage() {
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Email</label>
             <Input aria-label="Email" value={email} readOnly className="bg-white/10 border-border/50 text-foreground/60 cursor-not-allowed" />
-            <p className="mt-1 text-xs text-foreground-muted">Read-only, email changes are managed through account auth.</p>
+            <p className="mt-1 text-xs text-foreground-muted">You sign in with this address. To change it, write to hello@withligament.com.</p>
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-foreground-muted block mb-2">Personal LinkedIn URL <span className="text-foreground-muted">(optional)</span></label>

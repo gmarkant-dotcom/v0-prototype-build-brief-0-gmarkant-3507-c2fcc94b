@@ -205,8 +205,9 @@ export function PaidUserProvider({ children }: { children: ReactNode }) {
           // WHO MAY DO SOMETHING ABOUT IT. Read for the acting organization only, so a
           // person who owns company A and is a plain member of lapsed company B gets
           // "member" while acting for B - which is the correct answer and the one the wall
-          // needs. Skipped entirely when entitled, because nothing reads it then.
-          if (!decision.entitled && decision.orgId) {
+          // needs. Skipped when entitled, except on the plan page, which tells an owner to write
+          // to us and a member to ask an owner. Without it every owner read the member's sentence.
+          if ((!decision.entitled || pathname === '/agency/settings/billing') && decision.orgId) {
             const { data: membership } = await supabase
               .from('org_members')
               .select('role')

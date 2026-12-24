@@ -165,7 +165,7 @@ export async function GET() {
       supabase
         .from("partner_rfp_inbox")
         .select(
-          "id, lead_org_id, vendor_org_id, recipient_email, project_id, scope_item_name, status, response_deadline, nda_gate_enforced, nda_confirmed_at, created_at, client_name_released"
+          "id, lead_org_id, vendor_org_id, recipient_email, project_id, scope_item_name, status, response_deadline, nda_gate_enforced, nda_confirmed_at, created_at, client_name_released, agency_company_name"
         )
         .order("created_at", { ascending: false }),
       supabase
@@ -290,12 +290,19 @@ export async function GET() {
     }
 
     const agencyNameById = new Map<string, string>()
+    // The name the request itself carries comes first. A vendor who was invited but is not connected
+    // yet cannot read the agency's organizations row, and every such request said "A lead agency".
+    for (const row of inboxRows) {
+      const sent = String((row as { agency_company_name?: string | null }).agency_company_name ?? "").trim()
+      const id = row.lead_org_id as string | null
+      if (id && sent && !agencyNameById.has(id)) agencyNameById.set(id, sent)
+    }
     for (const a of (agenciesRes.data || []) as { id?: string | null }[]) {
       const contact = resolveOrgContact(a as OrgEmbed, null)
       // Same precedence the profiles read had: company, then the person. The literal
       // "Lead agency" fallback is unchanged - it fires when the row resolves with no name.
       const name = (contact.orgName || contact.contactFullName || "").trim()
-      if (a.id) agencyNameById.set(a.id as string, name || "Lead agency")
+      if (a.id && name) agencyNameById.set(a.id as string, name)
     }
     const projectNameById = new Map<string, string>()
     for (const p of projectsRes.data) projectNameById.set(p.id, p.name || "Project")

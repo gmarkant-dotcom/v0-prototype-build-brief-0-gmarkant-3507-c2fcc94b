@@ -266,7 +266,7 @@ function SignUpContent() {
     <div className="min-h-screen bg-background flex items-center justify-center relative overflow-hidden">
       <HolographicBlobs />
 
-      <div className="w-full max-w-md mx-4 relative z-10">
+      <div className="w-full max-w-md mx-4 py-8 relative z-10">
         {/* Logo */}
         <div className="flex justify-center mb-8">
           <Link href="/">

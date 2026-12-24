@@ -159,11 +159,11 @@ export async function GET() {
     const inboxIds = [...new Set(rows.map((r) => r.inbox_item_id as string | null).filter((id): id is string => Boolean(id)))]
     // STEP C (leak #8): the client name comes only from partner_rfp_inbox.client_name_released,
     // which the lead agency's per-RFP toggle sets (D3). The projects.client_name join is gone.
-    let scopeByInboxId: Record<string, { scope_item_name: string | null; client_name_released: string | null }> = {}
+    let scopeByInboxId: Record<string, { scope_item_name: string | null; client_name_released: string | null; agency_company_name: string | null }> = {}
     if (inboxIds.length > 0) {
       const { data: inboxRows } = await supabase
         .from("partner_rfp_inbox")
-        .select("id, scope_item_name, client_name_released")
+        .select("id, scope_item_name, client_name_released, agency_company_name")
         .in("id", inboxIds)
       scopeByInboxId = Object.fromEntries(
         (inboxRows || []).map((r) => [
@@ -171,6 +171,7 @@ export async function GET() {
           {
             scope_item_name: (r.scope_item_name as string | null) ?? null,
             client_name_released: (r.client_name_released as string | null) ?? null,
+            agency_company_name: (r.agency_company_name as string | null) ?? null,
           },
         ])
       )
@@ -213,7 +214,9 @@ export async function GET() {
         updated_at: (r.updated_at as string | null) ?? (r.created_at as string | null) ?? null,
         scope_item_name: scope?.scope_item_name ?? null,
         client_name: scope?.client_name_released ?? null,
-        agency_company_name: agency?.company_name ?? null,
+        // A vendor who is not connected to the agency cannot read its organizations row. The
+        // request carries the name the vendor was shown, so the bid does not lose it.
+        agency_company_name: agency?.company_name ?? scope?.agency_company_name ?? null,
         agency_full_name: agency?.full_name ?? null,
       }
     })

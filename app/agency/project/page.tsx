@@ -505,8 +505,8 @@ function EngagementRow({ row, onClick, review, onReview }: {
   const lastTs = row.latest_partner_update?.created_at
 
   return (
-    <div className="w-full flex items-center gap-3 p-4 rounded-lg border border-border/40 bg-white/5 hover:bg-white/10 transition-colors group">
-      <button type="button" onClick={onClick} className="flex-1 min-w-0 flex items-center gap-4 text-left">
+    <div className="w-full flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-lg border border-border/40 bg-white/5 hover:bg-white/10 transition-colors group">
+      <button type="button" onClick={onClick} className="w-full sm:w-auto sm:flex-1 min-w-0 flex items-center gap-4 text-left">
         <div className="flex-1 min-w-0">
           {/* Line 1: name + badges */}
           <div className="flex items-center gap-2 flex-wrap mb-1.5">
@@ -531,8 +531,8 @@ function EngagementRow({ row, onClick, review, onReview }: {
             )}
           </div>
           {/* Line 2: completion bar + meta */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex items-center gap-2 sm:flex-1 min-w-0">
               <div className="w-20 h-1.5 bg-white/10 rounded-full overflow-hidden shrink-0">
                 <div className={cn("h-full rounded-full", sk === "complete" ? "bg-cyan-400/80" : "bg-accent/80")}
                   style={{ width: `${row.completion_pct}%` }} />
@@ -550,7 +550,7 @@ function EngagementRow({ row, onClick, review, onReview }: {
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onReview() }}
-        className="shrink-0 flex items-center gap-1.5 font-mono text-2xs uppercase tracking-wider px-2.5 py-1.5 rounded-lg border border-accent/30 text-accent hover:bg-accent/10 transition-colors"
+        className="shrink-0 self-start sm:self-auto flex items-center gap-1.5 font-mono text-2xs uppercase tracking-wider px-2.5 py-1.5 rounded-lg border border-accent/30 text-accent hover:bg-accent/10 transition-colors"
       >
         <ClipboardList className="w-3 h-3" />
         {review ? (review.status === "complete" ? "View Review" : "Edit Review") : "Write Review"}

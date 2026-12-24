@@ -614,7 +614,7 @@ export default function PartnerDashboardPage() {
                 )}
               />
               <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
-                Needs your response ({queueRows.length})
+                Needs your response{!isDemo && dashboardLoading ? "" : ` (${queueRows.length})`}
               </h2>
             </button>
             <Link href="/partner/rfps" className="font-mono text-xs text-vendor-foreground hover:underline shrink-0">
@@ -764,7 +764,7 @@ export default function PartnerDashboardPage() {
                 )}
               />
               <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
-                Overdue payments ({overdueMilestones.length})
+                Overdue payments{!isDemo && paymentsLoading ? "" : ` (${overdueMilestones.length})`}
               </h2>
             </button>
             <Link href="/partner/payments" className="font-mono text-xs text-vendor-foreground hover:underline shrink-0">
@@ -1157,7 +1157,7 @@ export default function PartnerDashboardPage() {
                 )}
               />
               <h2 className="font-display font-bold text-lg text-vendor-foreground text-left group-hover:text-vendor-foreground/80">
-                Recent Activity ({activityItems.length})
+                Recent Activity{!isDemo && dashboardLoading ? "" : ` (${activityItems.length})`}
               </h2>
             </button>
           </div>

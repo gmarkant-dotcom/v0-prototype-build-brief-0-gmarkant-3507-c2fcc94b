@@ -100,6 +100,7 @@ export async function GET() {
         client_name: (p.client_name || "").trim() || null,
         active: projectIsActive(p.end_date, p.status),
         cancelled: p.status === "cancelled",
+        completed: p.status === "completed",
       })
     }
 

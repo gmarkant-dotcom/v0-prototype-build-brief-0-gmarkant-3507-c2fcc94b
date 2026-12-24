@@ -19,6 +19,7 @@ type RepositoryProject = {
   /** From lib/project-liveness via the route. The page defines no liveness of its own. */
   active: boolean
   cancelled?: boolean
+  completed?: boolean
 }
 
 export default function ClientProfilesPage() {
@@ -86,7 +87,7 @@ export default function ClientProfilesPage() {
   return (
     <AgencyLayout>
       <div className="p-4 md:p-8 max-w-5xl space-y-8">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
           <div>
             <h1 className="font-display font-bold text-3xl text-foreground">Clients + Projects</h1>
             <p className="text-sm text-foreground-muted mt-1 max-w-2xl">
@@ -276,10 +277,10 @@ function ProjectRow({ project, showTypedClient = false }: { project: RepositoryP
         <span
           className={cn(
             "shrink-0 font-mono text-2xs",
-            project.active ? "text-success" : "text-foreground-muted"
+            project.active && !project.completed ? "text-success" : "text-foreground-muted"
           )}
         >
-          {project.active ? "Active" : project.cancelled ? "Cancelled" : "Ended"}
+          {project.completed ? "Completed" : project.active ? "Active" : project.cancelled ? "Cancelled" : "Ended"}
         </span>
       </Link>
     </li>

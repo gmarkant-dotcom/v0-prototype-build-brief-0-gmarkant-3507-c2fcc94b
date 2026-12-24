@@ -379,7 +379,7 @@ function BidsList({ bids, showOutcome, emptyMessage, emptyDetail }: { bids: Part
   if (bids.length === 0) {
     return (
       <div className="bg-vendor-surface rounded-xl border border-vendor-border p-12 text-center">
-        <div className="font-display font-bold text-xl text-vendor-foreground mb-2">No bids yet</div>
+        <div className="font-display font-bold text-xl text-vendor-foreground mb-2">{showOutcome ? "No bids yet" : "No bids waiting for a decision"}</div>
         <p className="text-vendor-muted-strong">{emptyMessage}</p>
         <Button asChild variant="vendor-outline" className="mt-5">
           <Link href="/partner/rfps">See open requests</Link>

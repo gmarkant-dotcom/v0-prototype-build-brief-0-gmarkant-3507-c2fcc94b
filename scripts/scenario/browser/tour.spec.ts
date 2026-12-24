@@ -15,7 +15,9 @@ import { loadConfig } from "../config"
 import { loadManifest, loadSecrets, SCENARIO_DIR } from "../manifest"
 import { actorEmail } from "../runner"
 
-type Stop = { run?: string; person: string | null; pages: string[]; widths?: number[] }
+type Stop = { run?: string; person: string | null; pages: string[]; widths?: number[]; /** The project chosen in the agency's menu. */ project?: string }
+/** A guest link opens a request for whoever holds it, so it is never printed and never in a file name. */
+const quiet = (at: string) => at.split("?")[0].replace(/^(\/(?:invitation|join|rfp\/respond))\/([^/]+)/, (_, page, token) => `${page}/link-${[...token].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7)}`)
 const file = path.join(SCENARIO_DIR, "tour.json")
 const stops: Stop[] = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : []
 const PICTURES = path.join(SCENARIO_DIR, "browser", "tour")
@@ -65,6 +67,7 @@ for (const [n, stop] of stops.entries()) {
     const lines: string[] = []
     const visit = async (width: number) => {
       const context = await browser.newContext({ storageState: state, viewport: { width, height: width < 500 ? 844 : 900 }, isMobile: width < 500, hasTouch: width < 500 })
+      if (stop.project) await context.addInitScript((id) => window.localStorage.setItem("selectedProjectId", id), stop.project)
       const page = await context.newPage()
       const errors: string[] = []
       page.on("pageerror", (e) => errors.push(e.message.slice(0, 120)))
@@ -73,20 +76,22 @@ for (const [n, stop] of stops.entries()) {
         errors.length = 0
         await page.goto(at, { waitUntil: "domcontentloaded" })
         await page.waitForLoadState("networkidle", { timeout: 6_000 }).catch(() => {})
+        // A page still loading proves nothing about the page.
+        await page.waitForFunction(() => !/\bLoading\b/i.test(document.body.innerText) && !document.querySelector("main .animate-spin"), undefined, { timeout: 25_000 }).catch(() => errors.push("STILL LOADING after 25 seconds"))
         await page.waitForTimeout(600)
         const s = await seen(page)
         // The shells scroll inside themselves: grow the window to the content, so the picture holds all of it.
         const tall = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("main, [class*='overflow-y-auto'], [class*='overflow-auto']")].map((el) => el.scrollHeight)))
         await page.setViewportSize({ width, height: Math.min(Math.max(tall, 700), 5000) })
         await page.waitForTimeout(200)
-        const name = `${stop.person ?? "nobody"}${at.split("?")[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "id").replace(/[^\w-]+/g, "_").slice(0, 60)}-${width}.png`
+        const name = `${stop.person ?? "nobody"}${quiet(at).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "id").replace(/[^\w-]+/g, "_").slice(0, 60)}-${width}.png`
         await page.screenshot({ path: path.join(PICTURES, name) })
         await page.setViewportSize({ width, height: width < 500 ? 844 : 900 })
-        const landed = new URL(page.url()).pathname
+        const landed = quiet(new URL(page.url()).pathname)
         lines.push(
           [
-            `${at.split("?")[0]} @${width}: "${s.headings}"`,
-            landed !== at.split("?")[0] && `LANDED ON ${landed}`,
+            `${quiet(at)} @${width}: "${s.headings}"`,
+            landed !== quiet(at) && `LANDED ON ${landed}`,
             s.sideways > 1 && `SIDEWAYS ${s.sideways}px`,
             s.raw.length && `RAW ${[...new Set(s.raw)].join(",")}`,
             width < 500 && s.small.length && `small: ${s.small.join(" / ")}`,

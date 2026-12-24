@@ -322,7 +322,7 @@ export default function PartnerLegalPage() {
             
             <div>
               <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
-                EIN
+                Employer identification number (EIN)
               </label>
               <Input aria-label="EIN"
                 value={entityInfo.ein}

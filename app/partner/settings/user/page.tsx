@@ -247,7 +247,7 @@ export default function PartnerUserProfilePage() {
           <div>
             <label className="font-mono text-2xs uppercase text-vendor-muted block mb-2">Email</label>
             <Input aria-label="Email" value={email} readOnly className="bg-gray-100 border-vendor-border text-vendor-foreground" />
-            <p className="mt-1 text-xs text-vendor-muted-strong">Read-only, email changes are managed through account auth.</p>
+            <p className="mt-1 text-xs text-vendor-muted-strong">You sign in with this address. To change it, write to hello@withligament.com.</p>
           </div>
           <div>
             <label className="font-mono text-2xs uppercase text-vendor-muted block mb-2">Personal LinkedIn URL <span className="text-vendor-muted/70">(optional)</span></label>

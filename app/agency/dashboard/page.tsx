@@ -740,7 +740,9 @@ function RecentProjectsList({ projects: all }: { projects: DashboardData["projec
           </div>
         ) : (
           visible.map((p) => {
-            const stageStyle = STAGE_STYLES[p.stage] ?? STAGE_STYLES.setup
+            // A project that is over has no step any more: say so instead of naming its last one.
+            const over = p.status === "completed" ? "Completed" : p.status === "cancelled" ? "Cancelled" : null
+            const stageStyle = (!over && STAGE_STYLES[p.stage]) || STAGE_STYLES.setup
             return (
               <Link
                 key={p.id}
@@ -760,7 +762,7 @@ function RecentProjectsList({ projects: all }: { projects: DashboardData["projec
                         stageStyle.color
                       )}
                     >
-                      {p.stageLabel}
+                      {over ?? p.stageLabel}
                     </span>
                     {p.status === "on_hold" && (
                       <span className="font-mono text-2xs px-2 py-0.5 rounded-full border uppercase tracking-wider shrink-0 bg-amber-500/15 border-amber-500/40 text-amber-200">
