@@ -138,7 +138,7 @@ export async function POST(
       .single()
 
     if (depErr) {
-      console.error('onboarding_deployments insert:', depErr)
+      console.error('[projects/onboarding/deploy] onboarding_deployments insert:', depErr)
       return NextResponse.json({ error: 'Could not record deployment (run DB migration 012?)' }, { status: 500 })
     }
 
@@ -161,7 +161,7 @@ export async function POST(
         },
         { onConflict: 'assignment_id,agreement_type' }
       )
-      if (upErr) console.error('assignment_agreements upsert:', upErr)
+      if (upErr) console.error('[projects/onboarding/deploy] assignment_agreements upsert:', upErr)
     }
 
     const base = siteBaseUrl()
@@ -246,7 +246,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, deployment })
   } catch (e) {
-    console.error('onboarding deploy:', e)
+    console.error('[projects/onboarding/deploy] onboarding deploy:', e)
     return NextResponse.json({ error: 'Deploy failed' }, { status: 500 })
   }
 }

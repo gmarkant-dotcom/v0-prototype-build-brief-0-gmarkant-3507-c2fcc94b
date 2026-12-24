@@ -17,6 +17,8 @@ export const onRequestError: typeof Sentry.captureRequestError = (error, request
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     await import("./sentry.server.config")
+    const { reportCaughtErrors } = await import("./lib/server/report-caught")
+    reportCaughtErrors()
     const { installPdfNodePolyfills } = await import("./lib/pdf-node-polyfills")
     installPdfNodePolyfills()
   }

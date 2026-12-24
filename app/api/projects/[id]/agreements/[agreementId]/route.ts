@@ -77,7 +77,7 @@ export async function PATCH(
     let projectRow: { org_id: string; name: string | null } | null = null
     if (isPartner) {
       const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
-      if (projectErr) console.error('agreement PATCH: project read failed, no email', { projectId, code: projectErr.code })
+      if (projectErr) console.error('[projects/agreements] agreement PATCH: project read failed, no email', { projectId, code: projectErr.code })
       projectRow = vendorProjects[0] ?? null
     } else if (acting === 'agency') {
       const { data } = await supabase.from('projects').select('org_id, name').eq('id', projectId).maybeSingle()
@@ -160,12 +160,12 @@ export async function PATCH(
         }))
       }
     } catch (emailError) {
-      console.error('agreement PATCH notification failed:', emailError)
+      console.error('[projects/agreements] agreement PATCH notification failed:', emailError)
     }
 
     return NextResponse.json({ agreement: updated })
   } catch (e) {
-    console.error('agreement PATCH:', e)
+    console.error('[projects/agreements] agreement PATCH:', e)
     return dbRefusalResponse(e) ?? NextResponse.json({ error: 'Update failed' }, { status: 500 })
   }
 }

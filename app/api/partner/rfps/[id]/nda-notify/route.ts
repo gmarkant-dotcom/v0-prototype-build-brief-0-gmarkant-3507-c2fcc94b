@@ -46,7 +46,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         project_name: string | null
       }>()
 
-    if (inboxError) return NextResponse.json({ error: "Failed to load RFP" }, { status: 500 })
+    if (inboxError) {
+      console.error("[partner/rfps/nda-notify] the request could not be read", { code: inboxError.code })
+      return NextResponse.json({ error: "Failed to load RFP" }, { status: 500 })
+    }
     if (!inbox) return NextResponse.json({ error: "RFP not found" }, { status: 404 })
 
     const ownsByPartnerId = callerOwnsOrg(callerOrgIds, inbox.vendor_org_id)
@@ -115,7 +118,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       .from("partner_rfp_inbox")
       .update({ agency_nda_notified_at: now, updated_at: now })
       .eq("id", id)
-    if (updateError) return NextResponse.json({ error: "Failed to update notification status" }, { status: 500 })
+    if (updateError) {
+      console.error("[partner/rfps/nda-notify] the stamp could not be saved", { code: updateError.code })
+      return NextResponse.json({ error: "Failed to update notification status" }, { status: 500 })
+    }
 
     // nda.acknowledge - LAST, AND NON-FATAL.
     //

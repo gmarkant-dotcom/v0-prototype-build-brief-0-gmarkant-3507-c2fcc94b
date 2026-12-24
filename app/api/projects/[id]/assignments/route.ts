@@ -273,7 +273,7 @@ export async function POST(
 
     return NextResponse.json({ assignment: shapedAssignment })
   } catch (error) {
-    console.error('Error creating assignment:', error)
+    console.error('[projects/assignments] Error creating assignment:', error)
     return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Failed to create assignment' }, { status: 500 })
   }
 }
@@ -482,7 +482,7 @@ export async function PATCH(
 
     return NextResponse.json({ error: 'Invalid operation' }, { status: 400 })
   } catch (error) {
-    console.error('Error updating assignment:', error)
+    console.error('[projects/assignments] Error updating assignment:', error)
     return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Failed to update assignment' }, { status: 500 })
   }
 }

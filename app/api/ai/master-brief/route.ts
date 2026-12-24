@@ -242,7 +242,7 @@ ${briefText}`
     return NextResponse.json({ masterBrief: parsed })
   } catch (error) {
     Sentry.captureException(error)
-    console.error("master-brief error:", error)
+    console.error("[ai/master-brief] master-brief error:", error)
     const msg = error instanceof Error ? error.message : String(error)
     const missingKey =
       /API key|api key|ANTHROPIC|authentication|401|unauthorized/i.test(msg) &&

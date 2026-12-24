@@ -68,7 +68,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('Delete error:', error)
+    console.error('[documents/delete] Delete error:', error)
     return dbRefusalResponse(error) ?? NextResponse.json({ error: 'Delete failed' }, { status: 500 })
   }
 }

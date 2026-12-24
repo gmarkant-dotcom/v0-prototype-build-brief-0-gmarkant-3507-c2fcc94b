@@ -291,6 +291,7 @@ Total of suggested amounts should not exceed the implied awarded budget unless t
 
     const parsed = result.output
     if (!parsed?.milestones?.length) {
+      console.error("[api/agency/msa/ai-schedule] the model suggested nothing", { code: "empty_answer" })
       return NextResponse.json(
         { error: "AI returned no milestone suggestions", detail: result.text?.slice(0, 500) },
         { status: 500, headers: noStore }

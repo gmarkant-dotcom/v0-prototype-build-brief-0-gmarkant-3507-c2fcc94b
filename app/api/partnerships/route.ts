@@ -758,7 +758,7 @@ export async function POST(request: NextRequest) {
           .eq('id', partnership.id)
       }
     } catch (emailErr) {
-      console.error('Error sending partnership invitation email:', emailErr)
+      console.error('[partnerships] Error sending partnership invitation email:', emailErr)
       // Don't fail the whole request if email fails
     }
 
@@ -1264,7 +1264,7 @@ export async function PATCH(request: NextRequest) {
             }),
           }))
         } catch (emailErr) {
-          console.error('Error sending partnership declined email:', emailErr)
+          console.error('[partnerships] Error sending partnership declined email:', emailErr)
         }
 
         return NextResponse.json({ partnership: withoutPrivateReliability(withoutPrivateNotes(updated)) })

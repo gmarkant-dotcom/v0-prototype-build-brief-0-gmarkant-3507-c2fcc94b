@@ -108,6 +108,7 @@ export async function DELETE(
       .select("id")
 
     if (error) {
+      console.error("[agency/library-documents] DELETE failed", { code: error.code })
       return NextResponse.json({ error: "Delete failed" }, { status: 500 })
     }
     if (!Array.isArray(deletedRows) || deletedRows.length === 0) {

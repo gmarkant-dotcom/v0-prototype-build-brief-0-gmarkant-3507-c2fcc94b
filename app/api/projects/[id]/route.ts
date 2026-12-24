@@ -41,6 +41,7 @@ export async function GET(
 
     return NextResponse.json({ project }, { headers: noStoreHeaders })
   } catch (error) {
+    console.error('[projects] GET one failed', error)
     return NextResponse.json({ error: 'Failed to fetch project' }, { status: 500 })
   }
 }

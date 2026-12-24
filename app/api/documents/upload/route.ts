@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (dbError) {
-      console.error('Database error:', dbError)
+      console.error('[documents/upload] Database error:', dbError)
       return dbRefusalResponse(dbError) ?? NextResponse.json({ error: 'Failed to save document record' }, { status: 500 })
     }
 
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
       }
     })
   } catch (error) {
-    console.error('Upload error:', error)
+    console.error('[documents/upload] Upload error:', error)
     return NextResponse.json({ error: 'Upload failed' }, { status: 500 })
   }
 }

@@ -342,7 +342,7 @@ export async function POST(request: NextRequest) {
           .maybeSingle()
 
         if (pErr) {
-          console.error("partnership lookup:", pErr)
+          console.error("[agency/broadcast-rfp] partnership lookup:", pErr)
           return NextResponse.json({ error: "Could not verify partnership" }, { status: 500 })
         }
 
@@ -639,7 +639,7 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       // The record, if one was written, stays an unsent draft: broadcast_at is not set.
-      console.error("partner_rfp_inbox insert:", insertError)
+      console.error("[agency/broadcast-rfp] partner_rfp_inbox insert:", insertError)
       return NextResponse.json(
         {
           error: "Nothing was sent: the requests could not be saved. Try again.",
@@ -838,7 +838,7 @@ export async function POST(request: NextRequest) {
       warnings: await sendWarnings(),
     })
   } catch (e) {
-    console.error("broadcast-rfp:", e)
+    console.error("[agency/broadcast-rfp] broadcast-rfp:", e)
     return NextResponse.json({ error: "Something went wrong while sending. Look in Bid Management before you send again, to see which vendors already have the request." }, { status: 500 })
   }
 }

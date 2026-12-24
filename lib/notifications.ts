@@ -337,7 +337,7 @@ export async function createNotification({
     })
 
   if (error) {
-    console.error('Error creating notification:', error)
+    console.error('[notifications] Error creating notification:', error)
   }
 
   return !error
