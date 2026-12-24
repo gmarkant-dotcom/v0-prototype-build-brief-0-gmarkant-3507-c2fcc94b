@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { isCancelling, projectStatusButtons, statusChange } from "@/lib/project-status"
 import { createClient } from "@/lib/supabase/client"
 import { RFP_CLOSABLE_STATUSES } from "@/lib/rfp-closure"
@@ -116,7 +117,7 @@ function ProjectDetailContent() {
       const payload = await res.json().catch(() => ({}))
       const data = (payload as { project?: unknown }).project
       if (!res.ok || !data) {
-        setSaveError((payload as { error?: string }).error || "Save failed")
+        setSaveError(sayError((payload as { error?: string }).error, "Save failed"))
         return
       }
       setProject(data as Project)

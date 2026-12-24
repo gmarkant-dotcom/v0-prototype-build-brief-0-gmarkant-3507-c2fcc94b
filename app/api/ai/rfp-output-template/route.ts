@@ -16,12 +16,6 @@ const STYLE_MAP = {
   creative: "Creative agency style: punchy, brand-forward language while staying professional.",
 } as const
 
-function truncateDetail(s: string, max = 800) {
-  const t = s.trim()
-  if (t.length <= max) return t
-  return `${t.slice(0, max)}…`
-}
-
 export async function POST(req: Request) {
   try {
     const supabase = await createClient()
@@ -148,7 +142,6 @@ ${briefText}`
         error: missingKey
           ? "AI is not configured (missing or invalid API key)."
           : "Failed to generate output template",
-        detail: truncateDetail(msg),
       },
       { status: 500 }
     )

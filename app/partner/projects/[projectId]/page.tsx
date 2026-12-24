@@ -9,6 +9,7 @@ import { LeadAgencyFilter } from "@/components/lead-agency-filter"
 import { isDemoMode } from "@/lib/demo-data"
 import { formatEngagementBudget, formatEngagementTimeline } from "@/lib/active-engagement-parse"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import {
   PARTNER_BUDGET_STATUSES,
   PARTNER_WORKFLOW_STATUSES,
@@ -254,7 +255,7 @@ function PartnerActiveEngagementInner() {
         })
         const json = (await res.json().catch(() => ({}))) as PagePayload & { error?: string }
         if (!res.ok) {
-          if (!cancelled) setError(json.error || "Failed to load")
+          if (!cancelled) setError(sayError(json.error, "Failed to load"))
           return
         }
         if (!cancelled) {
@@ -743,7 +744,7 @@ function PartnerActiveEngagementInner() {
                                     [eng.assignmentId]: {
                                       ...(prev[eng.assignmentId] ?? defaultAssignmentUi()),
                                       saving: false,
-                                      error: (json as { error?: string }).error || "Save failed",
+                                      error: sayError((json as { error?: string }).error, "Failed to save the update"),
                                     },
                                   }))
                                   return

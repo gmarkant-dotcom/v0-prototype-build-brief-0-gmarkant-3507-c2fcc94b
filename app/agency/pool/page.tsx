@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { EmptyState } from "@/components/empty-state"
 import { cn, formatDateTime } from "@/lib/utils"
+import { toast } from "sonner"
+import { sayError } from "@/lib/say-error"
 import { isDemoMode, demoPartners, partnerTypes, type Partner, type PartnerNote, type ProjectRating, type PartnerAvailability } from "@/lib/demo-data"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { createClient } from "@/lib/supabase/client"
@@ -712,7 +714,7 @@ function PartnerPoolPageInner() {
         body: JSON.stringify({ vendorEmail: row.partnerEmail, vendorName: row.vendorName }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) return { ok: false, error: data?.error || 'The invitation was not sent. Please try again.' }
+      if (!res.ok) return { ok: false, error: sayError(data?.error, 'The invitation was not sent. Please try again.') }
       await loadPartnerships()
       return { ok: true }
     } catch {
@@ -768,11 +770,11 @@ function PartnerPoolPageInner() {
         await loadPartnerships()
       } else {
         const data = await res.json().catch(() => ({}))
-        alert((data?.error as string) || 'Failed to remove contact')
+        toast.error(sayError(data?.error, 'Failed to remove contact'))
       }
     } catch (error) {
       console.error('Error removing partnership:', error)
-      alert('Failed to remove contact')
+      toast.error(sayError(error, 'Failed to remove the contact'))
     } finally {
       setRemovingId(null)
     }
@@ -973,10 +975,11 @@ function PartnerPoolPageInner() {
         await loadPartnerships()
       } else {
         const data = await response.json().catch(() => ({}))
-        alert((data?.error as string) || 'Failed to confirm NDA')
+        toast.error(sayError(data?.error, 'Failed to confirm NDA'))
       }
     } catch (error) {
       console.error('Error confirming NDA:', error)
+      toast.error(sayError(error, 'Failed to mark the NDA as signed'))
     } finally {
       setConfirmingNdaFor(null)
     }
@@ -996,10 +999,11 @@ function PartnerPoolPageInner() {
         await loadPartnerships()
       } else {
         const data = await response.json().catch(() => ({}))
-        alert((data?.error as string) || 'The services agreement could not be marked as signed')
+        toast.error(sayError(data?.error, 'The services agreement could not be marked as signed'))
       }
     } catch (error) {
       console.error('Error confirming MSA:', error)
+      toast.error(sayError(error, 'Failed to mark the services agreement as signed'))
     } finally {
       setConfirmingMsaFor(null)
     }
@@ -1079,7 +1083,7 @@ function PartnerPoolPageInner() {
         setSuccessModal({
           show: true,
           title: 'Unable to Send Invitation',
-          message: data.error || 'Failed to invite vendor. Please try again.',
+          message: sayError(data.error, 'Failed to invite the vendor'),
         })
       }
     } catch (error) {
@@ -1222,7 +1226,7 @@ function PartnerPoolPageInner() {
         })
       }
     } catch (err) {
-      setAddPartnerError(err instanceof Error ? err.message : 'Failed to add vendor')
+      setAddPartnerError(sayError(err, 'Failed to add vendor'))
     } finally {
       setAddPartnerSaving(false)
     }

@@ -73,7 +73,7 @@ export async function bidUploadPlace(inboxId: string): Promise<UploadPlaceAnswer
   const { supabase, user } = await signedIn()
   if (!user) return no(401, "Unauthorized")
   const { data: profile } = await supabase.from("profiles").select(VENDOR_UPLOAD_COLUMNS).eq("id", user.id).single()
-  if (!canUploadVendorFiles(profile)) return no(403, "Upgrade to upload files")
+  if (!canUploadVendorFiles(profile)) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
   // Only a pure agency account is refused; one with both roles may be answering as a vendor.
   if (profile?.role === "agency" && profile?.active_role !== "partner") return no(403, "Vendors only")
   if (!inboxId.trim() || inboxId === "general") return no(400, "inboxId required")
@@ -127,7 +127,7 @@ export async function vendorDocumentPlace(docId: string): Promise<UploadPlaceAns
   const { supabase, user } = await signedIn()
   if (!user) return no(401, "Unauthorized")
   const { data: profile } = await supabase.from("profiles").select(VENDOR_UPLOAD_COLUMNS).eq("id", user.id).single()
-  if (!canUploadVendorFiles(profile)) return no(403, "Upgrade to upload files")
+  if (!canUploadVendorFiles(profile)) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
   return yes(`partner-documents/${user.id}/${docId.trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "document"}`)
 }
 
@@ -148,7 +148,7 @@ export async function generalUploadPlace(folder: string): Promise<UploadPlaceAns
   if (!user) return no(401, "Unauthorized")
   // The vendor side stores for free; the agency side needs a paid company (092: organizations.is_paid).
   const { data: profile } = await supabase.from("profiles").select("role, active_role, is_admin").eq("id", user.id).single()
-  if (!(await canUploadFiles(profile, user.id, supabase))) return no(403, "Upgrade to upload files")
+  if (!(await canUploadFiles(profile, user.id, supabase))) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
 
   if (LOGO_FOLDERS.has(folder)) return yes(user.id, "image")
   if (PRIVATE_FOLDERS.has(folder)) return yes(`${folder}/${user.id}`)

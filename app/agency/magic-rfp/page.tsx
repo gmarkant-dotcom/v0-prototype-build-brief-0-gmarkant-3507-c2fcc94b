@@ -25,6 +25,7 @@ import { isDemoMode } from "@/lib/demo-data"
 import { lightningNotEmailed } from "@/lib/email-outcome-copy"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { AlertTriangle, Zap, Plus, Trash2, Check, X, FolderOpen, Copy, Send, ChevronDown, ChevronUp, Upload, Sparkles } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -354,7 +355,7 @@ function MagicRfpContent() {
 
   const handleBriefFileSelect = async (file: File) => {
     if (!checkFeatureAccess("file uploads")) {
-      setBriefUploadError("File uploads require an active subscription (or use demo mode).")
+      setBriefUploadError("Your agency does not have access to uploads yet, so the file was not added. The Plan and access page says why.")
       return
     }
     setBriefUploadError(null)
@@ -366,7 +367,7 @@ function MagicRfpContent() {
       setBrief((prev) => ({ ...prev, scopeDescription: (payload.text || "").toString() }))
       setBriefImportedMessage(true)
     } catch (err) {
-      setBriefUploadError(err instanceof Error ? err.message : "Brief import failed")
+      setBriefUploadError(sayError(err, "Brief import failed"))
     } finally {
       setIsUploadingBrief(false)
     }
@@ -380,7 +381,7 @@ function MagicRfpContent() {
       return
     }
     if (!checkFeatureAccess("AI brief structuring")) {
-      setBriefGenerateError("Subscription required for AI features, or enable demo mode.")
+      setBriefGenerateError("Your agency does not have access to this yet, so nothing was written. The Plan and access page says why.")
       return
     }
     setIsGeneratingBrief(true)
@@ -406,13 +407,7 @@ function MagicRfpContent() {
         } catch {
           payload = {}
         }
-        const parts = [
-          typeof payload.error === "string" ? payload.error : null,
-          typeof payload.hint === "string" ? payload.hint : null,
-          typeof payload.detail === "string" ? payload.detail : null,
-          !payload.error && !payload.detail && !payload.hint ? errorText.trim() || `HTTP ${res.status}` : null,
-        ].filter(Boolean)
-        throw new Error(parts.join(" - ") || "Generation failed")
+        throw new Error(typeof payload.error === "string" ? payload.error : "Failed to write it")
       }
       if (!res.body) throw new Error("No stream body returned from template route")
 
@@ -420,14 +415,14 @@ function MagicRfpContent() {
         setBrief((prev) => ({ ...prev, scopeDescription: fullText }))
       })
       if (!text.trim()) {
-        throw new Error("AI returned an empty result. Check server logs and ANTHROPIC_API_KEY on Vercel.")
+        throw new Error("Failed to write it")
       }
       setBriefImportedMessage(true)
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
-        setBriefGenerateError("Request timed out or was cancelled. Claude can take 30–90s.")
+        setBriefGenerateError("Writing the brief took too long and was stopped. Try again, or write it yourself.")
       } else {
-        setBriefGenerateError(e instanceof Error ? e.message : "Brief generation failed")
+        setBriefGenerateError(sayError(e, "Brief generation failed"))
       }
     } finally {
       clearTimeout(timeoutId)
@@ -437,7 +432,7 @@ function MagicRfpContent() {
 
   const handleTemplateFileSelect = async (file: File) => {
     if (!checkFeatureAccess("file uploads")) {
-      setTemplateUploadError("File uploads require an active subscription (or use demo mode).")
+      setTemplateUploadError("Your agency does not have access to uploads yet, so the file was not added. The Plan and access page says why.")
       return
     }
     setTemplateUploadError(null)
@@ -454,7 +449,7 @@ function MagicRfpContent() {
       setGeneratedTemplateText((extractPayload.text || "").toString())
       setTemplateMode("upload")
     } catch (err) {
-      setTemplateUploadError(err instanceof Error ? err.message : "Template processing failed")
+      setTemplateUploadError(sayError(err, "Template processing failed"))
       setTemplateExtractWarning(null)
       setUploadedTemplate(null)
       setGeneratedTemplateText("")
@@ -482,7 +477,7 @@ function MagicRfpContent() {
       return
     }
     if (!checkFeatureAccess("AI output template")) {
-      setTemplateGenerateError("Subscription required for AI features, or enable demo mode.")
+      setTemplateGenerateError("Your agency does not have access to this yet, so nothing was written. The Plan and access page says why.")
       return
     }
     setIsTemplateReady(false)
@@ -514,26 +509,20 @@ function MagicRfpContent() {
         } catch {
           payload = {}
         }
-        const parts = [
-          typeof payload.error === "string" ? payload.error : null,
-          typeof payload.hint === "string" ? payload.hint : null,
-          typeof payload.detail === "string" ? payload.detail : null,
-          !payload.error && !payload.detail && !payload.hint ? errorText.trim() || `HTTP ${res.status}` : null,
-        ].filter(Boolean)
-        throw new Error(parts.join(" - ") || "Generation failed")
+        throw new Error(typeof payload.error === "string" ? payload.error : "Failed to write it")
       }
       if (!res.body) throw new Error("No stream body returned from template route")
 
       const text = await readTextStream(res.body, (fullText) => setGeneratedTemplateText(fullText))
       if (!text.trim()) {
-        throw new Error("AI returned an empty template. Check server logs and ANTHROPIC_API_KEY on Vercel.")
+        throw new Error("Failed to write it")
       }
       setIsTemplateReady(true)
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
-        setTemplateGenerateError("Request timed out or was cancelled. Claude can take 30–90s.")
+        setTemplateGenerateError("Writing the layout took too long and was stopped. Try again, or upload your own.")
       } else {
-        setTemplateGenerateError(e instanceof Error ? e.message : "Template generation failed")
+        setTemplateGenerateError(sayError(e, "Template generation failed"))
       }
     } finally {
       clearTimeout(timeoutId)
@@ -657,7 +646,7 @@ function MagicRfpContent() {
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          results.push({ email: r.email, name: r.name, success: false, error: data?.error || "Failed to send invitation" })
+          results.push({ email: r.email, name: r.name, success: false, error: sayError(data?.error, "Failed to send the invitation") })
           setRecipients((prev) => prev.map((x) => (x.id === r.id ? { ...x, sendStatus: "error" } : x)))
         } else {
           results.push({ email: r.email, name: r.name, success: true, token: data.token, attached: data.attached === true, emailSent: data.email_sent === true })

@@ -8,6 +8,7 @@ import { Loader2, Upload, ExternalLink, Trash2 } from "lucide-react"
 import { isClientScopedDocument } from "@/lib/library-documents"
 import { BidFormCollapsibleSection } from "@/components/bid-form-collapsible-section"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { LIBRARY_CLIENT_DOCS_EMPTY } from "@/lib/agency-empty-copy"
 
@@ -190,7 +191,7 @@ export function AgencyDocumentLibraryManager() {
       setForm(key, { label: "", url: "" })
       await refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed")
+      setError(sayError(e, "Failed"))
     } finally {
       setPendingKind(null)
     }
@@ -225,7 +226,7 @@ export function AgencyDocumentLibraryManager() {
       setForm(key, { label: "", url: "" })
       await refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed")
+      setError(sayError(e, "Failed"))
     } finally {
       setPendingKind(null)
     }

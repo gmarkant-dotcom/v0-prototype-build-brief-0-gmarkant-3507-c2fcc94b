@@ -6,6 +6,7 @@ import { AgencyLayout } from "@/components/agency-layout"
 import { GlassCard } from "@/components/glass-card"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { Loader2, TrendingDown, TrendingUp, Wallet } from "lucide-react"
 
 type ScopeRow = {
@@ -198,7 +199,7 @@ function AgencyUtilizationPageInner({ filterProjectId, skipLayout = false }: { f
         const res = await fetch("/api/agency/utilization", { credentials: "same-origin" })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          if (!cancelled) setError((data as { error?: string }).error || "Failed to load")
+          if (!cancelled) setError(sayError((data as { error?: string }).error, "Failed to load"))
           return
         }
         if (!cancelled) {

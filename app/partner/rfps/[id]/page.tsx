@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { cn, normalizeMeetingUrlForHref, formatSubmittedAt, formatRelativeTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { getDeadlineUrgency } from "@/lib/deadline-urgency"
 import { buildBidTimeline } from "@/lib/bid-timeline"
@@ -757,7 +758,7 @@ export default function PartnerRfpDetailPage() {
           inboxId: id,
           message: e instanceof Error ? e.message : String(e),
         })
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load")
+        if (!cancelled) setError(sayError(e, "Failed to load"))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -1069,9 +1070,7 @@ export default function PartnerRfpDetailPage() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        const msg =
-          [data?.error, data?.detail].filter(Boolean).join(" - ") || `Request failed (HTTP ${res.status})`
-        throw new Error(msg)
+        throw new Error(data?.error || "Failed to save your bid")
       }
       if (data.response) {
         const row = data.response as ResponseRow
@@ -1145,7 +1144,7 @@ export default function PartnerRfpDetailPage() {
       return true
     } catch (e) {
       console.error("[partner/rfps] save error:", e)
-      if (!silent) setSubmitError(e instanceof Error ? e.message : "Save failed. Check your connection and try again.")
+      if (!silent) setSubmitError(sayError(e, "Save failed. Check your connection and try again."))
       return false
     } finally {
       setSavingKind(null)
@@ -1229,7 +1228,7 @@ export default function PartnerRfpDetailPage() {
         draftId,
         message: err instanceof Error ? err.message : String(err),
       })
-      setSubmitError(err instanceof Error ? err.message : "Upload failed")
+      setSubmitError(sayError(err, "Upload failed"))
     } finally {
       setUploadingId(null)
       const ref = fileRefs.current[draftId]
@@ -1288,7 +1287,7 @@ export default function PartnerRfpDetailPage() {
                     setNdaNotifyMessage("Agency notified. You'll receive an email when your access is confirmed.")
                   } catch (notifyError) {
                     setNdaNotifyMessage(
-                      notifyError instanceof Error ? notifyError.message : "Could not notify agency right now."
+                      sayError(notifyError, "Could not notify agency right now.")
                     )
                   } finally {
                     setNdaNotifyBusy(false)
@@ -1462,7 +1461,7 @@ export default function PartnerRfpDetailPage() {
       }
     } catch (e) {
       setPartnerIntent(prevIntent)
-      setIntentError(e instanceof Error ? e.message : "Failed to update intent")
+      setIntentError(sayError(e, "Failed to update intent"))
     } finally {
       setIsSavingIntent(false)
     }

@@ -12,6 +12,7 @@ import {
   type VendorTextCheckInput,
   type VendorTextMatch,
 } from "@/lib/rfp-vendor-text-check"
+import { sayError } from "@/lib/say-error"
 
 /**
  * Ruling OV-A at send: WARN, NEVER BLOCK. Rendered just above the send button of the wizard and of
@@ -90,7 +91,7 @@ export function VendorTextWarnings({
       const data = (await res.json().catch(() => ({}))) as { rewrites?: { field: string; text: string }[]; error?: string }
       if (!res.ok) {
         handleUsageLimitError(res.status, data)
-        setSuggestError(res.status === 402 ? "Suggestions are unavailable on your current plan or usage." : data.error || "No suggestion this time. Please try again.")
+        setSuggestError(res.status === 402 ? "Suggestions are unavailable on your current plan or usage." : sayError(data.error, "No suggestion this time. Please try again."))
         return
       }
       const next: Suggestion[] = []

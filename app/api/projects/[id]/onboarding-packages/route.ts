@@ -14,6 +14,7 @@ import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecip
 import { createOrgNotification } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
+import { withdrawSecondClick } from "@/lib/server/one-click"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 export const dynamic = "force-dynamic"
 
@@ -88,7 +89,7 @@ export async function GET(
         message: error.message,
         code: error.code,
       })
-      return NextResponse.json({ packages: [], error: error.message }, { status: 500 })
+      return NextResponse.json({ packages: [], error: "Failed to load onboarding documents" }, { status: 500 })
     }
 
     const shapedPackages = (packages || []).map((row) => {
@@ -277,7 +278,7 @@ export async function POST(
         return NextResponse.json(
           {
             error:
-              "Vendor must be assigned or have an awarded bid on this project before sending onboarding.",
+              "This vendor has not won work on this project yet, so nothing was sent. Award their bid first.",
           },
           { status: 400 }
         )
@@ -380,6 +381,14 @@ export async function POST(
       return (
         dbRefusalResponse(pkgErr) ??
         NextResponse.json({ error: "The onboarding package could not be created. Try again." }, { status: 500 })
+      )
+    }
+
+    // A double click sends one package.
+    if (await withdrawSecondClick("onboarding_packages", pkg, { project_id: projectId, partnership_id: partnershipId })) {
+      return NextResponse.json(
+        { error: "Onboarding documents went to this vendor a moment ago, so nothing was sent twice. Reload the page to see them." },
+        { status: 409 }
       )
     }
 

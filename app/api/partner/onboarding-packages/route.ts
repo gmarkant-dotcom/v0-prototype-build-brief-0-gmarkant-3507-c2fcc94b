@@ -44,7 +44,7 @@ export async function GET(_request: NextRequest) {
 
     if (error) {
       console.error("[partner/onboarding-packages] GET packages", error)
-      return NextResponse.json({ packages: [], error: error.message }, { status: 500 })
+      return NextResponse.json({ packages: [], error: "Failed to load onboarding documents" }, { status: 500 })
     }
 
     const projectIds = [

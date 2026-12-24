@@ -344,5 +344,7 @@ export function can(profile: CapabilityProfile, capability: Capability): boolean
  * the mapping and the capability is the thing a settings page would show.
  */
 export function capabilityDeniedMessage(capability: Capability): string {
-  return `Your role does not allow this action (${capability}). Ask an administrator of your organization.`
+  return CAPABILITY_MINIMUM_ROLE[capability] === "owner"
+    ? "Only the owner of your company can do this. Nothing was changed. Ask them to do it."
+    : "Only an owner or administrator of your company can do this. Nothing was changed. Ask one of them."
 }

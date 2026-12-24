@@ -5,6 +5,7 @@ import { PartnerLayout } from "@/components/partner-layout"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { cn, normalizeMeetingUrlForHref } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { LeadAgencyFilter } from "@/components/lead-agency-filter"
 import { isDemoMode } from "@/lib/demo-data"
 import { 
@@ -230,7 +231,7 @@ export default function PartnerOnboardingPage() {
           setSelectedApiId((prev) => prev ?? (list[0]?.id ?? null))
         }
       } catch (e) {
-        if (!cancelled) setApiError(e instanceof Error ? e.message : "Failed to load")
+        if (!cancelled) setApiError(sayError(e, "Failed to load"))
       } finally {
         if (!cancelled) setApiLoading(false)
       }
@@ -264,7 +265,7 @@ export default function PartnerOnboardingPage() {
         )
       )
     } catch (e) {
-      setApiError(e instanceof Error ? e.message : "Failed")
+      setApiError(sayError(e, "Failed"))
     } finally {
       setMarkingReviewed(false)
     }
@@ -334,7 +335,7 @@ export default function PartnerOnboardingPage() {
       setPackets(prev => prev.map(p => p.id === selectedPacket.id ? updatedPacket : p))
     } catch (error) {
       console.error("Upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
+      setUploadError(sayError(error, "Upload failed. Please try again."))
     } finally {
       setUploadingDocId(null)
     }

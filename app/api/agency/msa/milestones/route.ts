@@ -502,7 +502,7 @@ export async function POST(req: Request) {
 
     if (error) {
       console.error("[api/agency/msa/milestones] POST", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
     }
 
     return NextResponse.json({ milestone: row }, { headers: noStore })
@@ -616,7 +616,7 @@ export async function PATCH(req: Request) {
 
     if (error) {
       console.error("[api/agency/msa/milestones] PATCH", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
     }
 
     // The transition, not the requested status: `wasPaid` is the prior value read above, so a

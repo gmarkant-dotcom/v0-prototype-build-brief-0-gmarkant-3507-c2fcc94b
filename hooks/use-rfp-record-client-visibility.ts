@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { SHOW_CLIENT_TO_VENDORS_NOT_ENABLED } from "@/lib/rfp-record-copy"
+import { sayError } from "@/lib/say-error"
 
 /**
  * The save logic for the client visibility of an RFP already sent, through
@@ -28,7 +29,7 @@ async function saveClientVisibility(recordId: string, show: boolean): Promise<Sa
     })
     const payload = (await res.json().catch(() => ({}))) as { error?: string; show_client_to_vendors?: unknown }
     if (res.status === 503) return { ok: false, error: SHOW_CLIENT_TO_VENDORS_NOT_ENABLED }
-    if (!res.ok) return { ok: false, error: payload.error || "Could not save this change. Showing the saved setting." }
+    if (!res.ok) return { ok: false, error: sayError(payload.error, "Could not save this change. Showing the saved setting.") }
     if (typeof payload.show_client_to_vendors !== "boolean") {
       return { ok: false, error: "Could not confirm this change. Reload to see the saved setting." }
     }

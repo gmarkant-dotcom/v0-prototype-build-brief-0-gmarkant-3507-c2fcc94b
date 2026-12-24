@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/client"
 import { ArrowLeftRight, Loader2 } from "lucide-react"
 import { NO_AGENCY_ACCESS } from "@/lib/agency-review"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
+import { toast } from "sonner"
 
 type Profile = {
   role: string | null
@@ -70,6 +72,7 @@ export function RoleToggle() {
       }
       if (!res.ok) {
         console.error("[RoleToggle] switch failed:", data)
+        toast.error(sayError(data?.error, "Failed to switch"))
         setSwitching(false)
         return
       }
@@ -77,6 +80,7 @@ export function RoleToggle() {
       router.refresh()
     } catch (e) {
       console.error("[RoleToggle] error:", e)
+      toast.error(sayError(e, "Failed to switch"))
       setSwitching(false)
     }
   }

@@ -23,6 +23,7 @@ import { usePaidUser } from "@/contexts/paid-user-context"
 import { EmptyState } from "@/components/empty-state"
 import { createClient } from "@/lib/supabase/client"
 import { cn, normalizeMeetingUrlForHref } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { Loader2, Send, Link2, Upload, Plus, Trash2, CheckCircle } from "lucide-react"
@@ -332,7 +333,7 @@ export function Stage03OnboardingWorkflow() {
         localId,
         message: e instanceof Error ? e.message : String(e),
       })
-      setError(e instanceof Error ? e.message : "Upload failed")
+      setError(sayError(e, "Upload failed"))
     } finally {
       setUploadingAttach(null)
     }
@@ -348,7 +349,7 @@ export function Stage03OnboardingWorkflow() {
       }
       setAgreements(data.agreements || [])
     } catch (e) {
-      const message = e instanceof Error ? e.message : "The services agreements could not be loaded"
+      const message = sayError(e, "The services agreements could not be loaded")
       setMsaError(message)
     }
   }, [])
@@ -371,7 +372,7 @@ export function Stage03OnboardingWorkflow() {
       if (!res.ok) throw new Error(data.error || "The services agreement could not be started. Nothing was saved")
       await loadMsaAgreements()
     } catch (e) {
-      setMsaError(e instanceof Error ? e.message : "The services agreement could not be started. Nothing was saved")
+      setMsaError(sayError(e, "The services agreement could not be started. Nothing was saved"))
     } finally {
       setSavingMsa(null)
     }
@@ -391,7 +392,7 @@ export function Stage03OnboardingWorkflow() {
       if (!res.ok) throw new Error(data.error || "The services agreement could not be changed. Nothing was saved")
       await loadMsaAgreements()
     } catch (e) {
-      setMsaError(e instanceof Error ? e.message : "The services agreement could not be changed. Nothing was saved")
+      setMsaError(sayError(e, "The services agreement could not be changed. Nothing was saved"))
     } finally {
       setSavingMsa(null)
     }
@@ -573,7 +574,7 @@ export function Stage03OnboardingWorkflow() {
         assignmentId: assignmentIdForSend,
         message: e instanceof Error ? e.message : String(e),
       })
-      setError(e instanceof Error ? e.message : "Request failed")
+      setError(sayError(e, "Request failed"))
     } finally {
       setSending(false)
     }

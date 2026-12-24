@@ -129,7 +129,7 @@ export async function POST(req: Request) {
 
     if (error) {
       console.error("[api/agency/msa] POST insert", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to save the services agreement" }, { status: 500, headers: noStore })
     }
 
     return NextResponse.json({ agreement: row }, { headers: noStore })
@@ -197,7 +197,7 @@ export async function PATCH(req: Request) {
 
     if (error) {
       console.error("[api/agency/msa] PATCH", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to save the services agreement" }, { status: 500, headers: noStore })
     }
 
     return NextResponse.json({ agreement: row }, { headers: noStore })

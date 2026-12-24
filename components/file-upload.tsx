@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { Button } from "@/components/ui/button"
 import { Upload, X, FileText, Loader2, CheckCircle, AlertCircle } from "lucide-react"
@@ -89,7 +90,7 @@ export function FileUpload({
     } catch (error) {
       console.error("Upload error:", error)
       setUploadProgress("error")
-      const msg = error instanceof Error ? error.message : "Upload failed. Please try again."
+      const msg = sayError(error, "Upload failed. Please try again.")
       setErrorMessage(msg)
       onUploadError?.(msg)
     } finally {

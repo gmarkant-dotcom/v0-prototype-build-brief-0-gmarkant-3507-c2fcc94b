@@ -14,6 +14,7 @@ import { useFetch } from "@/hooks/useFetch"
 import { isBidSummaryPending, requestBidSummary, useBidSummaryStatus, warmUpBidSummaries } from "@/lib/bid-summary-queue"
 import { useUsageLimitModal } from "@/contexts/usage-limit-modal-context"
 import { cn, formatDateTime, formatSubmittedAt } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import {
   type BidRow,
   type RfpRecordSummary,
@@ -246,7 +247,7 @@ function BidCard({
               })
               const data = (await res.json().catch(() => ({}))) as { error?: string }
               void mutate(RFP_RESPONSES_URL)
-              return res.ok ? { ok: true } : { ok: false, error: data.error || "The invitation was not sent. Please try again." }
+              return res.ok ? { ok: true } : { ok: false, error: sayError(data.error, "The invitation was not sent. Please try again.") }
             } catch {
               return { ok: false, error: "We could not reach Ligament, so nothing was sent. Check your connection and try again." }
             }
@@ -808,7 +809,7 @@ function AgencyBidsPageInner() {
       })
       const payload = (await res.json().catch(() => ({}))) as { closed?: number; error?: string }
       if (!res.ok) {
-        setClosureError(payload?.error || "Could not close this request. Please try again.")
+        setClosureError(sayError(payload?.error, "Could not close this request. Please try again."))
         return
       }
       // A zero count is NOT an error and is not reported as one. It is what
@@ -865,18 +866,15 @@ function AgencyBidsPageInner() {
 
     const map = new Map<string, { label: string; rows: BidRow[] }>()
     for (const r of filtered) {
-      if (groupBy === "client" && !r.client_name?.trim()) {
-        // Skip RFPs with no client name rather than grouping them under a visible
-        // "No Client" label - missing client data is a data quality issue, not a
-        // valid client group to show real users.
-        continue
-      }
+      // A bid on a request with no client name is still a bid: it used to be left out of this list
+      // without a word, so the agency never saw it.
+      const client = r.client_name?.trim() || "Client not named"
       // Group by vendor_org_id when present, not partner_display_name: a guest/magic-link bid
       // from a known partner carries whatever name the agency typed into the invite, which
       // can differ from that partner's other bids and would otherwise split them into a
       // separate group. vendor_org_id is the stable identity; display_name is cosmetic only.
-      const key = groupBy === "client" ? r.client_name!.trim() : r.vendor_org_id || r.partner_display_name || "Unknown Vendor"
-      const label = groupBy === "client" ? r.client_name!.trim() : r.partner_display_name || "Unknown Vendor"
+      const key = groupBy === "client" ? client : r.vendor_org_id || r.partner_display_name || "Vendor not named"
+      const label = groupBy === "client" ? client : r.partner_display_name || "Vendor not named"
       const existing = map.get(key)
       if (existing) {
         existing.rows.push(r)

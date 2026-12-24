@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { isDemoMode } from "@/lib/demo-data"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { Building2, ExternalLink, Search, UserPlus, X, Zap } from "lucide-react"
 import {
   DESIGNATION_KEYS,
@@ -205,7 +206,7 @@ export function MarketplaceContent({ compact = false, excludePartnerIds }: Marke
       setInvitePartnerId(null)
       setInviteMessage("")
     } catch (error) {
-      setBanner(error instanceof Error ? error.message : "Failed to invite vendor.")
+      setBanner(sayError(error, "Failed to invite vendor."))
     } finally {
       setSubmitting(false)
     }

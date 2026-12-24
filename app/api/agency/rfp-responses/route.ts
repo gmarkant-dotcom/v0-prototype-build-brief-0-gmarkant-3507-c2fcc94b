@@ -74,7 +74,7 @@ export async function GET(request: Request) {
           message: inboxErr.message,
           code: inboxErr.code,
         })
-        return NextResponse.json({ error: inboxErr.message }, { status: 500 })
+        return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
       }
       if (magicErr) {
         console.error("[agency/rfp-responses] rfp_magic_tokens scoped select error", {
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
           message: magicErr.message,
           code: magicErr.code,
         })
-        return NextResponse.json({ error: magicErr.message }, { status: 500 })
+        return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
       }
       inboxIdsForProject = (scopedInboxes || []).map((r) => r.id as string)
       magicResponseIdsForProject = (scopedMagicTokens || []).map((r) => r.response_id as string)
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
         message: error.message,
         code: error.code,
       })
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
     }
 
     // 109: the four agency-only fields (composite_score, ai_summary_*) come from
@@ -210,7 +210,7 @@ export async function GET(request: Request) {
           message: magicRowsErr.message,
           code: magicRowsErr.code,
         })
-        return NextResponse.json({ error: magicRowsErr.message }, { status: 500 })
+        return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
       }
       magicTokenByResponseId = Object.fromEntries((magicRows || []).map((m) => [m.response_id as string, m]))
     }
@@ -235,7 +235,7 @@ export async function GET(request: Request) {
         message: allInboxErr.message,
         code: allInboxErr.code,
       })
-      return NextResponse.json({ error: allInboxErr.message }, { status: 500 })
+      return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
     }
 
     const inboxIds = [...new Set((allInboxes || []).map((r) => r.id as string))]
@@ -444,7 +444,7 @@ export async function GET(request: Request) {
           message: versionsErr.message,
           code: versionsErr.code,
         })
-        return NextResponse.json({ error: versionsErr.message }, { status: 500 })
+        return NextResponse.json({ error: "Failed to load bids" }, { status: 500 })
       }
       for (const rawVersion of versions || []) {
         const budgetParsed = parseBudgetProposal((rawVersion.budget_proposal as string) || "")

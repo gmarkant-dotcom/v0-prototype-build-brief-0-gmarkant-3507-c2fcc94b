@@ -643,7 +643,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Nothing was sent: the requests could not be saved. Try again.",
-          detail: insertError.message,
         },
         { status: 500 }
       )

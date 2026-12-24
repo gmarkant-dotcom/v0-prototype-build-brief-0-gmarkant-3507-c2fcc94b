@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { Loader2 } from "lucide-react"
@@ -162,7 +163,7 @@ export default function PartnerLegalPage() {
       setSavedBusinessCriteria(true)
       setTimeout(() => setSavedBusinessCriteria(false), 2500)
     } catch (error) {
-      setBusinessCriteriaMsg(error instanceof Error ? error.message : "Failed to save business criteria.")
+      setBusinessCriteriaMsg(sayError(error, "Failed to save business criteria."))
     } finally {
       setSavingBusinessCriteria(false)
     }
@@ -188,7 +189,7 @@ export default function PartnerLegalPage() {
       }
     } catch (error) {
       console.error("COI upload error:", error)
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
+      setUploadError(sayError(error, "Upload failed. Please try again."))
       setUploadingCertificate(false)
       return
     }
@@ -260,7 +261,7 @@ export default function PartnerLegalPage() {
       if (error) throw error
       setEntityInfoMsg("Entity information saved.")
     } catch (error) {
-      setEntityInfoMsg(error instanceof Error ? error.message : "Failed to save entity information.")
+      setEntityInfoMsg(sayError(error, "Failed to save entity information."))
     } finally {
       setSavingEntityInfo(false)
     }

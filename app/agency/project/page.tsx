@@ -8,6 +8,7 @@ import { InlineProjectSelector } from "@/components/agency-project-selector"
 import { useSelectedProject } from "@/contexts/selected-project-context"
 import { GlassCard } from "@/components/glass-card"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { useFetch } from "@/hooks/useFetch"
 import { AgencyCashFlowContent } from "@/app/agency/msa/page"
 import { DeliveryReviewSheet } from "@/components/delivery-review-sheet"
@@ -235,7 +236,7 @@ function OverrideForm({ row, projectId, onSaved }: {
         }),
       })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) { setErr(d?.error || "Failed to save the status"); return }
+      if (!res.ok) { setErr(sayError(d?.error, "Failed to save the status")); return }
       setOpen(false); setNote(""); onSaved()
     } catch { setErr("Failed to save") }
     finally { setSaving(false) }

@@ -147,7 +147,7 @@ export async function POST(req: Request) {
 
     if (error) {
       console.error("[api/agency/client-cash-flow] POST", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to add the payment" }, { status: 500, headers: noStore })
     }
     return NextResponse.json({ entry: data }, { headers: noStore })
   } catch (e) {
@@ -213,7 +213,7 @@ export async function PATCH(req: Request) {
       .single()
     if (error) {
       console.error("[api/agency/client-cash-flow] PATCH", error)
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStore })
+      return NextResponse.json({ error: "Failed to update the payment" }, { status: 500, headers: noStore })
     }
 
     return NextResponse.json({ entry: data }, { headers: noStore })

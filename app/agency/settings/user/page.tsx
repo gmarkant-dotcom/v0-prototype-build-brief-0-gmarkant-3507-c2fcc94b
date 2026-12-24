@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { createClient } from "@/lib/supabase/client"
+import { sayError } from "@/lib/say-error"
 
 export default function AgencyUserProfilePage() {
   const router = useRouter()
@@ -196,7 +197,7 @@ export default function AgencyUserProfilePage() {
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 3000)
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Failed to update settings.")
+      setErrorMessage(sayError(error, "Failed to update settings."))
     } finally {
       setSaving(false)
     }

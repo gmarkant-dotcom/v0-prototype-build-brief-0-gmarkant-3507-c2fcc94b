@@ -73,6 +73,6 @@ ${brief_text}`
     return NextResponse.json({ result })
   } catch (e) {
     console.error("[interpret/budget]", e)
-    return NextResponse.json({ error: String(e) }, { status: 500 })
+    return NextResponse.json({ error: "Failed to finish the budget analysis" }, { status: 500 })
   }
 }

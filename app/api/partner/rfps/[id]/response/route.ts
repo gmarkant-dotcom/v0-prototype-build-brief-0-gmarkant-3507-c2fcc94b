@@ -59,10 +59,12 @@ type Body = {
  *   business_criteria_acknowledgments  - migration 071 (S4-1), applied
  */
 const SAVE_FAILED = "Your bid could not be saved. Try again."
+const BID_CHANGED = "This bid was sent or answered a moment ago, so this click changed nothing. Reload the page to see it."
 // 121's guard refuses a vendor save with 42501 when the bid is past the point a vendor may edit
 // it, or the change touches a field only the agency sets. Its own text is never forwarded.
 const SAVE_REFUSED = {
   forbidden: "This bid can no longer be changed from here. Refresh the page to see its current status.",
+  conflict: BID_CHANGED,
 }
 
 const OPTIONAL_RESPONSE_COLUMNS =["proposal_sections", "budget_lines", "business_criteria_acknowledgments"] as const
@@ -383,10 +385,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { data, error } = await saveResponseRow(
         (attemptRow) =>
           selectVendorResponse((columns) =>
-            supabase.from("partner_rfp_responses").update(attemptRow).eq("id", existing.id).select(columns).single()
+            // Only from the status this request read: the second of two clicks on "send" finds no row,
+            // so the agency hears once and there is one version.
+            supabase
+              .from("partner_rfp_responses")
+              .update(attemptRow)
+              .eq("id", existing.id)
+              .eq("status", existing.status as string)
+              .select(columns)
+              .single()
           ),
         statusRow
       )
+      if (error?.code === "PGRST116") return NextResponse.json({ error: BID_CHANGED }, { status: 409 })
       if (error) {
         console.error("[api] failure", { route, method: "POST", userId: user.id, role: profile?.role ?? null, code: 500, dbCode: error.code, message: error.message })
         // Ruling 42: a refusal is 403 or 409, and the database's own text never reaches the client.
@@ -422,11 +433,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
       const { data: latestVersion } = await supabase
         .from("partner_rfp_response_versions")
-        .select("version_number")
+        .select("version_number, created_at, proposal_text, budget_proposal, timeline_proposal, attachments")
         .eq("response_id", saved.id)
         .order("version_number", { ascending: false })
         .limit(1)
         .maybeSingle()
+      // The same bid sent again within a minute is one bid: no second version, email or notification.
+      const repeated =
+        latestVersion &&
+        Date.now() - new Date(latestVersion.created_at as string).getTime() < 60_000 &&
+        latestVersion.proposal_text === proposal_text &&
+        latestVersion.budget_proposal === budget_proposal &&
+        latestVersion.timeline_proposal === timeline_proposal &&
+        JSON.stringify(normalizeAttachments(latestVersion.attachments)) === JSON.stringify(attachments)
+      if (repeated) return NextResponse.json({ response: saved })
       const nextVersion = Number(latestVersion?.version_number || 0) + 1
       const versionInsertPayload = {
         response_id: saved.id,

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { createClient } from "@/lib/supabase/client"
 import { useSelectedProject } from "@/contexts/selected-project-context"
@@ -395,7 +396,7 @@ function BriefInterpretationContent() {
       setBriefUploaded(false)
       setBriefFileName("")
       setBriefExtractWarning(null)
-      setBriefUploadError(err instanceof Error ? err.message : "Brief extraction failed")
+      setBriefUploadError(sayError(err, "Brief extraction failed"))
     } finally {
       setIsExtractingBrief(false)
       if (fileInputRef.current) fileInputRef.current.value = ""
@@ -422,7 +423,7 @@ function BriefInterpretationContent() {
       setBriefUploaded(true)
       setBriefUploadError(null)
     } catch (err) {
-      setGoogleLinkError(err instanceof Error ? err.message : "Failed to import document")
+      setGoogleLinkError(sayError(err, "Failed to import document"))
     } finally {
       setIsExtractingGoogle(false)
     }
@@ -463,7 +464,7 @@ function BriefInterpretationContent() {
       } catch (err) {
         setAnalyses((prev) => ({
           ...prev,
-          [type]: { status: "error", message: err instanceof Error ? err.message : "Analysis failed" },
+          [type]: { status: "error", message: sayError(err, "Analysis failed") },
         }))
       }
     },
@@ -505,7 +506,7 @@ function BriefInterpretationContent() {
       const savePayload = await saveRes.json().catch(() => ({}))
 
       if (!saveRes.ok || !savePayload.id) {
-        const msg = savePayload?.error || "Could not save analysis session"
+        const msg = sayError(savePayload?.error, "Failed to start the analysis")
         console.error("[brief/interpret] save failed", { status: saveRes.status, error: msg })
         setInterpretError(msg)
         setIsInterpreting(false)
@@ -524,7 +525,7 @@ function BriefInterpretationContent() {
       await Promise.allSettled(selectedAnalyses.map((type) => runAnalysis(type, effectiveBriefText, id)))
     } catch (err) {
       console.error("[brief/interpret] unexpected error", err)
-      setInterpretError(err instanceof Error ? err.message : "An unexpected error occurred. Please try again.")
+      setInterpretError(sayError(err, "An unexpected error occurred. Please try again."))
     } finally {
       setIsInterpreting(false)
     }

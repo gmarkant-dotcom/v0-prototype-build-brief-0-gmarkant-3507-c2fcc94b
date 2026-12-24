@@ -22,6 +22,7 @@ import {
 } from "@/lib/business-criteria"
 import { HelpTerm } from "@/components/help-term"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
+import { sayError } from "@/lib/say-error"
 
 const disciplines = [
   "Video Production",
@@ -319,7 +320,7 @@ export default function AgencyProfileSettingsPage() {
       setForm((prev) => ({ ...prev, company_logo_url: sent.data.url || prev.company_logo_url }))
       setMessage("Logo uploaded.")
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to upload logo.")
+      setMessage(sayError(error, "Failed to upload logo."))
     } finally {
       setUploadingLogo(false)
     }

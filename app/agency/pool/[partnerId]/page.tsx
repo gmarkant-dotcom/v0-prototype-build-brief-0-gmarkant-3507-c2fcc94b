@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { isDemoMode } from "@/lib/demo-data"
 import { createClient } from "@/lib/supabase/client"
 import type { PartnerRateInfoPayload } from "@/lib/partner-rate-info-read"
@@ -190,7 +191,7 @@ export default function AgencyPartnerProfilePage() {
           reason?: string
           unlock?: string
         }
-        setError(j.error || "Could not load vendor profile")
+        setError(sayError(j.error, "Could not load vendor profile"))
         setErrorReason(j.reason || null)
         setErrorUnlock(j.unlock || null)
         setProfile(null)
@@ -313,7 +314,7 @@ export default function AgencyPartnerProfilePage() {
       })
       if (!res.ok) {
         const j = await res.json().catch(() => ({}))
-        setError((j as { error?: string }).error || "Save failed")
+        setError(sayError((j as { error?: string }).error, "Save failed"))
         return
       }
       const j = (await res.json()) as { notes: PartnershipNotesShape }

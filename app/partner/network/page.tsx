@@ -12,6 +12,8 @@ import { isActivePartnership, isPendingPoolColumn, partnershipPoolColumn } from 
 import { wasCuedByBroadcast } from "@/lib/broadcast-cue-shape"
 import { isDemoMode } from "@/lib/demo-data"
 import { cn, formatDateTime } from "@/lib/utils"
+import { toast } from "sonner"
+import { sayError } from "@/lib/say-error"
 import {
   Building2, Search, Send, CheckCircle, Clock, MapPin, Globe, Users, X, Zap,
   Mail, Check, Calendar, MessageSquare,
@@ -443,10 +445,11 @@ function AgencyNetworkPageInner() {
       if (response.ok) {
         await loadPartnerships()
       } else {
-        alert(data.error || "Failed to accept partnership")
+        toast.error(sayError(data.error, "Failed to accept the invitation"))
       }
     } catch (error) {
       console.error("Error accepting partnership:", error)
+      toast.error(sayError(error, "Failed to accept the invitation"))
     }
     setUpdating(null)
   }
@@ -467,10 +470,11 @@ function AgencyNetworkPageInner() {
       if (response.ok) {
         await loadPartnerships()
       } else {
-        alert(data.error || "Failed to decline partnership")
+        toast.error(sayError(data.error, "Failed to decline the invitation"))
       }
     } catch (error) {
       console.error("Error declining partnership:", error)
+      toast.error(sayError(error, "Failed to decline the invitation"))
     }
     setUpdating(null)
   }

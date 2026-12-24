@@ -14,6 +14,7 @@ import {
 import { buildBidTimeline } from "@/lib/bid-timeline"
 import { meetingCancelStatus, shortlistToggleStatus } from "@/lib/bid-status"
 import { cn, formatSubmittedAt } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { formatTimelineForDisplay } from "@/lib/rfp-response-fields"
 import {
   DESIGNATION_KEYS,
@@ -176,7 +177,7 @@ function BidDetailSheetInner({
       }
       void mutate(RFP_RESPONSES_URL)
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Failed to update")
+      setActionError(sayError(e, "Failed to update"))
     } finally {
       setBusy(false)
     }

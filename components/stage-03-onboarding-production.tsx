@@ -18,6 +18,7 @@ import { useSelectedProject } from "@/contexts/selected-project-context"
 import { usePaidUser } from "@/contexts/paid-user-context"
 import { EmptyState } from "@/components/empty-state"
 import { Loader2, Send } from "lucide-react"
+import { sayError } from "@/lib/say-error"
 
 type AssignmentRow = {
   id: string
@@ -143,7 +144,7 @@ export function Stage03OnboardingProduction() {
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        setDeployError((data?.error as string) || `Deploy failed (HTTP ${res.status})`)
+        setDeployError(sayError(data?.error, "Failed to send the onboarding documents"))
         return
       }
       setCustomMessage("")

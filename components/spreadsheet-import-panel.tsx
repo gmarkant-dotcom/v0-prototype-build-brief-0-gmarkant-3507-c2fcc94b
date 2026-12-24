@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { PoolReviewRow, ReviewBadge } from "@/components/pool-review-row"
 import { POOL_TARGET_FIELDS, autoMapHeader, isValidEmail, type PoolTargetField } from "@/lib/pool-field-mapping"
 import type { ParsedSpreadsheet } from "@/lib/spreadsheet-parse"
@@ -281,7 +282,7 @@ export function SpreadsheetImportPanel({
       setStage("done")
       onImported?.()
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : "Failed to import vendors")
+      setImportError(sayError(err, "Failed to import vendors"))
       setStage("review")
     }
   }

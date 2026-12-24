@@ -78,6 +78,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 
 /** PostgREST codes that mean a migration has not been applied yet. Surfaced, never swallowed. */
 const UNDEFINED_TABLE = "42P01"
@@ -353,7 +354,7 @@ export function ProjectLeadPicker({ projectId }: { projectId: string }) {
               code: error.code,
               message: error.message,
             })
-            setSaveError(error.message || "Could not change the point person.")
+            setSaveError(sayError(error, "Could not change the point person."))
           }
           return
         }

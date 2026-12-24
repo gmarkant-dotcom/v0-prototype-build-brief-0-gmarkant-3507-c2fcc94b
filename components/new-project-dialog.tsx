@@ -23,6 +23,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog"
+import { sayError } from "@/lib/say-error"
 
 const emptyForm = {
   name: "",
@@ -99,8 +100,7 @@ export function NewProjectDialog({ trigger, goTo = "/agency" }: { trigger: React
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}))
         if (handleUsageLimitError(res.status, payload)) return
-        const statusHint = res.status ? ` (HTTP ${res.status})` : ""
-        setCreateProjectError((payload?.error || "Project creation failed. Please try again.") + statusHint)
+        setCreateProjectError(sayError(payload?.error, "Failed to create the project"))
         return
       }
       const payload = await res.json()

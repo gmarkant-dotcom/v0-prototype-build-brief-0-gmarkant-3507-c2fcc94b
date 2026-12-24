@@ -10,6 +10,7 @@ import { SelectedProjectHeader } from "@/components/selected-project-header"
 import { useSelectedProjectSafe } from "@/contexts/selected-project-context"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn, formatDateTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { agencyReceiptNote } from "@/lib/payment-receipt"
 import { AlertTriangle, Loader2, Plus, Sparkles } from "lucide-react"
 
@@ -269,12 +270,12 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }
 
       const errs: string[] = []
-      if (!msaRes.ok) errs.push((msaData as { error?: string }).error || "The services agreements could not be loaded")
-      if (!partRes.ok) errs.push((partData as { error?: string }).error || "Failed to load partnerships")
-      if (!milRes.ok) errs.push((milData as { error?: string }).error || "Failed to load milestones")
+      if (!msaRes.ok) errs.push(sayError((msaData as { error?: string }).error, "The services agreements could not be loaded"))
+      if (!partRes.ok) errs.push(sayError((partData as { error?: string }).error, "Failed to load partnerships"))
+      if (!milRes.ok) errs.push(sayError((milData as { error?: string }).error, "Failed to load milestones"))
       if (errs.length > 0) throw new Error(errs.join(" "))
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load")
+      setError(sayError(e, "Failed to load"))
     } finally {
       setLoading(false)
     }
@@ -431,7 +432,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Add failed")
+      setError(sayError(e, "Add failed"))
     } finally {
       setAddingMilestone(null)
     }
@@ -527,7 +528,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }))
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add client cash flow entry")
+      setError(sayError(e, "Failed to add client cash flow entry"))
     } finally {
       setAddingCashFlowProject(null)
     }
@@ -548,7 +549,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update client cash flow status")
+      setError(sayError(e, "Failed to update client cash flow status"))
     } finally {
       setUpdatingCashFlowId(null)
     }
@@ -599,7 +600,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       cancelEditClientCashFlow()
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update client cash flow entry")
+      setError(sayError(e, "Failed to update client cash flow entry"))
     } finally {
       setUpdatingCashFlowId(null)
     }
@@ -708,7 +709,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
 
       setSynthesisPreview((prev) => ({ ...prev, [projectId]: recommendations }))
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to generate synthesis")
+      setError(sayError(e, "Failed to generate synthesis"))
       setSynthesisPreview((prev) => ({ ...prev, [projectId]: "error" }))
     } finally {
       setSynthesisLoadingProjectId(null)
@@ -901,7 +902,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }))
     } catch (e) {
       console.error("[agency/msa] accept handler failed", e)
-      setError(e instanceof Error ? e.message : "Failed to save synthesized schedule")
+      setError(sayError(e, "Failed to save synthesized schedule"))
     } finally {
       setSavingSynthesisProjectId(null)
     }
@@ -954,7 +955,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       }))
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Add failed")
+      setError(sayError(e, "Add failed"))
     } finally {
       setAddingMilestone(null)
     }
@@ -972,7 +973,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
       if (!res.ok) throw new Error(data.error || "Failed to update")
       await loadAll()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Update failed")
+      setError(sayError(e, "Update failed"))
     }
   }
 

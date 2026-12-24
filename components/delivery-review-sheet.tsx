@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { Loader2, CheckCircle, TrendingUp, TrendingDown } from "lucide-react"
 
 type ReviewStatus = "draft" | "in_progress" | "complete"
@@ -170,7 +171,7 @@ export function DeliveryReviewSheet({
         }
         setScoreDraft(nextDraft)
       } catch (e) {
-        if (!cancelled) setLoadError(e instanceof Error ? e.message : "Failed to load delivery review")
+        if (!cancelled) setLoadError(sayError(e, "Failed to load delivery review"))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -247,7 +248,7 @@ export function DeliveryReviewSheet({
       setTimeout(() => setSaved(false), 3000)
       onSaved?.()
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Failed to save delivery review")
+      setSaveError(sayError(e, "Failed to save delivery review"))
     } finally {
       setSaving(false)
     }

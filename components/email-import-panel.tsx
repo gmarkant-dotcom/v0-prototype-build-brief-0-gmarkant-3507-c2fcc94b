@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
 import { cn, formatDateTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { createClient } from "@/lib/supabase/client"
 import { useUsageLimitModal } from "@/contexts/usage-limit-modal-context"
 import { PoolReviewRow, ReviewBadge } from "@/components/pool-review-row"
@@ -408,7 +409,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
       })
       beginSingleProviderPolling(provider)
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to start scan")
+      setErrorMessage(sayError(err, "Failed to start scan"))
       setView("error")
     }
   }
@@ -501,7 +502,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
       await loadConnectionState()
     } catch (err) {
       console.error("Disconnect failed:", err)
-      setErrorMessage(err instanceof Error ? err.message : "Failed to disconnect")
+      setErrorMessage(sayError(err, "Failed to disconnect"))
     } finally {
       setDisconnectingProvider(null)
     }
@@ -539,7 +540,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
       setFormerVendors(data.removed > 0 ? { count: data.removed, reason: String(data.removedReason ?? "") } : null)
       onImported?.()
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to add vendors")
+      setErrorMessage(sayError(err, "Failed to add vendors"))
     } finally {
       setImporting(false)
     }

@@ -138,7 +138,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error("[agency/library-documents] POST", error)
-      return NextResponse.json({ error: error.message || "Insert failed" }, { status: 500 })
+      return NextResponse.json({ error: "Failed to save the document" }, { status: 500 })
     }
 
     return NextResponse.json({ document: row })

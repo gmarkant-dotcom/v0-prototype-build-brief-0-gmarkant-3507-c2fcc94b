@@ -74,6 +74,6 @@ ${brief_text}`
     return NextResponse.json({ result })
   } catch (e) {
     console.error("[interpret/timeline]", e)
-    return NextResponse.json({ error: String(e) }, { status: 500 })
+    return NextResponse.json({ error: "Failed to finish the timeline analysis" }, { status: 500 })
   }
 }

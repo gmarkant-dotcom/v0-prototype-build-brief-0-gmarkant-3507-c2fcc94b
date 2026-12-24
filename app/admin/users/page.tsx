@@ -10,6 +10,7 @@ import { LigamentLogo } from "@/components/ligament-logo"
 import { GIVEN_PLANS, isGivenPlan, PLAN_NAMES, waitingFor, type AgencyAccess, type GivenPlan } from "@/lib/agency-review"
 import { getPlanLimits } from "@/lib/plan-limits"
 import { cn, formatDate } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { ArrowLeft, Check, Search, Shield, X } from "lucide-react"
 
 // Mirrors what app/api/admin/users/route.ts sends. Access, plan and company name are facts about the
@@ -138,7 +139,7 @@ export default function AdminUsersPage() {
       })
       const payload = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError(payload?.error || "Nothing was changed. Please try again.")
+        setError(sayError(payload?.error, "Nothing was changed. Please try again."))
         return
       }
       setDone(say(payload.access ?? null))

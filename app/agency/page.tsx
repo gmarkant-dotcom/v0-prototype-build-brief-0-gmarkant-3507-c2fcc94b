@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { isDemoMode } from "@/lib/demo-data"
 import { isActivePartnership, isPendingPoolColumn, partnershipPoolColumn } from "@/lib/partnership-state"
@@ -254,7 +255,7 @@ function AgencyRFPContent() {
         }
       } catch (e) {
         if (!cancelled) {
-          setPoolPartnersError(e instanceof Error ? e.message : "Failed to load vendors")
+          setPoolPartnersError(sayError(e, "Failed to load vendors"))
           setPoolPartners([])
           setPendingPartnerInvites([])
         }
@@ -744,7 +745,7 @@ function AgencyRFPContent() {
       setBriefUploaded(false)
       setBriefFileName("")
       setBriefExtractWarning(null)
-      setBriefUploadError(err instanceof Error ? err.message : "Brief extraction failed")
+      setBriefUploadError(sayError(err, "Brief extraction failed"))
     } finally {
       setIsExtractingBrief(false)
       if (fileInputRef.current) fileInputRef.current.value = ""
@@ -774,7 +775,7 @@ function AgencyRFPContent() {
     } catch (err) {
       setBriefUploaded(false)
       setBriefFileName("")
-      setBriefUploadError(err instanceof Error ? err.message : "Failed to import document")
+      setBriefUploadError(sayError(err, "Failed to import document"))
     } finally {
       setIsExtractingBrief(false)
     }
@@ -787,7 +788,7 @@ function AgencyRFPContent() {
 
   const handleRfpTemplateFileSelect = async (file: File) => {
     if (!checkFeatureAccess("file uploads")) {
-      setRfpTemplateUploadError("File uploads require an active subscription (or use demo mode).")
+      setRfpTemplateUploadError("Your agency does not have access to uploads yet, so the file was not added. The Plan and access page says why.")
       return
     }
     setRfpTemplateUploadError(null)
@@ -805,7 +806,7 @@ function AgencyRFPContent() {
       setRfpTemplateMode("upload")
       setSelectedRfpTemplate("uploaded")
     } catch (err) {
-      setRfpTemplateUploadError(err instanceof Error ? err.message : "Template processing failed")
+      setRfpTemplateUploadError(sayError(err, "Template processing failed"))
       setRfpTemplateExtractWarning(null)
       setUploadedRfpTemplate(null)
       setTemplateSourceText("")
@@ -887,10 +888,7 @@ function AgencyRFPContent() {
       const payload = await response.json().catch(() => ({}))
 
       if (!response.ok) {
-        const base = (payload?.error || "The full request could not be written").toString()
-        const hint = payload?.hint ? ` ${payload.hint}` : ""
-        const status = response.status ? ` (HTTP ${response.status})` : ""
-        throw new Error(base + hint + status)
+        throw new Error(payload?.error || "Failed to write the full request")
       }
 
       const generated = payload.masterBrief || {}
@@ -924,11 +922,11 @@ function AgencyRFPContent() {
       console.error("Master brief generation failed:", error)
       if (error instanceof Error && error.name === "AbortError") {
         setGenerateMasterBriefError(
-          "Request timed out or was cancelled. Claude can take 30–90s. On Vercel Hobby, serverless functions are limited to ~10s - increase max duration (Pro) or set export const maxDuration on this route."
+          "Writing the request took too long and was stopped. Your brief is still here. Try again, or make the brief shorter."
         )
       } else {
         setGenerateMasterBriefError(
-          error instanceof Error ? error.message : "Something went wrong. Check the browser Network tab for /api/ai/master-brief."
+          sayError(error, "Failed to write the full request")
         )
       }
     } finally {
@@ -989,7 +987,7 @@ function AgencyRFPContent() {
       return
     }
     if (!checkFeatureAccess("AI output template")) {
-      setAiTemplateError("Subscription required for AI features, or enable demo mode.")
+      setAiTemplateError("Your agency does not have access to this yet, so nothing was written. The Plan and access page says why.")
       return
     }
     setAiTemplateGenerated(false)
@@ -1027,15 +1025,7 @@ function AgencyRFPContent() {
         } catch {
           payload = {}
         }
-        const parts = [
-          typeof payload.error === "string" ? payload.error : null,
-          typeof payload.hint === "string" ? payload.hint : null,
-          typeof payload.detail === "string" ? payload.detail : null,
-          !payload.error && !payload.detail && !payload.hint
-            ? errorText.trim() || `HTTP ${res.status}`
-            : null,
-        ].filter(Boolean)
-        throw new Error(parts.join(" - ") || "Generation failed")
+        throw new Error(typeof payload.error === "string" ? payload.error : "Failed to write a layout")
       }
 
       if (!res.body) {
@@ -1047,17 +1037,17 @@ function AgencyRFPContent() {
       })
 
       if (!text.trim()) {
-        throw new Error("AI returned an empty template. Check server logs and ANTHROPIC_API_KEY on Vercel.")
+        throw new Error("Failed to write a layout")
       }
       setAiTemplateGenerated(true)
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
         setAiTemplateError(
-          "Request timed out (125s). On Vercel Hobby, functions may cap earlier - upgrade or check /api/ai/rfp-output-template logs."
+          "Writing the layout took too long and was stopped. Try again, or upload your own layout."
         )
       } else {
         setAiTemplateError(
-          e instanceof Error ? e.message : "Failed to generate template. Check the Network tab for /api/ai/rfp-output-template."
+          sayError(e, "Failed to write a layout")
         )
       }
     } finally {
@@ -1356,9 +1346,7 @@ function AgencyRFPContent() {
         })
         const payload = await res.json().catch(() => ({}))
         if (!res.ok) {
-          throw new Error(
-            [payload?.error, payload?.detail].filter(Boolean).join(" ") || "The requests could not be sent"
-          )
+          throw new Error(payload?.error || "Failed to send the requests")
         }
         setNotEmailed(readNotEmailed(payload))
       }
@@ -1405,7 +1393,7 @@ function AgencyRFPContent() {
       }
       setBroadcastComplete(true)
     } catch (e) {
-      setBroadcastError(e instanceof Error ? e.message : "The requests could not be sent")
+      setBroadcastError(sayError(e, "The requests could not be sent"))
     } finally {
       setIsBroadcasting(false)
     }
@@ -1600,7 +1588,7 @@ function AgencyRFPContent() {
           setDuplicateNeedsClient(true)
           return
         }
-        toast.error(payload?.error || "Failed to duplicate project")
+        toast.error(sayError(payload?.error, "Failed to duplicate project"))
         return
       }
       const payload = await res.json()

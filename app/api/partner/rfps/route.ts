@@ -250,7 +250,7 @@ export async function GET() {
     if (error) {
       console.error("[partner/rfps] partner_rfp_inbox select error:", user.id, error.message)
       return NextResponse.json(
-        { error: "Failed to load RFPs", detail: error.message },
+        { error: "Failed to load requests" },
         { status: 500, headers: noStoreHeaders }
       )
     }

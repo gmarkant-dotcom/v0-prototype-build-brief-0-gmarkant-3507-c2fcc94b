@@ -91,14 +91,13 @@ export async function PATCH(req: Request) {
     }
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      console.error("[api] PATCH /profile failed", { userId: user.id, code: error.code })
+      return NextResponse.json({ error: "Failed to save your profile" }, { status: 400 })
     }
 
     return NextResponse.json({ profile: data, titleUnavailable })
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update profile" },
-      { status: 500 }
-    )
+    console.error("[api] PATCH /profile threw", { name: error instanceof Error ? error.name : "unknown" })
+    return NextResponse.json({ error: "Failed to save your profile" }, { status: 500 })
   }
 }

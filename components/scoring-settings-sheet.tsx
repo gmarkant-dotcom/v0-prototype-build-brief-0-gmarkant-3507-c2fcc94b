@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Plus, Pencil, Star, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 
 type Criterion = {
   id: string
@@ -120,7 +121,7 @@ export function ScoringSettingsSheet({ open, onOpenChange }: { open: boolean; on
       setCriteria(data.criteria || [])
       setTemplates(data.templates || [])
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load scoring settings")
+      setError(sayError(e, "Failed to load scoring settings"))
     } finally {
       setLoading(false)
     }
@@ -151,7 +152,7 @@ export function ScoringSettingsSheet({ open, onOpenChange }: { open: boolean; on
       setAddingCriterion(false)
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save criterion")
+      setError(sayError(e, "Failed to save criterion"))
     } finally {
       setSavingId(null)
     }
@@ -169,7 +170,7 @@ export function ScoringSettingsSheet({ open, onOpenChange }: { open: boolean; on
       if (!res.ok) throw new Error(data?.error || "Failed to update criterion")
       setCriteria((prev) => prev.map((c) => (c.id === criterion.id ? { ...c, is_active: !c.is_active } : c)))
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update criterion")
+      setError(sayError(e, "Failed to update criterion"))
     } finally {
       setSavingId(null)
     }
@@ -197,7 +198,7 @@ export function ScoringSettingsSheet({ open, onOpenChange }: { open: boolean; on
       setAddingTemplate(false)
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create template")
+      setError(sayError(e, "Failed to create template"))
     } finally {
       setSavingTemplate(false)
     }
@@ -215,7 +216,7 @@ export function ScoringSettingsSheet({ open, onOpenChange }: { open: boolean; on
       if (!res.ok) throw new Error(data?.error || "Failed to set default template")
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to set default template")
+      setError(sayError(e, "Failed to set default template"))
     } finally {
       setSavingId(null)
     }

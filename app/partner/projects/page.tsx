@@ -5,6 +5,7 @@ import { useSWRConfig } from "swr"
 import { PartnerLayout } from "@/components/partner-layout"
 import { useFetch } from "@/hooks/useFetch"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { createClient } from "@/lib/supabase/client"
 import { compositeScoreColorClass } from "@/lib/bid-scoring"
 import { isMilestoneOverdue, isMilestonePaid, isMilestoneSettled } from "@/lib/partner-payments"
@@ -215,7 +216,7 @@ function StatusTab({ project }: { project: PartnerProject }) {
         body: JSON.stringify({ status: workflowStatus, budget_status: budgetStatus, completion_pct: completionPct, notes: notes || null }),
       })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) { setSubmitMsg(d?.error || "Failed"); return }
+      if (!res.ok) { setSubmitMsg(sayError(d?.error, "Failed")); return }
       setSubmitMsg("Status update submitted successfully.")
       setNotes("")
       // The card behind this panel shows the latest update, so reload the list. Not awaited: the
@@ -400,7 +401,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
       if (!res.ok) throw new Error(d?.error || "That was not saved. Please try again.")
       setMilestones(prev => prev.map(m => m.id === milestoneId ? { ...m, receipt_confirmed_at: d.receipt_confirmed_at ?? null } : m))
     } catch (e) {
-      setReceiptError({ id: milestoneId, text: e instanceof Error ? e.message : "That was not saved. Please try again." })
+      setReceiptError({ id: milestoneId, text: sayError(e, "That was not saved. Please try again.") })
     } finally { setConfirmingMilestone(null) }
   }, [])
 

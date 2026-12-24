@@ -6,6 +6,7 @@ import { DeliveryReviewSheet } from "@/components/delivery-review-sheet"
 import { AiMarkdown } from "@/components/ai-markdown"
 import { compositeScoreColorClass } from "@/lib/bid-scoring"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { HelpTerm } from "@/components/help-term"
 import { Loader2, TrendingUp, TrendingDown, Sparkles } from "lucide-react"
 
@@ -81,7 +82,7 @@ export function VendorPerformanceHistory({
         )
         const j = await res.json().catch(() => ({}))
         if (!res.ok) {
-          setError((j as { error?: string })?.error || "Failed to load performance history")
+          setError(sayError((j as { error?: string })?.error, "Failed to load performance history"))
           return
         }
         setData(j as PerformanceData)

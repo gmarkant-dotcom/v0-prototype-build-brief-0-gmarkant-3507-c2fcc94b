@@ -83,6 +83,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 
 /** PostgREST codes that mean a migration has not been applied. Surfaced, never swallowed. */
 const UNDEFINED_TABLE = "42P01"
@@ -370,14 +371,14 @@ export function ProjectContributorPicker({ projectId }: { projectId: string }) {
             setSaveError(MISSING_098)
           } else if (error.code === NOT_ON_TEAM) {
             // The guard's message is written to be read by a person.
-            setSaveError(error.message || "That person is not on your team.")
+            setSaveError(sayError(error, "That person is not on your team."))
           } else {
             console.error("[project-contributor-picker] insert failed", {
               projectId,
               code: error.code,
               message: error.message,
             })
-            setSaveError(error.message || "Could not add that contributor.")
+            setSaveError(sayError(error, "Could not add that contributor."))
           }
           return
         }

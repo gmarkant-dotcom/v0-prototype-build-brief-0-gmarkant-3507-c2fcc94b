@@ -71,6 +71,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 
 /** PostgREST codes that mean 098 has not been applied yet. Surfaced, never swallowed. */
 const UNDEFINED_TABLE = "42P01"
@@ -349,14 +350,14 @@ export function PartnershipOwnerPicker({
             setSaveError(MISSING_098)
           } else if (error.code === NOT_ON_TEAM) {
             // The guard's message is written to be read by a person.
-            setSaveError(error.message || "That person is not on your team.")
+            setSaveError(sayError(error, "That person is not on your team."))
           } else {
             console.error("[partnership-owner-picker] insert failed", {
               partnershipId,
               code: error.code,
               message: error.message,
             })
-            setSaveError(error.message || "Could not add that colleague.")
+            setSaveError(sayError(error, "Could not add that colleague."))
           }
           return
         }

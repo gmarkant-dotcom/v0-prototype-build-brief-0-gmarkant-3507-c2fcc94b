@@ -458,7 +458,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             message: tokenErr.message,
             code: tokenErr.code,
           })
-          return NextResponse.json({ error: "Failed to load invitation for award." }, { status: 500 })
+          return NextResponse.json({ error: "The bid could not be awarded: the invitation behind it could not be read. Nothing was changed. Try again." }, { status: 500 })
         }
 
         if (tokenRow?.token) {
@@ -508,7 +508,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
               responseId: id,
             })
             return NextResponse.json(
-              { error: "Cannot award this bid: no project could be resolved for it." },
+              { error: "This bid cannot be awarded, because its request does not belong to a project. Nothing was changed." },
               { status: 500 }
             )
           }
@@ -779,8 +779,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           return NextResponse.json(
             {
               error: noVendorIdentity
-                ? "Cannot award this bid: no vendor account or email is linked to it, so no relationship could be established."
-                : "Cannot award this bid: the partnership record could not be saved. Try again, and contact support if it keeps happening.",
+                ? "This bid cannot be awarded, because no vendor account or email address is linked to it. Nothing was changed."
+                : "The bid was not awarded: the vendor could not be added to your pool. Try again, and write to us if it keeps happening.",
             },
             { status: 500 }
           )
@@ -816,11 +816,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       .update(patch)
       .eq("id", id)
       .in("lead_org_id", callerOrgIds)
+      // Only from the status this request read. A double click, or a colleague who got there first,
+      // finds no row here, so nobody is told twice.
+      .eq("status", existing.status)
       .select("*")
-      .single()
+      .maybeSingle()
     if (updateErr) {
       console.error("[api] failure", { route, method: "PATCH", userId: user.id, role: profile.role, code: updateErr.code, message: updateErr.message })
-      return NextResponse.json({ error: "Failed to update bid response" }, { status: 500 })
+      return NextResponse.json({ error: "Failed to update the bid" }, { status: 500 })
+    }
+    if (!updated) {
+      return NextResponse.json(
+        { error: "This bid changed a moment ago, so this click did nothing and no email went out. Reload the page to see where it is now." },
+        { status: 409 }
+      )
     }
 
     // Guest (Lightning RFP Magic Link) submissions have no partner_rfp_inbox row — inbox_item_id
@@ -844,7 +853,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           message: inboxStatusErr.message,
           code: inboxStatusErr.code,
         })
-        return NextResponse.json({ error: "Bid updated but inbox status sync failed." }, { status: 500 })
+        return NextResponse.json({ error: "The bid was updated, but the vendor was not told: no email went out. Write to them yourself." }, { status: 500 })
       }
     }
 

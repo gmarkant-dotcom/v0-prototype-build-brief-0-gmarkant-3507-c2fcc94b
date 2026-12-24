@@ -148,7 +148,7 @@ export async function GET(request: Request) {
 
     if (error) {
       console.error("[api] failure", { route, method: "GET", userId: user.id, role: null, code: 500, message: error.message })
-      return NextResponse.json({ error: error.message }, { status: 500, headers: noStoreHeaders })
+      return NextResponse.json({ error: "Failed to load notifications" }, { status: 500, headers: noStoreHeaders })
     }
 
     const rows = notifications || []
@@ -215,7 +215,8 @@ export async function PATCH(request: Request) {
         .eq('read', false)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error("[api] PATCH /notifications failed", { code: error.code })
+        return NextResponse.json({ error: "Failed to mark notifications as read" }, { status: 500 })
       }
     } else if (notificationIds && notificationIds.length > 0) {
       // Mark specific notifications as read
@@ -226,7 +227,8 @@ export async function PATCH(request: Request) {
         .in('id', notificationIds)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error("[api] PATCH /notifications failed", { code: error.code })
+        return NextResponse.json({ error: "Failed to mark notifications as read" }, { status: 500 })
       }
     }
 

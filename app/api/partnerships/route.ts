@@ -8,6 +8,7 @@ import { exactEmailIlike, sameEmail } from '@/lib/email-match'
 import { resolveVendorOrgId } from '@/lib/server/vendor-org'
 import { decidePoolInvite, type PoolInviteRow } from '@/lib/pool-invite'
 import { reinviteVendor, type ReinviteFrom } from '@/lib/server/reinvite-vendor'
+import { withdrawSecondClick } from '@/lib/server/one-click'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
 import { resolveCallerOrgIds, resolveCallerWriteOrgId, resolveOrgIdForUser, callerOwnsOrg, orgIdFromColumn } from "@/lib/entitlements"
 import { actingRole } from '@/lib/acting-role'
@@ -27,6 +28,8 @@ import {
 } from '@/lib/org-contact'
 
 export const dynamic = 'force-dynamic'
+
+const ANSWERED_ALREADY = 'This invitation was answered a moment ago, so this click changed nothing. Refresh the page to see it.'
 
 const noStoreHeaders = {
   'Cache-Control': 'private, no-store, no-cache, must-revalidate',
@@ -690,6 +693,17 @@ export async function POST(request: NextRequest) {
       .select('*')
       .single()
 
+    // One row for each vendor in a pool. The second of two clicks is refused by the unique index (084),
+    // or, where a database does not have it, takes its own row back. It sends nothing either way.
+    if (
+      error?.code === '23505' ||
+      (partnership && (await withdrawSecondClick('partnerships', partnership, { lead_org_id: writeOrgId, partner_email: normalizedPartnerEmail })))
+    ) {
+      return NextResponse.json(
+        { error: 'This vendor was invited a moment ago, so nothing was sent twice. Refresh the page to see them.' },
+        { status: 409 }
+      )
+    }
     if (error) throw error
 
     // Get agency name for notification/email
@@ -1016,6 +1030,10 @@ export async function PATCH(request: NextRequest) {
     // THIS IS THE ROUTE ONLY. The database policy "Partners can update partnership status"
     // (079) has no column or status predicate, so a vendor writing PostgREST directly is not
     // stopped by this line. docs/relationship-end-phase0.md section 1.
+    // Accepting twice is accepting once: the second click gets the same answer and tells nobody.
+    if (!isAgency && isPartner && partnership.status === 'active' && status === 'active') {
+      return NextResponse.json({ partnership, unchanged: true })
+    }
     if (!isAgency && partnership.status !== 'pending') {
       return NextResponse.json(
         { error: 'Only the lead agency can change the state of an established partnership' },
@@ -1031,10 +1049,12 @@ export async function PATCH(request: NextRequest) {
           .from('partnerships')
           .update({ status: 'active', accepted_at: new Date().toISOString() })
           .eq('id', partnershipId)
+          .eq('status', 'pending')
           .select()
-          .single()
+          .maybeSingle()
 
         if (error) throw error
+        if (!updated) return NextResponse.json({ error: ANSWERED_ALREADY }, { status: 409 })
         
         // Get partner name for notification
         const { data: partnerProfile } = await supabase
@@ -1168,10 +1188,12 @@ export async function PATCH(request: NextRequest) {
           .from('partnerships')
           .update({ status: 'terminated', updated_at: new Date().toISOString() })
           .eq('id', partnershipId)
+          .eq('status', 'pending')
           .select()
-          .single()
+          .maybeSingle()
 
         if (error) throw error
+        if (!updated) return NextResponse.json({ error: ANSWERED_ALREADY }, { status: 409 })
 
         // Notify agency that partner declined.
         //

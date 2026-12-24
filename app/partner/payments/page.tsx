@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { isDemoMode } from "@/lib/demo-data"
 import { isMilestoneOverdue, isMilestonePaid } from "@/lib/partner-payments"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
@@ -349,7 +350,7 @@ function PartnerPaymentsPageLegacy() {
 
       const partData = await partRes.json().catch(() => ({}))
       if (!partRes.ok) {
-        setPartnershipsError((partData as { error?: string }).error || "Failed to load partnerships")
+        setPartnershipsError(sayError((partData as { error?: string }).error, "Failed to load partnerships"))
         setActivePartnerships([])
         setEndedPartnerships([])
       } else {
@@ -380,7 +381,7 @@ function PartnerPaymentsPageLegacy() {
 
       const payData = await payRes.json().catch(() => ({}))
       if (!payRes.ok) {
-        setPaymentsError((payData as { error?: string }).error || "Failed to load payment milestones")
+        setPaymentsError(sayError((payData as { error?: string }).error, "Failed to load payment milestones"))
         setAllMilestones([])
       } else {
         const raw = (payData as { milestones?: unknown }).milestones
@@ -390,7 +391,7 @@ function PartnerPaymentsPageLegacy() {
 
       const engData = await engRes.json().catch(() => ({}))
       if (!engRes.ok) {
-        setEngagementsError((engData as { error?: string }).error || "Failed to load engagements")
+        setEngagementsError(sayError((engData as { error?: string }).error, "Failed to load engagements"))
         setEngagements([])
       } else {
         const raw = (engData as { projects?: unknown }).projects
@@ -554,7 +555,7 @@ function PartnerPaymentsPageLegacy() {
         )
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          setRateError((data as { error?: string }).error || "Failed to load rate information")
+          setRateError(sayError((data as { error?: string }).error, "Failed to load rate information"))
           setRateInfo(emptyRate())
           return
         }
@@ -627,7 +628,7 @@ function PartnerPaymentsPageLegacy() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setRateError((data as { error?: string }).error || "Save failed")
+        setRateError(sayError((data as { error?: string }).error, "Save failed"))
         return
       }
       if ((data as { success?: boolean }).success) {

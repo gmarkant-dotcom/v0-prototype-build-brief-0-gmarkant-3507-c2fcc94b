@@ -584,11 +584,6 @@ export async function POST(request: NextRequest) {
       code: 500,
       message: error instanceof Error ? error.message : String(error),
     })
-    const message =
-      (error as any)?.message ||
-      (error as any)?.details ||
-      (error as any)?.hint ||
-      'Failed to create project'
-    return NextResponse.json({ error: String(message) }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to create the project' }, { status: 500 })
   }
 }

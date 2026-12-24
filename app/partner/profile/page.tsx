@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { Camera, Loader2, Zap } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -460,7 +461,7 @@ export default function PartnerProfilePage() {
       if (error) throw error
       setDiscoverabilityMsg("Marketplace discoverability updated.")
     } catch (error) {
-      setDiscoverabilityMsg(error instanceof Error ? error.message : "Failed to update discoverability.")
+      setDiscoverabilityMsg(sayError(error, "Failed to update discoverability."))
     } finally {
       setDiscoverabilitySaving(false)
     }
@@ -477,7 +478,7 @@ export default function PartnerProfilePage() {
         ;(window as any).__ligamentRefreshAvatar()
       }
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Upload failed. Please try again.")
+      setUploadError(sayError(error, "Upload failed. Please try again."))
     } finally {
       setUploadingLogo(false)
     }
@@ -583,7 +584,7 @@ export default function PartnerProfilePage() {
       setTimeout(() => setSaved(false), 3000)
     } catch (error) {
       console.error("[partner/profile] save failure", error)
-      setMessage(error instanceof Error ? error.message : "Failed to save profile.")
+      setMessage(sayError(error, "Failed to save profile."))
     } finally {
       setSaving(false)
     }
@@ -651,7 +652,7 @@ export default function PartnerProfilePage() {
       setTimeout(() => setContextSaved(false), 2000)
     } catch (error) {
       console.error("[partner/profile] partnership context save failure", error)
-      setMessage(error instanceof Error ? error.message : "Failed to save partnership context.")
+      setMessage(sayError(error, "Failed to save partnership context."))
     } finally {
       setContextSaving(false)
     }

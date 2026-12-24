@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { HelpTerm } from "@/components/help-term"
 import { Sparkles, Loader2, CheckCircle, Settings, History } from "lucide-react"
 
@@ -152,7 +153,7 @@ export const BidEvaluationTab = forwardRef<BidEvaluationTabHandle, { responseId:
         setDraft(nextDraft)
       }
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Failed to load evaluation")
+      setLoadError(sayError(e, "Failed to load evaluation"))
     } finally {
       setLoading(false)
     }
@@ -177,7 +178,7 @@ export const BidEvaluationTab = forwardRef<BidEvaluationTabHandle, { responseId:
       setEvaluation(data.evaluation)
       setStatus(data.evaluation.status)
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Failed to start evaluation")
+      setLoadError(sayError(e, "Failed to start evaluation"))
     } finally {
       setStarting(false)
     }
@@ -199,7 +200,7 @@ export const BidEvaluationTab = forwardRef<BidEvaluationTabHandle, { responseId:
       )
       void mutate(RFP_RESPONSES_URL)
     } catch (e) {
-      setGenerateError(e instanceof Error ? e.message : "AI scoring failed, please try again.")
+      setGenerateError(sayError(e, "AI scoring failed, please try again."))
     } finally {
       setGenerating(false)
     }
@@ -268,7 +269,7 @@ export const BidEvaluationTab = forwardRef<BidEvaluationTabHandle, { responseId:
       void mutate(RFP_RESPONSES_URL)
       return true
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Failed to save evaluation")
+      setSaveError(sayError(e, "Failed to save evaluation"))
       return false
     } finally {
       setSaving(false)

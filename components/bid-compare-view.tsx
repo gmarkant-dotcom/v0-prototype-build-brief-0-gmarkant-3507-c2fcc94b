@@ -26,6 +26,7 @@ import {
   hasExplicitPriorityData,
 } from "@/lib/business-criteria"
 import { cn } from "@/lib/utils"
+import { sayError } from "@/lib/say-error"
 import { HelpTerm } from "@/components/help-term"
 import { AiMarkdown } from "@/components/ai-markdown"
 import { BidDetailSheet } from "@/components/bid-detail-sheet"
@@ -302,7 +303,7 @@ export function BidCompareView({ initialRows, onBack }: { initialRows: BidRow[];
     } catch (e) {
       // Column-header actions are a quick-decision surface, but a failure must still be
       // visible - status stays unchanged in that case and the agency needs to know to retry.
-      setPatchError(e instanceof Error ? e.message : "Failed to update response")
+      setPatchError(sayError(e, "Failed to update response"))
     } finally {
       setBusyId(null)
     }
