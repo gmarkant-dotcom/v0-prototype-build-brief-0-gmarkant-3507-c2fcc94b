@@ -113,7 +113,7 @@ function ContactFormContent() {
             : "Ask a question, report a problem, or tell us about your team. A person at Ligament answers by email."}
         </p>
 
-        <div className="rounded-xl border border-border p-4 bg-white/5 flex items-center justify-between gap-4">
+        <div className="rounded-xl border border-border p-4 bg-white/5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Mail className="w-5 h-5 text-accent shrink-0" />
             <a href="mailto:hello@withligament.com" className="text-foreground hover:underline truncate">

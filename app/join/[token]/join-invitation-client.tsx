@@ -399,7 +399,7 @@ export default function JoinInvitationClient() {
         </h1>
         <p className="text-foreground-muted text-sm text-center mb-6">
           {outcome.orgName
-            ? `We have let ${outcome.orgName} know you are not joining. Nothing else about your account changed.`
+            ? `${outcome.orgName} can see that you declined. Nothing else about your account changed.`
             : "Nothing about your account changed."}
         </p>
         <div className="flex justify-center">

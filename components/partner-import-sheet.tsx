@@ -4,6 +4,9 @@ import { useState } from "react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { EmailImportPanel } from "@/components/email-import-panel"
+import { Spinner } from "@/components/ui/spinner"
+import { useFetch } from "@/hooks/useFetch"
+import type { Mailbox } from "@/lib/server/mailbox-ready"
 import { SpreadsheetImportPanel } from "@/components/spreadsheet-import-panel"
 
 type ImportTab = "email" | "spreadsheet"
@@ -27,7 +30,11 @@ export function PartnerImportSheet({
   existingStatusByEmail,
   initialTab = "email",
 }: PartnerImportSheetProps) {
-  const [tab, setTab] = useState<ImportTab>(initialTab)
+  const [chosen, setTab] = useState<ImportTab>(initialTab)
+  // A mailbox can be offered only where it can be connected. Unknown is not offered.
+  const { data, isLoading } = useFetch<{ available?: Mailbox[] }>(open ? "/api/agency/email-connections" : "")
+  const mailboxes = data?.available ?? []
+  const tab: ImportTab = mailboxes.length > 0 ? chosen : "spreadsheet"
 
   return (
     <Sheet
@@ -47,7 +54,13 @@ export function PartnerImportSheet({
         <SheetHeader>
           <SheetTitle>Import vendors</SheetTitle>
         </SheetHeader>
+        {isLoading ? (
+          <div role="status" aria-label="Loading" className="flex justify-center py-16">
+            <Spinner className="w-6 h-6 text-accent" />
+          </div>
+        ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(v as ImportTab)} className="flex flex-col flex-1 min-h-0">
+          {mailboxes.length > 0 && (
           <div className="px-4">
             <TabsList className="w-full">
               <TabsTrigger value="email" className="flex-1">
@@ -58,8 +71,9 @@ export function PartnerImportSheet({
               </TabsTrigger>
             </TabsList>
           </div>
+          )}
           <TabsContent value="email" className="flex flex-col flex-1 min-h-0 mt-2">
-            <EmailImportPanel active={open && tab === "email"} onDone={() => onOpenChange(false)} onImported={onImported} />
+            <EmailImportPanel mailboxes={mailboxes} active={open && tab === "email"} onDone={() => onOpenChange(false)} onImported={onImported} />
           </TabsContent>
           <TabsContent value="spreadsheet" className="flex flex-col flex-1 min-h-0 mt-2">
             <SpreadsheetImportPanel
@@ -70,6 +84,7 @@ export function PartnerImportSheet({
             />
           </TabsContent>
         </Tabs>
+        )}
       </SheetContent>
     </Sheet>
   )

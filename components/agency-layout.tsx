@@ -8,7 +8,7 @@ import { HolographicBlobs } from "./holographic-blobs"
 import { LigamentLogo } from "./ligament-logo"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Mail, Plus, Menu, X, CircleHelp } from "lucide-react"
+import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Upload, Plus, Menu, X, CircleHelp } from "lucide-react"
 import { SelectedProjectProvider, useSelectedProject, type MasterProject } from "@/contexts/selected-project-context"
 import { PaidUserProvider } from "@/contexts/paid-user-context"
 import { AgencySubscriptionGate } from "@/components/agency-subscription-gate"
@@ -245,8 +245,8 @@ function PoolNavItem({ pathname }: { pathname: string | null }) {
               href="/agency/pool?import=email"
               className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-white/5 transition-colors text-sm text-foreground"
             >
-              <Mail className="w-4 h-4 text-accent" />
-              Import Vendors
+              <Upload className="w-4 h-4 text-accent" />
+              Import vendors
             </Link>
           </HoverCardContent>
         </HoverCard>
@@ -266,8 +266,8 @@ function PoolNavItem({ pathname }: { pathname: string | null }) {
             href="/agency/pool?import=email"
             className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground-muted hover:bg-white/5 hover:text-foreground transition-colors"
           >
-            <Mail className="w-4 h-4 text-accent" />
-            Import from Email
+            <Upload className="w-4 h-4 text-accent" />
+            Import vendors
           </Link>
         </div>
       </div>

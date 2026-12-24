@@ -5,6 +5,7 @@ import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { revokeGoogleToken } from "@/lib/google-email"
 import { revokeMicrosoftToken } from "@/lib/microsoft-email"
 import { decrypt } from "@/lib/token-encryption"
+import { readyMailboxes } from "@/lib/server/mailbox-ready"
 
 export const dynamic = "force-dynamic"
 
@@ -85,7 +86,7 @@ export async function GET() {
     })
   }
 
-  return NextResponse.json({ connections: result })
+  return NextResponse.json({ connections: result, available: readyMailboxes() })
 }
 
 // DELETE { provider } - revokes (best-effort) and clears tokens/scan_results locally.

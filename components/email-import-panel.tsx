@@ -182,6 +182,8 @@ function mergeContactLists(a: ScannedContact[], b: ScannedContact[]): ScannedCon
 }
 
 interface EmailImportPanelProps {
+  /** The mailboxes that can be connected here. Never offer another. */
+  mailboxes: readonly Provider[]
   /** True while this panel's tab is the active, open one - drives the load-on-open effect
    *  (in place of the old standalone sheet's `open` prop). */
   active: boolean
@@ -191,7 +193,7 @@ interface EmailImportPanelProps {
   onImported?: () => void
 }
 
-export function EmailImportPanel({ active, onDone, onImported }: EmailImportPanelProps) {
+export function EmailImportPanel({ mailboxes, active, onDone, onImported }: EmailImportPanelProps) {
   const { guardAction, handleUsageLimitError } = useUsageLimitModal()
   // Set by the mailbox connection when it did not finish.
   const connectError = mailboxConnectErrorMessage(useSearchParams().get("email_error"))
@@ -570,7 +572,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
     </div>
   )
 
-  const inactiveProviders = (["google", "microsoft"] as const).filter((p) => !activeProviders.includes(p))
+  const inactiveProviders = mailboxes.filter((p) => !activeProviders.includes(p))
 
   // Connecting one provider must never be the only way to see the other - shown on every
   // view that has an active connection (ready_to_scan, results, error), not just the
@@ -616,7 +618,7 @@ export function EmailImportPanel({ active, onDone, onImported }: EmailImportPane
             <p className="text-sm text-foreground">Connect your email to discover vendors in your inbox.</p>
           </div>
           <div className="space-y-2">
-            {(["google", "microsoft"] as const).map((provider) => {
+            {mailboxes.map((provider) => {
               const row = connections[provider]
               const isExpired = row?.status === "expired"
               return (
