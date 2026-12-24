@@ -337,7 +337,7 @@ export async function GET() {
 
     const total_awarded_all = projects.reduce((s, p) => s + p.total_awarded, 0)
 
-    /** Distinct partnership_ids with ≥1 awarded response on a project that has not passed end_date and is not cancelled. */
+    /** Distinct partnership_ids with ≥1 awarded response on a project that is active (lib/project-liveness.ts). */
     const activeEngagedPartnershipIds = new Set<string>()
     for (const r of rows) {
       const inbox = unwrapInbox(r.partner_rfp_inbox as Parameters<typeof unwrapInbox>[0])

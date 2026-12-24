@@ -1,3 +1,5 @@
+import { isClosedProject } from "./project-status"
+
 /**
  * One definition of "is this project still live", shared by every surface that
  * counts or labels active work.
@@ -17,11 +19,12 @@
  */
 
 /**
- * The one exception is `cancelled` (owner decision E, 2026-12-22): it is a single spelling, set on
- * purpose, and cancelled work must leave every active count whatever its end date.
+ * The exception is work somebody closed on purpose: cancelled (owner decision E, 2026-12-22) and completed
+ * (December 2026). It leaves every active count whatever its end date. The list is in lib/project-status.ts,
+ * and the plan limit reads the same one.
  */
 export function projectIsActive(endDate: string | null | undefined, status: string | null | undefined): boolean {
-  return status !== "cancelled" && projectActiveByEndDate(endDate)
+  return !isClosedProject(status) && projectActiveByEndDate(endDate)
 }
 
 /** Project still "active": no end_date, an unparseable end_date, or end_date today or later (UTC). */

@@ -1,3 +1,4 @@
+import { CLOSED_PROJECT_STATUSES } from "@/lib/project-status"
 import { NextResponse } from "next/server"
 import { getPlanLimits, type PlanLimits, type PlanTier } from "@/lib/plan-limits"
 import { createClient } from "@/lib/supabase/server"
@@ -162,7 +163,7 @@ export async function getActiveProjectsCount(
     .from("projects")
     .select("id", { count: "exact", head: true })
     .eq("org_id", agencyId)
-    .not("status", "in", "(completed,archived,cancelled)")
+    .not("status", "in", `(${CLOSED_PROJECT_STATUSES.join(",")})`)
 
   const usage = await getOrCreateMonthlyUsage(agencyId, supabase)
   const limit = getPlanLimits(usage.plan_tier).projectsLimit

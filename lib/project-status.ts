@@ -10,6 +10,16 @@
 /** The statuses the project edit screen offers. */
 export const PROJECT_STATUS_CHOICES = ["draft", "onboarding", "active", "on_hold", "completed", "cancelled"] as const
 
+/**
+ * WORK THAT IS OVER, the one list every active count and the plan limit read (owner, December 2026).
+ * `archived` is an old spelling the database no longer takes. Reopening a project counts it again.
+ */
+export const CLOSED_PROJECT_STATUSES = ["completed", "cancelled", "archived"] as const
+
+export function isClosedProject(status: unknown): boolean {
+  return (CLOSED_PROJECT_STATUSES as readonly unknown[]).includes(status)
+}
+
 /** Cancelled work is not active, whatever its dates say. Nothing about it is deleted. */
 export function isCancelledProject(status: unknown): boolean {
   return status === "cancelled"

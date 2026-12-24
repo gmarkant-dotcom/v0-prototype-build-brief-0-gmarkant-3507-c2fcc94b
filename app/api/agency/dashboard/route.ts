@@ -1,3 +1,4 @@
+import { isClosedProject } from "@/lib/project-status"
 import { bidsNeedingVersionDate, countBidsReceivedSince } from "@/lib/bids-received"
 import type { AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
@@ -636,7 +637,7 @@ export async function GET() {
 
     const alertsByProject = new Map<string, number>()
     for (const s of updatesNeedingAttention(statusUpdates)) {
-      if (isCancelled(s.project_id)) continue
+      if (isClosedProject(projectById.get(s.project_id)?.status)) continue
       alertsByProject.set(s.project_id, (alertsByProject.get(s.project_id) || 0) + 1)
     }
     const alerts = Array.from(alertsByProject.entries()).map(([projectId, count]) => ({

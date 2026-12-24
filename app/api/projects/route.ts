@@ -1,3 +1,4 @@
+import { isClosedProject } from "@/lib/project-status"
 import { type NextRequest, NextResponse } from 'next/server'
 import { resolveRequiredProjectClient } from '@/lib/clients-server'
 import { createClient } from '@/lib/supabase/server'
@@ -213,8 +214,8 @@ export async function GET(request: NextRequest) {
           created_at: string
         }
       >()
-      // Cancelled work asks for nobody's attention.
-      const alertProjectIds = (projects || []).filter((p: { status?: string | null }) => p.status !== 'cancelled').map((p: { id: string }) => p.id).filter(Boolean)
+      // Work that is over asks for nobody's attention.
+      const alertProjectIds = (projects || []).filter((p: { status?: string | null }) => !isClosedProject(p.status)).map((p: { id: string }) => p.id).filter(Boolean)
       if (alertProjectIds.length > 0) {
         // Rows come newest first and keep that order, so the first row of a project below is its newest.
         const { data: psuRows, error: psuErr } = await readStatusUpdates(supabase, 'project_id', alertProjectIds)

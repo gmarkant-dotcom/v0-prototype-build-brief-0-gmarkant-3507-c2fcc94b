@@ -254,12 +254,9 @@ function personAt(c: Ctx, address: string): string {
   return Object.values(c.actors).find((a) => a.email === address)?.key ?? "somebody outside this run"
 }
 
-/** Ligament's own inbox, copied on bids and decisions. The only address that is not a test person. */
-const COPY_INBOX = "hello@withligament.com"
-
 /**
  * No email leaves the two companies it is about. Everything here is between agency A and its
- * vendors, except vendor 2's answer to agency B's own invitation. An address the allow-list does
+ * vendors, except vendor 2's answer to agency B's own invitation. Ligament gets no copy. An address the allow-list does
  * not know stops the whole run (see "Email rules" in docs/scenario-tool.md).
  */
 function noOutsiderEmailed(stage: StageName): Check {
@@ -273,7 +270,6 @@ function noOutsiderEmailed(stage: StageName): Check {
       const problems: string[] = []
       for (const e of list) {
         for (const r of e.recipients) {
-          if (r.field === "cc" && r.address === COPY_INBOX) continue
           const who = personAt(c, r.address)
           if (who === "somebody outside this run" || (who === "agencyB" && !answerToB.test(e.subject ?? ""))) {
             problems.push(`${who} got "${e.subject}"`)
@@ -1530,6 +1526,35 @@ export const SCENARIO: Stage[] = [
           const undo = await c.attempt("agencyAdmin", "PATCH", `/api/projects/${id}`, { status: "active" })
           if (!undo.ok || (await status()) !== "active") problems.push(`undoing it answered ${undo.status}`)
           return problems.length ? fail(problems.join("; ")) : pass()
+        },
+      },
+      {
+        id: "delivery.complete-project",
+        says: "A completed project leaves every active count at once, the plan limit included, on both sides, and reopening it counts it again",
+        check: async (c) => {
+          const id = need(c.ids.projectA, "project A")
+          const counts = async () => {
+            const [usage, use, page] = [
+              await c.attempt("agencyAdmin", "GET", "/api/agency/usage"),
+              await c.attempt("agencyAdmin", "GET", "/api/agency/utilization"),
+              await c.attempt("vendor1", "GET", "/api/partner/projects"),
+            ]
+            const work = (page.json?.projects as { project_id: string; is_active: boolean }[] | undefined)?.find((p) => p.project_id === id)
+            return { plan: (usage.json?.usage ?? usage.json)?.projects?.count as number, vendors: use.json?.summary?.partners_with_active_engagements as number, vendorSees: work?.is_active }
+          }
+          const set = (status: string) => c.attempt("agencyAdmin", "PATCH", `/api/projects/${id}`, { status })
+          const problems: string[] = []
+          const open = await counts()
+          if (!(open.plan >= 1) || !(open.vendors >= 1) || open.vendorSees !== true) problems.push(`open, the counts are ${JSON.stringify(open)}`)
+          for (const status of ["completed", "cancelled"]) {
+            const res = await set(status)
+            const closed = await counts()
+            if (!res.ok || closed.plan !== open.plan - 1 || closed.vendors !== 0 || closed.vendorSees !== false) problems.push(`${status} (${res.status}): ${JSON.stringify(closed)}, open: ${JSON.stringify(open)}`)
+            const back = await set("active")
+            const again = await counts()
+            if (!back.ok || JSON.stringify(again) !== JSON.stringify(open)) problems.push(`reopened: ${JSON.stringify(again)}`)
+          }
+          return problems.length ? fail(problems.join("; ")) : pass(JSON.stringify(open))
         },
       },
       ...INVOICE_CHECKS,

@@ -54,6 +54,9 @@ assert.equal(statusRefusalMessage("draft"), PROJECT_STATUS_REFUSED)
 // --- active counts -----------------------------------------------------------------------------------
 assert.equal(projectIsActive(null, "cancelled"), false, "cancelled work is not active, end date or not")
 assert.equal(projectIsActive("2999-01-01", "cancelled"), false)
+assert.equal(projectIsActive(null, "completed"), false, "nor is completed work")
+assert.equal(projectIsActive("2999-01-01", "completed"), false)
+for (const s of ["draft", "onboarding", "active", "on_hold"]) assert.equal(projectIsActive(null, s), true, `${s} counts`)
 assert.equal(projectIsActive(null, "active"), true)
 assert.equal(projectIsActive("2020-01-01", "active"), false)
 
