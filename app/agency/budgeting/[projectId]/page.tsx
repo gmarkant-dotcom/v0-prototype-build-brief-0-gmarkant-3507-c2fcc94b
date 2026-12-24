@@ -12,12 +12,13 @@ import { BudgetTab } from "@/components/budgeting/budget-tab"
 import { SummaryTab } from "@/components/budgeting/summary-tab"
 import { LedgerTab } from "@/components/budgeting/ledger-tab"
 import { DocumentsTab } from "@/components/budgeting/documents-tab"
+import { HistoryTab } from "@/components/budgeting/history-tab"
 import { WaitingInvoicesBanner } from "@/components/budgeting/vendor-invoices"
 import { useBudgetProject } from "@/lib/budget/hooks"
 import { exportBudgetCsv, exportLedgerCsv } from "@/lib/budget/export"
 import { errorMessage } from "@/lib/budget/client-api"
 
-const TABS = ["budget", "summary", "ledger", "documents"]
+const TABS = ["budget", "summary", "ledger", "documents", "history"]
 
 const tabTrigger =
   "rounded-full px-4 font-mono text-2xs uppercase tracking-wider text-foreground-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
@@ -105,6 +106,9 @@ function ProjectBudget() {
               <TabsTrigger value="documents" className={tabTrigger}>
                 Documents
               </TabsTrigger>
+              <TabsTrigger value="history" className={tabTrigger}>
+                History
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="budget">
               <BudgetTab projectId={projectId} />
@@ -117,6 +121,9 @@ function ProjectBudget() {
             </TabsContent>
             <TabsContent value="documents">
               <DocumentsTab projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="history">
+              <HistoryTab projectId={projectId} />
             </TabsContent>
           </Tabs>
         </>

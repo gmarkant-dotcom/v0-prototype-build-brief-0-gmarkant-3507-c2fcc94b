@@ -13,6 +13,7 @@ import type {
 } from "@/lib/server/budget/schema"
 import type { AgencyInvoices } from "@/lib/invoices/api-types"
 import type { EstimateVsActual } from "@/lib/server/budget/summary"
+import type { MoneyHistoryPage } from "@/lib/server/budget/history"
 import type { ProjectBudgetOverview, ProjectPartnership } from "@/lib/server/budget/overview"
 
 /**
@@ -66,6 +67,9 @@ export const useDocuments = (projectId: string, includeArchived: boolean) =>
 
 export const usePartnerships = (projectId: string) =>
   useBudget<{ partnerships: ProjectPartnership[] }>(projectId ? `${projectBase(projectId)}/partnerships` : null)
+
+/** 131. The newest page of the project's money history. */
+export const useMoneyHistory = (projectId: string) => useBudget<{ history: MoneyHistoryPage }>(projectId ? `${projectBase(projectId)}/history` : null)
 
 export const useTemplate = (includeArchived: boolean) =>
   useBudget<{ categories: TemplateCategory[] }>(`/api/agency/budget/templates${includeArchived ? "?include_archived=1" : ""}`)
