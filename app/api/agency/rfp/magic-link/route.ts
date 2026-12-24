@@ -37,6 +37,7 @@ import {
   setLinkColumn,
 } from "@/lib/server/rfp-record"
 import { companyNameOf } from "@/lib/server/company-name"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 
 export const dynamic = "force-dynamic"
 
@@ -290,6 +291,9 @@ export async function POST(request: NextRequest) {
       console.error("[api] failure", { route, method: "POST", code: 403, message: "caller belongs to no organization" })
       return NextResponse.json({ error: "Your account is not linked to an organization yet" }, { status: 403 })
     }
+
+    const invitations = await reserveInvitations(writeOrgId, 1)
+    if (invitations.refused) return invitations.refused
 
     // Step A, write order (1) and (2): this send's RFP record WITHOUT broadcast_at, then its one
     // line (D4: one record per send; D6: a magic-link send is its own record, source 'magic_link').
@@ -577,7 +581,8 @@ export async function POST(request: NextRequest) {
         deadline: responseDeadline,
       })
       emailSent = await sendTransactionalEmail({ to: vendorEmail, ...invitation })
-      if (!emailSent) {
+      if (emailSent) invitations.sent()
+      else {
         console.error("[api] vendor invitation email not sent", {
           route,
           method: "POST",
@@ -795,6 +800,9 @@ async function resendInvitation(ctx: {
     vendor_name: existing.vendor_name ?? null,
     ...(deadlineReadable ? { response_deadline: existing.response_deadline ?? null } : {}),
   }
+  const invitations = await reserveInvitations(existing.org_id, 1)
+  if (invitations.refused) return invitations.refused
+
   const now = new Date()
   const plan = planMagicLinkResend({
     existing: existingForPlan,
@@ -860,7 +868,8 @@ async function resendInvitation(ctx: {
       deadline: plan.responseDeadline,
     })
     emailSent = await sendTransactionalEmail({ to: vendorEmail, ...invitation })
-    if (!emailSent) {
+    if (emailSent) invitations.sent()
+    else {
       console.error("[api] vendor invitation email not sent (resend)", { route, method: "POST", projectId: project.id })
     }
   } catch (emailErr) {

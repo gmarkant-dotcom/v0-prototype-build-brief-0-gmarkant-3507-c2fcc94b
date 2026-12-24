@@ -13,6 +13,7 @@ import { buildBrandedEmailHtml, buildRequestInvitationEmail, sendTransactionalEm
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { cuePartnershipInvitations, type CueTarget } from "@/lib/broadcast-partnership-cue"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 import { resolveVendorOrgId } from "@/lib/server/vendor-org"
 import { recordMilestones } from "@/lib/milestone-events"
 import { normalizeBusinessCriteriaRequired } from "@/lib/business-criteria"
@@ -569,6 +570,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Nothing was sent: there is no vendor to send it to. Choose at least one." }, { status: 400 })
     }
 
+    // One email for each address that was typed in, whatever the number of parts it is asked for. A vendor
+    // that already works with the agency is not being invited, so it is not counted.
+    const invitations = await reserveInvitations(writeOrgId, new Set(manualRecipientNotifications.map((n) => n.recipientEmail)).size)
+    if (invitations.refused) return invitations.refused
+
     // Step A, write order (1) and (2): the RFP record WITHOUT broadcast_at, then its lines, on the
     // caller's session client so 118's RLS (paid lead agency, D1) applies. FAIL CLOSED: any error
     // other than the two fallbacks in lib/server/rfp-record.ts sends nothing to any vendor. A
@@ -824,8 +830,10 @@ export async function POST(request: NextRequest) {
           error: error instanceof Error ? error.message : String(error),
         })
       }
-      if (sent) emailsSent += 1
-      else {
+      if (sent) {
+        emailsSent += 1
+        invitations.sent()
+      } else {
         notEmailed.add(notifications[0].recipientEmail)
         await rememberNotEmailed(notifications.map((n) => n.inboxId), false)
       }

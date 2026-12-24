@@ -7,6 +7,7 @@ import { hasLigamentAccount } from '@/lib/server/account-existence'
 import { exactEmailIlike, sameEmail } from '@/lib/email-match'
 import { resolveVendorOrgId } from '@/lib/server/vendor-org'
 import { decidePoolInvite, type PoolInviteRow } from '@/lib/pool-invite'
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 import { reinviteVendor, type ReinviteFrom } from '@/lib/server/reinvite-vendor'
 import { withdrawSecondClick } from '@/lib/server/one-click'
 import { readDiscoverableProfiles, resolveDiscoverableInvitee } from '@/lib/server/discoverable-profiles'
@@ -623,6 +624,9 @@ export async function POST(request: NextRequest) {
       inviteeHasAccount
     )
 
+    const invitations = await reserveInvitations(writeOrgId, decision.action === 'create' || decision.action === 'reinvite' ? 1 : 0)
+    if (invitations.refused) return invitations.refused
+
     if (decision.action !== 'create') {
       const existing = decision.row
       // Declined, ended or removed: a new invitation on the same row. Active only when they accept.
@@ -640,6 +644,7 @@ export async function POST(request: NextRequest) {
         if (!reinvited.ok) {
           return NextResponse.json({ error: 'This vendor changed a moment ago. Refresh the page and try again.' }, { status: 409 })
         }
+        if (reinvited.emailSent) invitations.sent()
         return NextResponse.json({
           partnership: reinvited.partnership,
           // Which of the two success messages the screen shows: they sign in, or they sign up.
@@ -749,6 +754,7 @@ export async function POST(request: NextRequest) {
         }),
       })
       if (inviteSent) {
+        invitations.sent()
         await supabase
           .from('partnerships')
           .update({ invitation_sent_at: new Date().toISOString() })

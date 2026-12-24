@@ -6,6 +6,7 @@ import { resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { POOL_INVITE_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { hasLigamentAccount } from "@/lib/server/account-existence"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 import { reinviteVendor } from "@/lib/server/reinvite-vendor"
 import { readOwnProfile } from "@/lib/own-profile"
 
@@ -63,6 +64,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: capabilityDeniedMessage("vendor.invite") }, { status: 403 })
     }
     try {
+      const invitations = await reserveInvitations(agencyOrgId, 1)
+      if (invitations.refused) return invitations.refused
       const reinvited = await reinviteVendor(auth.supabase, {
         partnershipId: result.removedRow.id,
         from: "removed",
@@ -76,6 +79,7 @@ export async function POST(request: NextRequest) {
       if (!reinvited.ok) {
         return NextResponse.json({ error: "This vendor changed a moment ago. Refresh the page and try again." }, { status: 409 })
       }
+      if (reinvited.emailSent) invitations.sent()
       return NextResponse.json({
         added: true,
         reinvited: true,

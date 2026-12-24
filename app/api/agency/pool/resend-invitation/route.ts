@@ -4,6 +4,7 @@ import { POOL_RESEND_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { exactEmailIlike, normalizeEmail, sameEmail } from "@/lib/email-match"
 import { canSendNow, sendStateFrom } from "@/lib/invitation-resend"
 import { hasLigamentAccount } from "@/lib/server/account-existence"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 import { logSafeError } from "@/lib/server/log-safe-error"
 import { requireAgencyRole } from "@/lib/api-auth"
 import { orgIdFromColumn, resolveCallerOrgIds } from "@/lib/entitlements"
@@ -68,6 +69,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const invitations = await reserveInvitations(row.lead_org_id, 1)
+    if (invitations.refused) return invitations.refused
+
     const setSentAt = async (from: string | null, to: string | null) => {
       const write = supabase.from("partnerships").update({ invitation_sent_at: to, updated_at: new Date().toISOString() }).eq("id", row.id).eq("status", "pending")
       const { data, error } = await (from === null ? write.is("invitation_sent_at", null) : write.eq("invitation_sent_at", from)).select("id")
@@ -112,6 +116,8 @@ export async function POST(request: NextRequest) {
       await setSentAt(sentAt, row.invitation_sent_at)
       return NextResponse.json({ error: POOL_RESEND_NOT_EMAILED }, { status: 502 })
     }
+
+    invitations.sent()
 
     // vendor.invite_resend is readable by the vendor behind this partnership, so its payload holds only
     // what the email they just received told them.

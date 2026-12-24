@@ -18,6 +18,7 @@ import {
   sameEmail,
 } from "@/lib/org-invitations"
 import type { OrgId } from "@/lib/entitlements"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 
 /**
  * POST /api/org/invitations - invite a colleague into the caller's own organization.
@@ -233,6 +234,9 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    const invitations = await reserveInvitations(orgId, 1)
+    if (invitations.refused) return invitations.refused
+
     const token = mintInvitationToken()
     const expiresAt = invitationExpiresAt()
 
@@ -331,6 +335,7 @@ export async function POST(request: NextRequest) {
         html: mail.html,
         text: mail.text,
       })
+      if (emailSent) invitations.sent()
     } catch (mailError) {
       console.error("[api] POST /org/invitations email failed", { route, error: mailError })
     }

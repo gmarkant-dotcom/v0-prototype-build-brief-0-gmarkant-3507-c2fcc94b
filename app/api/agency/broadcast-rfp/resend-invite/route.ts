@@ -7,6 +7,7 @@ import { exactEmailIlike, normalizeEmail, sameEmail } from "@/lib/email-match"
 import { RFP_INVITE_RESEND_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { canSendNow, invitationEnd, requestSendState } from "@/lib/invitation-resend"
 import { isRfpClosureStatus } from "@/lib/rfp-closure"
+import { reserveInvitations } from "@/lib/server/invitation-limit"
 import { logSafeError } from "@/lib/server/log-safe-error"
 import { serviceClient } from "@/lib/server/request-invitation"
 import { createClient } from "@/lib/supabase/server"
@@ -126,6 +127,10 @@ export async function POST(request: Request) {
       return (data ?? []).length > 0
     }
 
+    // Only an address that was typed in is an invitation. A vendor in the pool is told about a request.
+    const invitations = await reserveInvitations(row.lead_org_id, invited ? 1 : 0)
+    if (invitations.refused) return invitations.refused
+
     if (!(await renew(row, row.invite_token_expires_at, ends))) {
       return NextResponse.json({ error: "This invitation was sent again a moment ago. Refresh the page to see when." }, { status: 409 })
     }
@@ -153,6 +158,7 @@ export async function POST(request: Request) {
       for (const r of renewed) await renew(r, ends, r.invite_token_expires_at)
       return NextResponse.json({ error: RFP_INVITE_RESEND_NOT_EMAILED }, { status: 502 })
     }
+    invitations.sent()
     return NextResponse.json({ success: true, sent_requests: renewed.length })
   } catch (error) {
     console.error("[broadcast-rfp/resend-invite] failed", logSafeError(error))
