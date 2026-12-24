@@ -78,6 +78,9 @@ type BriefData = {
   timeline: string
 }
 
+/** What lib/project-mapper.ts shows for a project without a client. Not a name to send anybody. */
+const NO_CLIENT = "Client TBD"
+
 const EMPTY_BRIEF: BriefData = {
   projectName: "",
   clientName: "",
@@ -336,7 +339,7 @@ function MagicRfpContent() {
 
       setBrief((prev) => ({
         projectName: (data?.name as string) || selectedProject.name || "",
-        clientName: (data?.client_name as string) || selectedProject.client || "",
+        clientName: (data?.client_name as string) || (selectedProject.client === NO_CLIENT ? "" : selectedProject.client) || "",
         scopeDescription: (data?.description as string) || "",
         budgetRange: opts.keepTypedBudget ? prev.budgetRange : "",
         timeline: dateRange,
@@ -354,6 +357,24 @@ function MagicRfpContent() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProject?.id])
+
+  // The project is already chosen at the top of the page, so its name and client are filled in. Only a
+  // field that is empty, or still holds what this put there for the project before, is touched. The
+  // description and the dates wait for "Use Selected Project": they are the agency's own notes until then.
+  const prefilled = useRef({ projectName: "", clientName: "" })
+  const onFirstStep = step === 1
+  useEffect(() => {
+    if (!onFirstStep || !selectedProject?.id) return
+    const before = prefilled.current
+    const now = { projectName: selectedProject.name || "", clientName: selectedProject.client === NO_CLIENT ? "" : selectedProject.client || "" }
+    prefilled.current = now
+    setBrief((prev) => ({
+      ...prev,
+      projectName: !prev.projectName || prev.projectName === before.projectName ? now.projectName : prev.projectName,
+      clientName: !prev.clientName || prev.clientName === before.clientName ? now.clientName : prev.clientName,
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProject?.id, onFirstStep])
 
   const handleBriefFileSelect = async (file: File) => {
     if (!checkFeatureAccess("file uploads")) {
