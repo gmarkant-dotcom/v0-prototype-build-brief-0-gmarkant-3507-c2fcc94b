@@ -237,6 +237,8 @@ function collect() {
         if (items[i].type === "event") append("reports.jsonl", { at: new Date().toISOString(), event: items[i + 1] })
         else if (items[i].type === "transaction") append("timings.jsonl", { at: new Date().toISOString(), event: items[i + 1] })
       }
+      // The browser reports too, from the app's own address.
+      res.setHeader("access-control-allow-origin", "*")
       res.end("{}")
     })
   })

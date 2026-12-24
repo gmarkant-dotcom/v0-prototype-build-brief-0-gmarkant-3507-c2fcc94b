@@ -12,7 +12,8 @@ function check(label: string, actual: unknown, expected: unknown) {
 }
 
 const TOKEN = "fictional-token-0123456789"
-const PRIVATE = /Ada|Marsh|ada|north\.example|fictional-token|harbor|Lighthouse|sb-access|203\.0/
+// "ada" as a word only: the ids in a report are random hex digits.
+const PRIVATE = /Ada|Marsh|\bada\b|north\.example|fictional-token|harbor|Lighthouse|sb-access|203\.0/
 
 for (const [text, expected] of [
   [`duplicate key value violates unique constraint "partnerships_pair_key"`, `duplicate key value violates unique constraint "partnerships_pair_key"`],
