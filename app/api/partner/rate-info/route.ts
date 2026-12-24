@@ -1,6 +1,7 @@
 import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export const dynamic = "force-dynamic"
 
@@ -10,11 +11,13 @@ const noStore = {
   Expires: "0",
 } as const
 
-/** Embedded JSON in `profiles.bio` when `rate_info` column is missing. */
+/** Old versions kept the rate card at the end of the bio. Read until migration 131 has moved it, never written again: the bio is public. */
 const RATE_INFO_BIO_MARKER = "\n\n__LIGAMENT_PARTNER_RATE_V1__\n"
 
 /** JSONB root: map of partnership_id → rate fields. */
 const BY_PARTNERSHIP_KEY = "by_partnership_id" as const
+
+type RateRow = { bio: string | null; location: string | null; website: string | null; rate_info: unknown }
 
 type PartnerRateInfoPayload = {
   hourly_rate: string
@@ -108,12 +111,6 @@ function parseRateInfoFromBio(rawBio: string | null): {
   }
 }
 
-function isMissingRateInfoColumnError(err: { message?: string; code?: string } | null): boolean {
-  if (!err?.message) return false
-  const m = err.message.toLowerCase()
-  return m.includes("rate_info") || (m.includes("column") && m.includes("does not exist"))
-}
-
 async function assertPartnerOwnsPartnership(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
@@ -158,65 +155,37 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    let withRate = await supabase
-      .from("profiles")
-      .select("bio, location, website, rate_info")
-      .eq("id", user.id)
-      .single()
-
-    let storage: "column" | "bio_embedded" = "column"
-    let migrationNote: string | null = null
-
-    if (withRate.error && isMissingRateInfoColumnError(withRate.error)) {
-      withRate = await supabase.from("profiles").select("bio, location, website").eq("id", user.id).single()
-      storage = "bio_embedded"
-      migrationNote =
-        "rate_info column missing on profiles; values are read from an embedded payload in bio. Add column with scripts/030-partner-payments-rls.sql."
-    }
+    const withRate = await readOwnProfile<RateRow>(supabase, user.id, "bio, location, website, rate_info")
 
     if (withRate.error || !withRate.data) {
       console.error("[api/partner/rate-info] GET profile failed", withRate.error)
       return NextResponse.json({ error: "Failed to load profile" }, { status: 500, headers: noStore })
     }
 
-    const row = withRate.data as {
-      bio: string | null
-      location: string | null
-      website: string | null
-      rate_info?: unknown
-    }
+    const row = withRate.data
 
     let map: Record<string, PartnerRateInfoPayload> = {}
     let legacy: PartnerRateInfoPayload | null = null
 
-    if (storage === "column" && row.rate_info != null) {
+    if (row.rate_info != null) {
       const parsed = extractMapAndLegacy(row.rate_info)
       map = parsed.map
       legacy = parsed.legacy
     }
 
-    if (storage === "bio_embedded" || storage === "column") {
-      const b = parseRateInfoFromBio(row.bio)
-      row.bio = b.cleanBio
-      if (Object.keys(b.map).length > 0) {
-        map = { ...map, ...b.map }
-      }
-      if (b.legacy) {
-        legacy = legacy ?? b.legacy
-      }
-    }
+    const b = parseRateInfoFromBio(row.bio)
+    if (Object.keys(b.map).length > 0) map = { ...map, ...b.map }
+    legacy = legacy ?? b.legacy
 
     const rateInfo = rateForPartnership(partnershipId, map, legacy)
 
     return NextResponse.json(
       {
-        bio: row.bio ?? "",
+        bio: b.cleanBio,
         location: row.location ?? "",
         website: row.website ?? "",
         rate_info: rateInfo,
         partnership_id: partnershipId,
-        rate_info_storage: storage,
-        migration_note: migrationNote,
       },
       { headers: noStore }
     )
@@ -266,68 +235,15 @@ export async function POST(req: Request) {
         ? (body.rate_info as Partial<PartnerRateInfoPayload>)
         : ({} as Partial<PartnerRateInfoPayload>)
 
-    let load = await supabase
-      .from("profiles")
-      .select("bio, location, website, rate_info")
-      .eq("id", user.id)
-      .single()
-
-    let useBioEmbed = false
-
-    if (load.error && isMissingRateInfoColumnError(load.error)) {
-      useBioEmbed = true
-      load = await supabase.from("profiles").select("bio, location, website").eq("id", user.id).single()
-    }
+    const load = await readOwnProfile<RateRow>(supabase, user.id, "bio, location, website, rate_info")
 
     if (load.error || !load.data) {
       console.error("[api/partner/rate-info] POST load failed", load.error)
       return NextResponse.json({ error: "Failed to load profile" }, { status: 500, headers: noStore })
     }
 
-    const row = load.data as {
-      bio: string | null
-      location: string | null
-      website: string | null
-      rate_info?: unknown
-    }
-
-    let currentBio = ""
-    let currentLocation = ""
-    let currentWebsite = ""
-    let map: Record<string, PartnerRateInfoPayload> = {}
-    let legacy: PartnerRateInfoPayload | null = null
-
-    if (useBioEmbed) {
-      const parsed = parseRateInfoFromBio(row.bio)
-      currentBio = parsed.cleanBio
-      map = { ...parsed.map }
-      legacy = parsed.legacy
-      currentLocation = row.location ?? ""
-      currentWebsite = row.website ?? ""
-    } else {
-      currentBio = row.bio ?? ""
-      currentLocation = row.location ?? ""
-      currentWebsite = row.website ?? ""
-      if (row.rate_info != null) {
-        const parsed = extractMapAndLegacy(row.rate_info)
-        map = { ...parsed.map }
-        legacy = parsed.legacy
-      } else {
-        const parsed = parseRateInfoFromBio(row.bio)
-        if (parsed.map && Object.keys(parsed.map).length > 0) {
-          currentBio = parsed.cleanBio
-          map = { ...parsed.map }
-          legacy = parsed.legacy
-        } else if (parsed.legacy) {
-          currentBio = parsed.cleanBio
-          legacy = parsed.legacy
-        }
-      }
-    }
-
-    const nextBio = bioIn !== undefined ? bioIn : currentBio
-    const nextLocation = locationIn !== undefined ? locationIn : currentLocation
-    const nextWebsite = websiteIn !== undefined ? websiteIn : currentWebsite
+    const row = load.data
+    const { map, legacy } = row.rate_info != null ? extractMapAndLegacy(row.rate_info) : parseRateInfoFromBio(row.bio)
 
     const existingForPartnership = map[partnershipId] ?? (legacy ? { ...legacy } : defaultRateInfo())
     const nextForPartnership = mergeRateInfo(existingForPartnership, ratePatch)
@@ -335,53 +251,19 @@ export async function POST(req: Request) {
 
     const storedRoot: Record<string, unknown> = { [BY_PARTNERSHIP_KEY]: map }
 
-    if (useBioEmbed) {
-      const storedBio = `${nextBio.trimEnd()}${RATE_INFO_BIO_MARKER}${JSON.stringify(storedRoot)}`
-      const { error: upErr } = await supabase
-        .from("profiles")
-        .update({
-          bio: storedBio,
-          ...(locationIn !== undefined ? { location: nextLocation || null } : {}),
-          ...(websiteIn !== undefined ? { website: nextWebsite || null } : {}),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", user.id)
-
-      if (upErr) {
-        console.error("[api/partner/rate-info] POST update (bio embed) failed", upErr)
-        return NextResponse.json({ error: "Failed to save" }, { status: 500, headers: noStore })
-      }
-    } else {
-      const { error: upErr } = await supabase
-        .from("profiles")
-        .update({
-          ...(bioIn !== undefined ? { bio: nextBio || null } : {}),
-          ...(locationIn !== undefined ? { location: nextLocation || null } : {}),
-          ...(websiteIn !== undefined ? { website: nextWebsite || null } : {}),
-          rate_info: storedRoot,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", user.id)
-
-      if (upErr && isMissingRateInfoColumnError(upErr)) {
-        const storedBio = `${nextBio.trimEnd()}${RATE_INFO_BIO_MARKER}${JSON.stringify(storedRoot)}`
-        const { error: up2 } = await supabase
-          .from("profiles")
-          .update({
-            bio: storedBio,
-            ...(locationIn !== undefined ? { location: nextLocation || null } : {}),
-            ...(websiteIn !== undefined ? { website: nextWebsite || null } : {}),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", user.id)
-        if (up2) {
-          console.error("[api/partner/rate-info] POST fallback bio save failed", up2)
-          return NextResponse.json({ error: "Failed to save" }, { status: 500, headers: noStore })
-        }
-      } else if (upErr) {
-        console.error("[api/partner/rate-info] POST update failed", upErr)
-        return NextResponse.json({ error: "Failed to save" }, { status: 500, headers: noStore })
-      }
+    const { error: upErr } = await supabase
+      .from("profiles")
+      .update({
+        ...(bioIn !== undefined ? { bio: bioIn || null } : {}),
+        ...(locationIn !== undefined ? { location: locationIn || null } : {}),
+        ...(websiteIn !== undefined ? { website: websiteIn || null } : {}),
+        rate_info: storedRoot,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", user.id)
+    if (upErr) {
+      console.error("[api/partner/rate-info] POST update failed", upErr)
+      return NextResponse.json({ error: "Failed to save" }, { status: 500, headers: noStore })
     }
 
     return NextResponse.json({ success: true }, { headers: noStore })

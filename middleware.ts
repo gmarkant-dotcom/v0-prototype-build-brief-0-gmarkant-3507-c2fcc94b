@@ -3,6 +3,7 @@ import { createMiddlewareClient } from '@/lib/supabase/middleware'
 import { resolveAgencyGate } from '@/lib/entitlements'
 import { isEntitlementEscapeRoute } from '@/lib/entitlement-escape'
 import { codePage } from '@/lib/two-step'
+import { readOwnProfile } from "@/lib/own-profile"
 
 // Check if request is to demo subdomain
 function isDemoRequest(request: NextRequest): boolean {
@@ -90,11 +91,7 @@ export async function middleware(request: NextRequest) {
       if (owesCode) return askForCode(request, supabaseResponse)
 
       // Check if user has demo_access
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('demo_access, is_admin, role')
-        .eq('id', user.id)
-        .single()
+      const { data: profile } = await readOwnProfile<{ demo_access: boolean | null; is_admin: boolean | null; role: string | null }>(supabase, user.id, 'demo_access, is_admin, role')
       
       // Only allow users with demo_access or is_admin
       if (!profile?.demo_access && !profile?.is_admin) {
@@ -136,11 +133,11 @@ export async function middleware(request: NextRequest) {
     }
     if (owesCode) return askForCode(request, supabaseResponse)
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, active_role, secondary_role, is_admin')
-      .eq('id', user.id)
-      .single()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; secondary_role: string | null; is_admin: boolean | null }>(
+      supabase,
+      user.id,
+      'role, active_role, secondary_role, is_admin'
+    )
 
     // active_role is the current portal the user is operating in.
     // Fall back to role for users created before migration 047.

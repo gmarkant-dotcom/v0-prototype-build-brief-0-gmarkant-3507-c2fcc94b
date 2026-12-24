@@ -3,14 +3,12 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { isActivePartnership } from "@/lib/partnership-state"
 import { agencyGateRefusal } from "@/lib/api-auth"
-import {
-  isMissingRateInfoColumnError,
-  resolveRateInfoForPartnership,
-} from "@/lib/partner-rate-info-read"
+import { resolveRateInfoForPartnership } from "@/lib/partner-rate-info-read"
 import { buildEngagementHistory, unwrapInbox } from "@/lib/engagement-history"
 import { readCompanyContact } from "@/lib/server/company-contact"
 import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readInboxLineIds, readRecordLines, readTokenLinksByResponse, resolutionFor } from "@/lib/server/rfp-record"
+import { readCommercialTerms } from "@/lib/own-profile"
 
 export const dynamic = "force-dynamic"
 
@@ -75,23 +73,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
 
     const PUBLIC_COLUMNS =
       "id, full_name, company_name, display_name, bio, location, website, agency_type, avatar_url, company_logo_url, business_criteria, is_discoverable"
-    const PARTNERSHIP_COLUMNS = "email, meeting_url, rate_info"
+    const PARTNERSHIP_COLUMNS = "email, meeting_url"
 
     // A company with no designated contact matches no row and is shown by its name alone, below.
     const contactUserId = company.contactUserId ?? vendorOrgId
-    let prof = await supabase
-      .from("profiles")
-      .select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`)
-      .eq("id", contactUserId)
-      .maybeSingle()
-
-    if (prof.error && isMissingRateInfoColumnError(prof.error)) {
-      prof = await supabase
-        .from("profiles")
-        .select(`${PUBLIC_COLUMNS}, email, meeting_url`)
-        .eq("id", contactUserId)
-        .maybeSingle()
-    }
+    // Rates are not a column a session can read (131): the database gives an active partner its own card.
+    const [profileRead, terms] = await Promise.all([
+      supabase.from("profiles").select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`).eq("id", contactUserId).maybeSingle(),
+      hasActivePartnership ? readCommercialTerms(supabase, contactUserId) : Promise.resolve({ data: null, error: null }),
+    ])
+    if (terms.error) console.error("[api/agency/pool/partner] rates not read", terms.error.code)
+    let prof = profileRead
 
     // 115: a discoverable vendor with no partnership is no longer readable as a whole row. Its
     // public tier comes from the discovery path, public fields only; the partnership-tier
@@ -109,7 +101,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
             ...d,
             email: null,
             meeting_url: null,
-            rate_info: null,
           },
         } as typeof prof
       }
@@ -161,7 +152,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
       avatar_url: string | null
       company_logo_url?: string | null
       meeting_url: string | null
-      rate_info?: unknown
       business_criteria?: unknown
       is_discoverable: boolean | null
     }
@@ -203,7 +193,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
     // card is only returned at the partnership tier. A partnership-scoped rate is meaningless
     // without a partnership, and the legacy (unscoped) fallback is exactly the cross-agency
     // leak resolveRateInfoForPartnership exists to prevent.
-    const parsedProfile = resolveRateInfoForPartnership({ bio: row.bio, rate_info: row.rate_info }, partnershipId ?? "")
+    const parsedProfile = resolveRateInfoForPartnership({ bio: row.bio, rate_info: terms.data?.rate_info }, partnershipId ?? "")
     const bio_display = parsedProfile.bio_display
     const rate_info = hasActivePartnership ? parsedProfile.rate_info : null
 

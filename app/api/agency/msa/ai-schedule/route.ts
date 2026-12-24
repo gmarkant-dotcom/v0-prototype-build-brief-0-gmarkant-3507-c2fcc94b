@@ -7,6 +7,7 @@ import { agencyGateRefusal } from "@/lib/api-auth"
 import { resolveCallerOrgIds } from "@/lib/entitlements"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { unwrapOne } from "@/lib/org-contact"
+import { readOwnProfile } from "@/lib/own-profile"
 
 type VendorContactRow = {
   display_name: string | null
@@ -80,11 +81,7 @@ export async function POST(req: Request) {
     const refusal = await agencyGateRefusal(user.id, supabase)
     if (refusal) return NextResponse.json(refusal.body, { status: refusal.status, headers: noStore })
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("payment_terms, payment_terms_custom")
-      .eq("id", user.id)
-      .single()
+    const { data: profile } = await readOwnProfile<{ payment_terms: string | null; payment_terms_custom: string | null }>(supabase, user.id, "payment_terms, payment_terms_custom")
 
     const body = await req.json().catch(() => ({}))
     const project_id = (body.project_id as string | undefined)?.trim()

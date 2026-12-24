@@ -7,6 +7,7 @@ import { can, capabilityDeniedMessage } from "@/lib/capabilities"
 import { POOL_INVITE_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { hasLigamentAccount } from "@/lib/server/account-existence"
 import { reinviteVendor } from "@/lib/server/reinvite-vendor"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export const dynamic = "force-dynamic"
 
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
   }
   // Owner decision C: adding a former vendor sends them a new invitation. Same capability as inviting.
   if (result.removedRow) {
-    const { data: profile } = await auth.supabase.from("profiles").select("role, active_role, is_admin").eq("id", auth.user.id).maybeSingle()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(auth.supabase, auth.user.id, "role, active_role, is_admin")
     if (!can(profile, "vendor.invite")) {
       return NextResponse.json({ error: capabilityDeniedMessage("vendor.invite") }, { status: 403 })
     }

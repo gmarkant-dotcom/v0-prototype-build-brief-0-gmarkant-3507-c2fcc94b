@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { createClient } from "@/lib/supabase/client"
 import { sayError } from "@/lib/say-error"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export default function AgencyUserProfilePage() {
   const router = useRouter()
@@ -47,11 +48,11 @@ export default function AgencyUserProfilePage() {
         router.push("/auth/login?redirect=%2Fagency%2Fsettings%2Fuser")
         return
       }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id, role, full_name, display_name, personal_linkedin_url, notification_preferences")
-        .eq("id", user.id)
-        .maybeSingle()
+      const { data: profile } = await readOwnProfile<{ full_name: string | null; display_name: string | null; personal_linkedin_url: string | null; notification_preferences: Record<string, unknown> | null }>(
+        supabase,
+        user.id,
+        "full_name, display_name, personal_linkedin_url, notification_preferences"
+      )
       setUserId(user.id)
       setEmail(user.email || "")
       setFullName(profile?.full_name || (user.user_metadata?.full_name as string) || "")

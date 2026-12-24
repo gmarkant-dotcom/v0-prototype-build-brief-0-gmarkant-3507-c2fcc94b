@@ -9,6 +9,7 @@ import { readDiscoverableProfiles } from "@/lib/server/discoverable-profiles"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
 import { latestUpdateByAssignment, toVendorWorkUpdate, type VendorWorkUpdate } from "@/lib/latest-status-update"
 import { readStatusUpdates } from "@/lib/server/read-status-updates"
+import { readCommercialTerms } from "@/lib/own-profile"
 
 // The reciprocal of app/api/agency/pool/[partnerId]/route.ts. That route tiers what a lead
 // agency may see of a vendor; this one tiers what a vendor may see of a lead agency. It is a
@@ -114,18 +115,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
     const PUBLIC_COLUMNS =
       "id, full_name, company_name, display_name, bio, location, company_website, company_linkedin_url, agency_type, avatar_url, company_logo_url, business_criteria, capabilities, work_examples, reel_url, is_discoverable"
     // Contact information and the commercial terms of the relationship.
-    const PARTNERSHIP_COLUMNS = "email, meeting_url, payment_terms, payment_terms_custom"
+    const PARTNERSHIP_COLUMNS = "email, meeting_url"
 
     // The PERSON, not the company. Every column in both tiers - bio, location,
     // company_website, business_criteria, capabilities, work_examples, payment_terms - lives
     // on profiles; 079 gives organizations a name and a designated contact and nothing else.
     // So the organization is the identity and the contact's profile is where the content is,
     // which is the same two-hop shape lib/org-contact.ts uses at every other org-to-org read.
-    let prof = await supabase
-      .from("profiles")
-      .select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`)
-      .eq("id", contactUserId)
-      .maybeSingle()
+    // The commercial terms are not columns a session can read (131): the database gives them to an active partner.
+    const [profileRead, terms] = await Promise.all([
+      supabase.from("profiles").select(`${PUBLIC_COLUMNS}, ${PARTNERSHIP_COLUMNS}`).eq("id", contactUserId).maybeSingle(),
+      hasActivePartnership ? readCommercialTerms(supabase, contactUserId) : Promise.resolve({ data: null, error: null }),
+    ])
+    if (terms.error) console.error("[api/partner/network/agency] terms not read", terms.error.code)
+    let prof = profileRead
 
     // 115: a discoverable agency with no partnership is no longer readable as a whole row. Its
     // public tier comes from the discovery path, public fields only; the partnership-tier
@@ -139,7 +142,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
       if (d) {
         prof = {
           ...prof,
-          data: { ...d, email: null, meeting_url: null, payment_terms: null, payment_terms_custom: null },
+          data: { ...d, email: null, meeting_url: null },
         } as unknown as typeof prof
       }
     }
@@ -191,8 +194,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
       work_examples: unknown
       reel_url: string | null
       meeting_url: string | null
-      payment_terms: string | null
-      payment_terms_custom: string | null
       is_discoverable: boolean | null
     }
 
@@ -337,8 +338,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agencyI
           // operates on. Nulled, not omitted.
           email: isPublicOnly ? null : row.email,
           meeting_url: isPublicOnly ? null : row.meeting_url,
-          payment_terms: isPublicOnly ? null : row.payment_terms,
-          payment_terms_custom: isPublicOnly ? null : row.payment_terms_custom,
+          payment_terms: isPublicOnly ? null : terms.data?.payment_terms ?? null,
+          payment_terms_custom: isPublicOnly ? null : terms.data?.payment_terms_custom ?? null,
         },
         // Both halves of "our shared work". Empty below the partnership tier.
         shared_projects,

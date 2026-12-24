@@ -11,6 +11,7 @@ import { getPlanLimits } from "@/lib/plan-limits"
 import { cn, formatDate } from "@/lib/utils"
 import { sayError } from "@/lib/say-error"
 import { Check, Search, X } from "lucide-react"
+import { readOwnProfile } from "@/lib/own-profile"
 
 // Mirrors what app/api/admin/users/route.ts sends. Access, plan and company name are facts about the
 // COMPANY: two colleagues show the same ones, and changing one changes both.
@@ -91,7 +92,7 @@ export default function AdminUsersPage() {
       }
 
       // A convenience only: the real boundary is requireAdminRole in the routes, which reads the same flag.
-      const { data: profile } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle()
+      const { data: profile } = await readOwnProfile<{ is_admin: boolean | null }>(supabase, user.id, "is_admin")
       if (!profile?.is_admin) {
         router.push("/agency")
         return

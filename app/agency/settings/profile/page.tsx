@@ -23,6 +23,7 @@ import {
 import { HelpTerm } from "@/components/help-term"
 import { sendUpload, uploadAccept, uploadHint } from "@/lib/upload-rules"
 import { sayError } from "@/lib/say-error"
+import { readOwnProfile } from "@/lib/own-profile"
 
 const disciplines = [
   "Video Production",
@@ -128,13 +129,11 @@ export default function AgencyProfileSettingsPage() {
         router.push("/auth/login?redirect=%2Fagency%2Fsettings%2Fprofile")
         return
       }
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select(
-          "id, role, email, full_name, company_name, company_website, company_linkedin_url, default_nda_url, is_discoverable, bio, location, agency_type, avatar_url, company_logo_url, meeting_url, payment_terms, payment_terms_custom, business_criteria"
-        )
-        .eq("id", user.id)
-        .maybeSingle()
+      const { data: profile } = await readOwnProfile<Omit<ProfileState, "is_discoverable"> & { is_discoverable: boolean | null; business_criteria?: unknown }>(
+        supabase,
+        user.id,
+        "id, full_name, company_name, company_website, company_linkedin_url, default_nda_url, is_discoverable, bio, location, agency_type, avatar_url, company_logo_url, meeting_url, payment_terms, payment_terms_custom, business_criteria"
+      )
       if (!profile) {
         setLoading(false)
         return

@@ -11,6 +11,7 @@ import { logSafeError } from "@/lib/server/log-safe-error"
 import { serviceClient } from "@/lib/server/request-invitation"
 import { createClient } from "@/lib/supabase/server"
 import { formatDateTime } from "@/lib/utils"
+import { readOwnProfile } from "@/lib/own-profile"
 
 /**
  * POST { inboxItemId }: sends a request's invitation again, to the address it was first sent to.
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
 
     const refused = await agencyGateResponse(user.id, supabase)
     if (refused) return refused
-    const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(supabase, user.id, "role, active_role, is_admin")
     if (!can(profile, "rfp.broadcast")) {
       return NextResponse.json({ error: capabilityDeniedMessage("rfp.broadcast") }, { status: 403 })
     }

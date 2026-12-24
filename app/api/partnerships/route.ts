@@ -27,6 +27,7 @@ import {
   type OrgEmbed,
 } from '@/lib/org-contact'
 import { companyNameOf } from "@/lib/server/company-name"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export const dynamic = 'force-dynamic'
 
@@ -476,11 +477,7 @@ export async function POST(request: NextRequest) {
 
     // Verify user can act as an agency. Same widening as requireAgencyRole() - a dual-role
     // account keeps role='agency' or role='partner' forever, only active_role moves.
-    const { data: profile, error: postProfileErr } = await supabase
-      .from('profiles')
-      .select('role, active_role, is_admin')
-      .eq('id', user.id)
-      .single()
+    const { data: profile, error: postProfileErr } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(supabase, user.id, 'role, active_role, is_admin')
     if (postProfileErr) {
       console.error('[api] POST /partnerships profile load failed', {
         route,

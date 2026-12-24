@@ -25,6 +25,7 @@ import {
   withBusinessCriteriaDefaults,
 } from "@/lib/business-criteria"
 import { HelpTerm } from "@/components/help-term"
+import { readLegalDetails, saveLegalDetails } from "@/lib/legal-details"
 
 export default function PartnerLegalPage() {
   const isDemo = isDemoMode()
@@ -48,6 +49,7 @@ export default function PartnerLegalPage() {
     stateOfIncorporation: "",
   })
   
+  const [entityInfoLoaded, setEntityInfoLoaded] = useState(isDemo)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [coiSaved, setCoiSaved] = useState(false)
   const [businessCriteria, setBusinessCriteria] = useState<BusinessCriteriaHolds>(emptyBusinessCriteriaHolds())
@@ -74,24 +76,26 @@ export default function PartnerLegalPage() {
         return
       }
 
-      const { data } = await supabase
-        .from("profiles")
-        .select(
-          "id, legal_entity_name, legal_entity_type, legal_ein, legal_address, legal_state_of_incorporation, business_criteria",
-        )
-        .eq("id", user.id)
-        .maybeSingle()
+      const [{ data }, legal] = await Promise.all([
+        supabase.from("profiles").select("id, business_criteria").eq("id", user.id).maybeSingle(),
+        readLegalDetails(supabase, user.id),
+      ])
       setProfileId(data?.id || user.id)
-      if (data) {
-        setEntityInfo((prev) => ({
-          ...prev,
-          legalName: (data as { legal_entity_name?: string | null }).legal_entity_name || "",
-          entityType: (data as { legal_entity_type?: string | null }).legal_entity_type || "",
-          ein: (data as { legal_ein?: string | null }).legal_ein || "",
-          address: (data as { legal_address?: string | null }).legal_address || "",
-          stateOfIncorporation:
-            (data as { legal_state_of_incorporation?: string | null }).legal_state_of_incorporation || "",
-        }))
+      // Empty boxes after a failed read would look like "nothing saved", and saving them would erase what is there.
+      if (legal.error) {
+        console.error("[partner/legal] legal details not read", legal.error.code)
+        setEntityInfoMsg("Your entity information could not be loaded. Reload the page before you change it.")
+      } else {
+        setEntityInfoLoaded(true)
+      }
+      if (legal.data) {
+        setEntityInfo({
+          legalName: legal.data.legal_entity_name || "",
+          entityType: legal.data.legal_entity_type || "",
+          ein: legal.data.legal_ein || "",
+          address: legal.data.legal_address || "",
+          stateOfIncorporation: legal.data.legal_state_of_incorporation || "",
+        })
       }
       const loadedCriteria = withBusinessCriteriaDefaults((data as { business_criteria?: unknown } | null)?.business_criteria)
       setBusinessCriteria(loadedCriteria)
@@ -246,18 +250,13 @@ export default function PartnerLegalPage() {
         router.push("/auth/login?redirect=%2Fpartner%2Flegal")
         return
       }
-      const target = profileId || user.id
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          legal_entity_name: entityInfo.legalName.trim() || null,
-          legal_entity_type: entityInfo.entityType.trim() || null,
-          legal_ein: entityInfo.ein.trim() || null,
-          legal_address: entityInfo.address.trim() || null,
-          legal_state_of_incorporation: entityInfo.stateOfIncorporation.trim() || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", target)
+      const { error } = await saveLegalDetails(supabase, user.id, {
+        legal_entity_name: entityInfo.legalName.trim() || null,
+        legal_entity_type: entityInfo.entityType.trim() || null,
+        legal_ein: entityInfo.ein.trim() || null,
+        legal_address: entityInfo.address.trim() || null,
+        legal_state_of_incorporation: entityInfo.stateOfIncorporation.trim() || null,
+      })
       if (error) throw error
       setEntityInfoMsg("Entity information saved.")
     } catch (error) {
@@ -358,7 +357,7 @@ export default function PartnerLegalPage() {
           <div className="flex justify-end mt-6">
             <Button
               onClick={saveEntityInfo}
-              disabled={savingEntityInfo}
+              disabled={savingEntityInfo || !entityInfoLoaded}
               className="bg-vendor-foreground text-white hover:bg-vendor-foreground/90"
             >
               {savingEntityInfo ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}

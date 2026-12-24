@@ -19,6 +19,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { readVendorProjects } from "@/lib/server/vendor-projects"
 import { updatesNeedingAttention } from "@/lib/latest-status-update"
 import { readStatusUpdates } from "@/lib/server/read-status-updates"
+import { readOwnProfile } from "@/lib/own-profile"
 export const dynamic = 'force-dynamic'
 
 type BudgetJson = { amount?: number; currency?: string }
@@ -473,11 +474,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Your account is not linked to an organization yet" }, { status: 403, headers: noStoreHeaders })
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, active_role, is_admin')
-      .eq('id', user.id)
-      .single()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(supabase, user.id, 'role, active_role, is_admin')
     console.log('[api] start', { route, method: 'POST', userId: user.id, role: profile?.role ?? null })
 
     // G1: the active organization must be a paid lead agency. This replaces the canActAs()

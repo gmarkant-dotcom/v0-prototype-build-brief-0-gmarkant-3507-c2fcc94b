@@ -37,6 +37,7 @@ import {
   type RfpRecordLineInput,
 } from "@/lib/server/rfp-record"
 import { companyNameOf } from "@/lib/server/company-name"
+import { readOwnProfile } from "@/lib/own-profile"
 
 const RECORD_SITE = "POST /api/agency/broadcast-rfp"
 
@@ -106,11 +107,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Your account is not linked to an organization yet" }, { status: 403 })
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, active_role, company_name, full_name, is_admin")
-      .eq("id", user.id)
-      .single()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null } & { company_name: string | null; full_name: string | null }>(
+      supabase,
+      user.id,
+      "role, active_role, company_name, full_name, is_admin"
+    )
 
     // Capability gate. The question above is WHICH SIDE; this one is MAY THEY. Broadcasting
     // is irreversible - the mail leaves the building and cannot be unsent - so it defaults to

@@ -3,6 +3,7 @@ import { resolveRequiredProjectClient } from "@/lib/clients-server"
 import { requireAgencyRole } from "@/lib/api-auth"
 import { checkUsageLimit, usageLimitResponse } from "@/lib/usage-tracking"
 import { agencyEntitlementId, hasAgencyEntitlement, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { readOwnProfile } from "@/lib/own-profile"
 export const dynamic = "force-dynamic"
 
 /**
@@ -38,11 +39,7 @@ export async function POST(request: NextRequest) {
 
     // 079: entitlement moves onto the organization. Read the org's entitlement here rather
     // than this member's profile flag.
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, active_role, is_admin")
-      .eq("id", user.id)
-      .maybeSingle()
+    const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(supabase, user.id, "role, active_role, is_admin")
     // 092: entitlement is read from the ACTING ORGANIZATION's organizations.is_paid, not
     // from this member's profile flag. Fails closed with no fallback.
     if (!(await hasAgencyEntitlement(profile, user.id, supabase))) {

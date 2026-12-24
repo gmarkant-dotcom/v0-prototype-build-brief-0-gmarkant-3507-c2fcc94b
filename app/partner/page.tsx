@@ -42,6 +42,8 @@ import {
   Briefcase,
   DollarSign,
 } from "lucide-react"
+import { readLegalDetails } from "@/lib/legal-details"
+import { readOwnProfile } from "@/lib/own-profile"
 
 const SECTION_LIST_CAP = 5
 
@@ -247,41 +249,36 @@ export default function PartnerDashboardPage() {
         } = await supabase.auth.getUser()
         if (!user || cancelled) return
 
-        const profileQuery = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle()
+        const [profileQuery, legalQuery] = await Promise.all([
+          readOwnProfile<{ capabilities: unknown; credentials: unknown; reel_url: string | null }>(supabase, user.id, "capabilities, credentials, reel_url"),
+          readLegalDetails(supabase, user.id),
+        ])
+        const readError = profileQuery.error ?? legalQuery.error
         // A REFUSED OR FAILED PROFILE READ IS NOT AN EMPTY PROFILE. `.maybeSingle()` returns
         // `{ data: null, error }` for both, and `profileQuery.data || {}` collapsed the two
         // into "this vendor has filled in nothing" - which is then rendered as a percentage.
         // Nothing here can distinguish a real empty row from an unreadable one, so it stops
         // rather than guesses.
-        if (profileQuery.error) {
+        if (readError) {
           console.error("[partner/dashboard] profile read failed, completion badge suppressed", {
             userId: user.id,
-            code: profileQuery.error.code,
-            message: profileQuery.error.message,
+            code: readError.code,
+            message: readError.message,
           })
           if (!cancelled) setProfileChecklistState("failed")
           return
         }
-        const profileData = (profileQuery.data || {}) as {
-          capabilities?: unknown
-          credentials?: unknown
-          reel_url?: string | null
-          legal_entity_name?: string | null
-          legal_entity_type?: string | null
-          legal_ein?: string | null
-          legal_address?: string | null
-          legal_state_of_incorporation?: string | null
-        }
-
-        const capabilities = Array.isArray(profileData.capabilities) ? profileData.capabilities : []
-        const credentials = Array.isArray(profileData.credentials) ? profileData.credentials : []
-        const reel = String(profileData.reel_url || "").trim()
+        const profileData = profileQuery.data
+        const capabilities = Array.isArray(profileData?.capabilities) ? profileData.capabilities : []
+        const credentials = Array.isArray(profileData?.credentials) ? profileData.credentials : []
+        const reel = String(profileData?.reel_url || "").trim()
+        const legal = legalQuery.data
         const legalComplete = Boolean(
-          String(profileData.legal_entity_name || "").trim() &&
-            String(profileData.legal_entity_type || "").trim() &&
-            String(profileData.legal_ein || "").trim() &&
-            String(profileData.legal_address || "").trim() &&
-            String(profileData.legal_state_of_incorporation || "").trim(),
+          legal?.legal_entity_name?.trim() &&
+            legal.legal_entity_type?.trim() &&
+            legal.legal_ein?.trim() &&
+            legal.legal_address?.trim() &&
+            legal.legal_state_of_incorporation?.trim(),
         )
 
         if (!cancelled) {

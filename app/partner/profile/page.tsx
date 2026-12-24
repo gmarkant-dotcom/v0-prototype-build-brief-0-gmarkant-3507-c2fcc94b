@@ -18,6 +18,7 @@ import { fetchVouchCount } from "@/lib/vouch-counts"
 import { resolveOrgIdForUser } from "@/lib/entitlements"
 import { ORG_CONTACT_SELECT, resolveOrgContact, type OrgEmbed } from "@/lib/org-contact"
 import { saveCompanyIdentity } from "@/lib/company-identity"
+import { readOwnProfile } from "@/lib/own-profile"
 
 const disciplines = [
   "Video Production",
@@ -197,13 +198,19 @@ export default function PartnerProfilePage() {
         router.push("/partner")
         return
       }
-      const { data } = await supabase
-        .from("profiles")
-        .select(
-          "id, role, email, full_name, company_name, company_website, company_linkedin_url, is_discoverable, bio, location, agency_type, company_logo_url, reel_url, capabilities_overview_url, capabilities, credentials, work_examples"
-        )
-        .eq("id", user.id)
-        .maybeSingle()
+      const { data } = await readOwnProfile<{
+        id: string
+        full_name: string | null
+        company_name: string | null
+        is_discoverable: boolean | null
+        bio: string | null
+        location: string | null
+        agency_type: string | null
+      }>(
+        supabase,
+        user.id,
+        "id, full_name, company_name, company_website, company_linkedin_url, is_discoverable, bio, location, agency_type, company_logo_url, reel_url, capabilities_overview_url, capabilities, credentials, work_examples"
+      )
       setAccountEmail(user.email || "")
       setAccountFullName(data?.full_name || "")
       setProfileId(data?.id || user.id)

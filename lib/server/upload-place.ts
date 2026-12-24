@@ -13,6 +13,7 @@ import { partnerCanAccessPartnerRfpInbox } from "@/lib/partner-inbox-access"
 import { createClient } from "@/lib/supabase/server"
 import type { UploadKind } from "@/lib/upload-rules"
 import { orgScopedLibraryFolder } from "@/lib/vercel-blob-url"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export type UploadPlace = {
   /** Where the file goes, with no slash at the end. */
@@ -67,12 +68,13 @@ async function signedIn() {
 // canUploadVendorFiles() uses it only to choose between two refusals. THE MIGRATION THAT DROPS THE COLUMN
 // MUST DROP IT FROM THIS LIST IN THE SAME CHANGE, or the read fails (42703).
 const VENDOR_UPLOAD_COLUMNS = "role, active_role, is_paid, is_admin, email"
+type VendorUploadProfile = { role: string | null; active_role: string | null; is_paid: boolean | null; is_admin: boolean | null; email: string | null }
 
 /** An attachment of a signed-in vendor's bid. */
 export async function bidUploadPlace(inboxId: string): Promise<UploadPlaceAnswer> {
   const { supabase, user } = await signedIn()
   if (!user) return no(401, "Unauthorized")
-  const { data: profile } = await supabase.from("profiles").select(VENDOR_UPLOAD_COLUMNS).eq("id", user.id).single()
+  const { data: profile } = await readOwnProfile<VendorUploadProfile>(supabase, user.id, VENDOR_UPLOAD_COLUMNS)
   if (!canUploadVendorFiles(profile)) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
   // Only a pure agency account is refused; one with both roles may be answering as a vendor.
   if (profile?.role === "agency" && profile?.active_role !== "partner") return no(403, "Vendors only")
@@ -126,7 +128,7 @@ export async function guestUploadPlace(token: string): Promise<UploadPlaceAnswer
 export async function vendorDocumentPlace(docId: string): Promise<UploadPlaceAnswer> {
   const { supabase, user } = await signedIn()
   if (!user) return no(401, "Unauthorized")
-  const { data: profile } = await supabase.from("profiles").select(VENDOR_UPLOAD_COLUMNS).eq("id", user.id).single()
+  const { data: profile } = await readOwnProfile<VendorUploadProfile>(supabase, user.id, VENDOR_UPLOAD_COLUMNS)
   if (!canUploadVendorFiles(profile)) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
   return yes(`partner-documents/${user.id}/${docId.trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "document"}`)
 }
@@ -147,7 +149,7 @@ export async function generalUploadPlace(folder: string): Promise<UploadPlaceAns
   const { supabase, user } = await signedIn()
   if (!user) return no(401, "Unauthorized")
   // The vendor side stores for free; the agency side needs a paid company (092: organizations.is_paid).
-  const { data: profile } = await supabase.from("profiles").select("role, active_role, is_admin").eq("id", user.id).single()
+  const { data: profile } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null }>(supabase, user.id, "role, active_role, is_admin")
   if (!(await canUploadFiles(profile, user.id, supabase))) return no(403, "The file was not uploaded: this account may not add files here. If your agency is waiting for approval, you can add files after it.")
 
   if (LOGO_FOLDERS.has(folder)) return yes(user.id, "image")

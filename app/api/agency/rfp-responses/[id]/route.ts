@@ -15,6 +15,7 @@ import { readTokenAttachedInboxId, resolveRecordForResponse } from "@/lib/server
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
 import { companyNameOf } from "@/lib/server/company-name"
 import { tellThoseWhoNeverOpened } from "@/lib/server/unopened-requests"
+import { readOwnProfile } from "@/lib/own-profile"
 
 export const dynamic = "force-dynamic"
 
@@ -235,17 +236,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // 079: an organization column is not a user id. Reads scope to the caller's memberships.
     const callerOrgIds = await resolveCallerOrgIds(user.id, supabase)
 
-    const { data: profile, error: profileErr } = await supabase
-      .from("profiles")
-      .select("role, active_role, company_name, full_name, email, is_admin")
-      .eq("id", user.id)
-      .single()
-    if (profileErr) {
+    const { data: profile, error: profileErr } = await readOwnProfile<{ role: string | null; active_role: string | null; is_admin: boolean | null } & { company_name: string | null; full_name: string | null; email: string | null }>(
+      supabase,
+      user.id,
+      "role, active_role, company_name, full_name, email, is_admin"
+    )
+    if (profileErr || !profile) {
       console.error("[api] PATCH agency profile load failed", {
         route,
         userId: user.id,
-        message: profileErr.message,
-        code: profileErr.code,
+        message: profileErr?.message,
+        code: profileErr?.code,
       })
       return NextResponse.json({ error: "Failed to load profile" }, { status: 500 })
     }

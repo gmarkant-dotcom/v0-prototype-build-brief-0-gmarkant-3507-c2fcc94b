@@ -22,6 +22,7 @@ import { NotificationBell } from "@/components/notification-bell"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
+import { readOwnProfile } from "@/lib/own-profile"
 
 declare global {
   interface Window {
@@ -448,11 +449,11 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
         try {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("full_name, company_name, company_logo_url, is_admin")
-            .eq("id", user.id)
-            .single()
+          const { data: profile } = await readOwnProfile<{ full_name: string | null; company_name: string | null; company_logo_url: string | null; is_admin: boolean | null }>(
+            supabase,
+            user.id,
+            "full_name, company_name, company_logo_url, is_admin"
+          )
           if (profile) {
             // Nav visibility only. profiles.is_admin, matching requireAdminRole on the API
             // side, so the link and the route it points at agree on who is an admin.

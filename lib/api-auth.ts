@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js"
 import { NO_AGENCY_ACCESS } from "@/lib/agency-review"
 import { createClient } from "@/lib/supabase/server"
 import { resolveAgencyGate, type OrgLookupClient } from "@/lib/entitlements"
+import { readOwnProfile } from "@/lib/own-profile"
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -43,11 +44,7 @@ async function requireRole(requiredRole: "agency" | "partner", forbiddenMessage:
   const auth = await requireAuth()
   if (!auth.authorized) return auth
 
-  const { data: profile } = await auth.supabase
-    .from("profiles")
-    .select("role, active_role, is_admin")
-    .eq("id", auth.user.id)
-    .maybeSingle()
+  const { data: profile } = await readOwnProfile<Profile>(auth.supabase, auth.user.id, "role, active_role, is_admin")
 
   // Dual-role pattern (LIGAMENT_CONTEXT.md P12): a dual-role user's base `role` never
   // changes, only `active_role` flips when they switch portals - so both must be checked,
@@ -117,11 +114,7 @@ export async function requireAgencyEntitlement(_request?: Request): Promise<Role
   const refused = await agencyGateResponse(auth.user.id, auth.supabase)
   if (refused) return { authorized: false, response: refused }
 
-  const { data: profile } = await auth.supabase
-    .from("profiles")
-    .select("role, active_role, is_admin")
-    .eq("id", auth.user.id)
-    .maybeSingle()
+  const { data: profile } = await readOwnProfile<Profile>(auth.supabase, auth.user.id, "role, active_role, is_admin")
 
   return { authorized: true, user: auth.user, supabase: auth.supabase, profile: (profile ?? { role: null, active_role: null, is_admin: null }) as Profile }
 }
@@ -165,11 +158,7 @@ export async function requireAdminRole(_request?: Request): Promise<RoleAuthResu
   const auth = await requireAuth()
   if (!auth.authorized) return auth
 
-  const { data: profile } = await auth.supabase
-    .from("profiles")
-    .select("role, active_role, is_admin")
-    .eq("id", auth.user.id)
-    .maybeSingle()
+  const { data: profile } = await readOwnProfile<Profile>(auth.supabase, auth.user.id, "role, active_role, is_admin")
 
   if (!profile?.is_admin) {
     return { authorized: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) }

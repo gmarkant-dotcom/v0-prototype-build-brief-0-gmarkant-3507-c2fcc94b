@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
 import { RequestInvitationModal } from "@/components/request-invitation-modal"
 import { UpgradeRequiredModal } from "@/components/upgrade-required-modal"
+import { readOwnProfile } from "@/lib/own-profile"
 
 type UserRole = 'agency' | 'partner' | null
 
@@ -135,11 +136,11 @@ export function PaidUserProvider({ children }: { children: ReactNode }) {
         if (user) {
           // 092: is_paid IS GONE FROM THIS SELECT. It is the vestigial profiles column now;
           // entitlement is a fact about the ACTING ORGANIZATION and is resolved below.
-          const { data: profile, error: profileError } = await supabase
-            .from('profiles')
-            .select('is_admin, role, active_role, linked_agency_id, demo_access')
-            .eq('id', user.id)
-            .single()
+          const { data: profile, error: profileError } = await readOwnProfile<{ is_admin: boolean | null; role: string | null; active_role: string | null; linked_agency_id: string | null; demo_access: boolean | null }>(
+            supabase,
+            user.id,
+            'is_admin, role, active_role, linked_agency_id, demo_access'
+          )
 
           if (profileError) console.error("[PaidUserContext] profiles query error:", profileError)
 

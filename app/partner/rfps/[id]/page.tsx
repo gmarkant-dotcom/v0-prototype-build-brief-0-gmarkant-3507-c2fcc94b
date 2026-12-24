@@ -88,6 +88,7 @@ import {
   type TermsDisclosure,
   type TermsDisclosureValidationError,
 } from "@/lib/terms-disclosure"
+import { readOwnProfile } from "@/lib/own-profile"
 import { TermsDisclosureSection } from "@/components/terms-disclosure-section"
 import { HelpTerm } from "@/components/help-term"
 import {
@@ -784,11 +785,7 @@ export default function PartnerRfpDetailPage() {
           data: { user },
         } = await supabase.auth.getUser()
         if (!user) return
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("default_terms")
-          .eq("id", user.id)
-          .maybeSingle()
+        const { data: profile } = await readOwnProfile<{ default_terms: unknown }>(supabase, user.id, "default_terms")
         if (!cancelled && profile?.default_terms) {
           setDefaultTermsFromProfile(withTermsDisclosureDefaults(profile.default_terms))
         }
