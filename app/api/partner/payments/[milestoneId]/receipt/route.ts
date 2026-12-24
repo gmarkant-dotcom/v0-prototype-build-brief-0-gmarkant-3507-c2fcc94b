@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import type { ReceiptFields } from "@/lib/payment-receipt"
 import { isMissingTableOrFunction } from "@/lib/server/db-missing"
 
 export const dynamic = "force-dynamic"
@@ -56,8 +57,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ milesto
       return NextResponse.json({ error: "That was not saved. Please try again." }, { status: 500, headers: noStore })
     }
 
-    const confirmedAt = (data as { confirmed_at?: string | null } | null)?.confirmed_at ?? null
-    return NextResponse.json({ receipt_confirmed_at: confirmedAt }, { headers: noStore })
+    const kept = (data ?? {}) as { confirmed_at?: string | null; confirmed_amount?: unknown; confirmed_currency?: string | null }
+    const answer: ReceiptFields = {
+      receipt_confirmed_at: kept.confirmed_at ?? null,
+      receipt_confirmed: kept.confirmed_at && kept.confirmed_amount != null && kept.confirmed_currency
+        ? { amount: Number(kept.confirmed_amount), currency: kept.confirmed_currency }
+        : null,
+    }
+    return NextResponse.json(answer, { headers: noStore })
   } catch (e) {
     console.error("[api/partner/payments/receipt] POST", e instanceof Error ? e.message : String(e))
     return NextResponse.json({ error: "That was not saved. Please try again." }, { status: 500, headers: noStore })

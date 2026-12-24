@@ -11,7 +11,7 @@ import { useSelectedProjectSafe } from "@/contexts/selected-project-context"
 import { readTextStream } from "@/lib/read-text-stream"
 import { cn, formatDateTime } from "@/lib/utils"
 import { sayError } from "@/lib/say-error"
-import { agencyReceiptNote } from "@/lib/payment-receipt"
+import { agencyReceiptNote, confirmedAmountText, type ReceiptFields } from "@/lib/payment-receipt"
 import { AlertTriangle, Loader2, Plus, Sparkles } from "lucide-react"
 
 type MsaAgreement = {
@@ -37,7 +37,8 @@ type PartnershipRow = {
   } | null
 }
 
-type MilestoneRow = {
+/** With the vendor's own confirmation (migration 128), which never changes status or paid_at. */
+type MilestoneRow = Partial<ReceiptFields> & {
   id: string
   project_id: string
   partnership_id: string | null
@@ -50,8 +51,6 @@ type MilestoneRow = {
   status: string
   notes: string | null
   paid_at: string | null
-  /** The vendor's own confirmation (migration 128). Never changes status or paid_at. */
-  receipt_confirmed_at?: string | null
   created_at: string
   updated_at?: string | null
 }
@@ -1848,7 +1847,7 @@ export function AgencyCashFlowContent({ hideProjectHeader = false }: { hideProje
                                         <span className={milestoneStatusBadge(m.status)}>{m.status}</span>
                                         {m.receipt_confirmed_at && (
                                           <p className="mt-1.5 text-xs text-foreground">
-                                            Vendor confirmed receipt {formatDateTime(m.receipt_confirmed_at)}
+                                            Vendor confirmed receipt{confirmedAmountText(m.receipt_confirmed)}, {formatDateTime(m.receipt_confirmed_at)}
                                           </p>
                                         )}
                                         {receiptsAvailable && agencyReceiptNote(m.status, m.receipt_confirmed_at ?? null) && (

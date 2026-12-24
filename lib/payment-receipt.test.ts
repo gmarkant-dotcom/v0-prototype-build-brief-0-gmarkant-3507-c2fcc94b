@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { agencyReceiptNote, vendorReceiptNote } from "./payment-receipt"
+import { agencyReceiptNote, confirmedAmountText, vendorReceiptNote } from "./payment-receipt"
 import { isMilestoneOverdue, isMilestonePaid, isMilestoneSettled, summarizePartnerMilestones } from "./partner-payments"
 import { isMissingColumn, isMissingTableOrFunction } from "./server/db-missing"
-import { readPaymentReceipts } from "./server/payment-receipts"
+import { isConfirmedPaymentRefusal, readPaymentReceipts, receiptFields } from "./server/payment-receipts"
 
 const AT = "2026-12-22T10:00:00Z"
 
@@ -67,6 +67,25 @@ async function main() {
   const broken = await readPaymentReceipts(fake({ data: null, error: { code: "57014", message: "timeout" } }), ["m1"])
   assert.equal(broken.available, false)
   assert.equal(broken.error?.code, "57014")
+
+  // 131 keeps what was confirmed. A confirmation it could not prove says so.
+  const kept = await readPaymentReceipts(
+    fake({ data: [
+      { milestone_id: "m1", confirmed_at: AT, confirmed_amount: "1200.50", confirmed_currency: "EUR" },
+      { milestone_id: "m2", confirmed_at: AT, confirmed_amount: null, confirmed_currency: null },
+    ], error: null }), ["m1", "m2", "m3"])
+  assert.deepEqual(receiptFields(kept, "m1"), { receipt_confirmed_at: AT, receipt_confirmed: { amount: 1200.5, currency: "EUR" } })
+  assert.equal(receiptFields(kept, "m2").receipt_confirmed, "not recorded")
+  assert.deepEqual(receiptFields(kept, "m3"), { receipt_confirmed_at: null, receipt_confirmed: null })
+  assert.equal(confirmedAmountText(receiptFields(kept, "m1").receipt_confirmed), " of EUR 1,200.5")
+  assert.match(confirmedAmountText("not recorded"), /not recorded/)
+  assert.equal(confirmedAmountText(null), "")
+
+  // Between 128 and 131: the amount columns are missing. The date is still read, nothing is said of the amount.
+  const between = await readPaymentReceipts(
+    { from: () => ({ select: (c: string) => ({ in: () => Promise.resolve(c.includes("confirmed_amount") ? { data: null, error: { code: "42703", message: "x" } } : { data: [{ milestone_id: "m1", confirmed_at: AT }], error: null }) }) }) } as unknown as SupabaseClient, ["m1"])
+  assert.deepEqual([between.available, between.error, receiptFields(between, "m1")], [true, null, { receipt_confirmed_at: AT, receipt_confirmed: null }])
+  assert.deepEqual([isConfirmedPaymentRefusal({ code: "LG13P" }), isConfirmedPaymentRefusal(null)], [true, false])
 
   const asked: string[][] = []
   await readPaymentReceipts(fake({ data: [], error: null }, asked), Array.from({ length: 250 }, (_, i) => `m${i}`))

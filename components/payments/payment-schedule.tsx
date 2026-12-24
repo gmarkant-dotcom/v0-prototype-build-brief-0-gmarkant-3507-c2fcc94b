@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { formatDateOnly } from "@/lib/budget/hooks"
 import { isDemoMode } from "@/lib/demo-data"
 import { isMilestoneOverdue, isMilestonePaid, isMilestoneSettled } from "@/lib/partner-payments"
-import { vendorReceiptNote } from "@/lib/payment-receipt"
+import { confirmedAmountText, vendorReceiptNote, type ReceiptFields } from "@/lib/payment-receipt"
 import { sayError } from "@/lib/say-error"
 import { cn, formatDate } from "@/lib/utils"
 
@@ -20,7 +20,8 @@ import { cn, formatDate } from "@/lib/utils"
 
 const URL_BASE = "/api/partner/payments"
 
-type Milestone = {
+/** With the vendor's own confirmation (migration 128) and the amount it covered (131). */
+type Milestone = ReceiptFields & {
   id: string
   title: string
   amount: number
@@ -29,8 +30,6 @@ type Milestone = {
   status: string
   /** The agency's date. */
   paid_at: string | null
-  /** The vendor's own confirmation (migration 128). */
-  receipt_confirmed_at: string | null
   partnership_id: string | null
   project_id: string
   project_name: string
@@ -65,7 +64,7 @@ export function PaymentSchedule({ projectId, className }: { projectId?: string; 
       })
       const d = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(typeof d?.error === "string" ? d.error : "")
-      await mutate((now) => now && { ...now, milestones: now.milestones.map((m) => (m.id === id ? { ...m, receipt_confirmed_at: d.receipt_confirmed_at ?? null } : m)) }, { revalidate: false })
+      await mutate((now) => now && { ...now, milestones: now.milestones.map((m) => (m.id === id ? { ...m, receipt_confirmed_at: d.receipt_confirmed_at ?? null, receipt_confirmed: d.receipt_confirmed ?? null } : m)) }, { revalidate: false })
     } catch (e) {
       setFailed({ id, text: sayError(e, "Failed to save your confirmation") })
     } finally {
@@ -121,7 +120,7 @@ export function PaymentSchedule({ projectId, className }: { projectId?: string; 
                       </span>
                     </div>
                     {m.paid_at && <p className="font-mono text-2xs text-green-900 mt-1">Marked paid by the agency {formatDate(m.paid_at)}</p>}
-                    {m.receipt_confirmed_at && <p className="font-mono text-2xs text-green-900 mt-1">You confirmed receipt {formatDate(m.receipt_confirmed_at)}</p>}
+                    {m.receipt_confirmed_at && <p className="font-mono text-2xs text-green-900 mt-1">You confirmed receipt{confirmedAmountText(m.receipt_confirmed)}, {formatDate(m.receipt_confirmed_at)}</p>}
                     {note && <p className="text-xs text-vendor-muted-strong mt-1">{note}</p>}
                     {failed?.id === m.id && (
                       <p role="alert" className="text-xs text-red-600 mt-1">

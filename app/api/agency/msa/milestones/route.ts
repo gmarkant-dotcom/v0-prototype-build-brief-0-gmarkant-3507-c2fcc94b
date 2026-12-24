@@ -5,7 +5,8 @@ import { agencyGateRefusal } from "@/lib/api-auth"
 import { recordMilestone } from "@/lib/milestone-events"
 import { agencyEstimateFor, readLineEstimatedBudgets } from "@/lib/server/rfp-record"
 import { VENDOR_NAME_SELECT, vendorNameOf } from "@/lib/org-contact"
-import { readPaymentReceipts } from "@/lib/server/payment-receipts"
+import { CONFIRMED_PAYMENT_CHANGE, CONFIRMED_PAYMENT_DELETE } from "@/lib/payment-receipt"
+import { isConfirmedPaymentRefusal, readPaymentReceipts, receiptFields } from "@/lib/server/payment-receipts"
 import { withRecordNotes, writeRecordNote } from "@/lib/server/record-notes"
 
 export const dynamic = "force-dynamic"
@@ -387,7 +388,7 @@ export async function GET() {
           status: m.status as string,
           notes: (m.notes as string | null) ?? null,
           paid_at: (m.paid_at as string | null) ?? null,
-          receipt_confirmed_at: receipts.confirmedAt.get(String(m.id)) ?? null,
+          ...receiptFields(receipts, String(m.id)),
           created_at: m.created_at as string,
           updated_at: (m.updated_at as string | null) ?? null,
         })),
@@ -586,7 +587,7 @@ export async function PATCH(req: Request) {
       .from("payment_milestones")
       // `status` is the prior value. Without it this handler cannot tell a transition from a
       // repeat, and every emitter in the product fires on the transition.
-      .select("id, status")
+      .select("id, status, amount, currency")
       .eq("id", id)
       .in("project_id", agencyProjectIds)
       .maybeSingle()
@@ -620,6 +621,22 @@ export async function PATCH(req: Request) {
       }
     }
 
+    // A confirmation says "I received this amount". The database holds this rule from 131; the check here
+    // gives the same answer before it. If the confirmations cannot be read, the money is not changed.
+    const moneyChanges =
+      (updates.amount !== undefined && updates.amount !== Number(existing.amount)) ||
+      (updates.currency !== undefined && updates.currency !== existing.currency)
+    if (moneyChanges) {
+      const receipts = await readPaymentReceipts(supabase, [id])
+      if (receipts.error) {
+        console.error("[api/agency/msa/milestones] PATCH receipts", receipts.error)
+        return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
+      }
+      if (receipts.confirmedAt.has(id)) {
+        return NextResponse.json({ error: CONFIRMED_PAYMENT_CHANGE }, { status: 409, headers: noStore })
+      }
+    }
+
     const { data: row, error } = await supabase
       .from("payment_milestones")
       .update(updates)
@@ -628,6 +645,9 @@ export async function PATCH(req: Request) {
       .select()
       .single()
 
+    if (isConfirmedPaymentRefusal(error)) {
+      return NextResponse.json({ error: CONFIRMED_PAYMENT_CHANGE }, { status: 409, headers: noStore })
+    }
     if (error) {
       console.error("[api/agency/msa/milestones] PATCH", error)
       return NextResponse.json({ error: "Failed to save the payment" }, { status: 500, headers: noStore })
@@ -783,16 +803,13 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Failed to validate milestones" }, { status: 500, headers: noStore })
     }
     if (receipts.confirmedAt.size > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "The vendor confirmed receipt of one or more of these payments, so they were not removed. Nothing was changed.",
-        },
-        { status: 409, headers: noStore }
-      )
+      return NextResponse.json({ error: CONFIRMED_PAYMENT_DELETE }, { status: 409, headers: noStore })
     }
 
     const { error } = await supabase.from("payment_milestones").delete().in("id", deletableIds)
+    if (isConfirmedPaymentRefusal(error)) {
+      return NextResponse.json({ error: CONFIRMED_PAYMENT_DELETE }, { status: 409, headers: noStore })
+    }
     if (error) {
       console.error("[api/agency/msa/milestones] DELETE", error)
       return NextResponse.json({ error: "Failed to delete milestones" }, { status: 500, headers: noStore })
