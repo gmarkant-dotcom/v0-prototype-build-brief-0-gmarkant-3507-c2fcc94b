@@ -6,6 +6,7 @@ import { resolveOrgMemberUserIds } from "@/lib/notifications"
 import { guestMayOpen, type GuestLinkRow } from "@/lib/server/guest-file-access"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import { logSafeError } from "@/lib/server/log-safe-error"
+import { recordFileOpen } from "@/lib/server/file-opens"
 
 export const dynamic = "force-dynamic"
 
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
 
     const { data: tokenRow, error: tokenErr } = await serviceSupabase
       .from("rfp_magic_tokens")
-      .select("token, expires_at, org_id, reference_materials")
+      .select("token, expires_at, org_id, project_id, reference_materials")
       .eq("token", token)
       .maybeSingle()
 
@@ -72,6 +73,12 @@ export async function GET(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "File not found" }, { status: 404 })
     }
+    // A guest has no account, so nobody is named.
+    await recordFileOpen({
+      kind: ref.segments[0] === "rfp-guest-uploads" ? "guest_bid_attachment" : "reference_material",
+      orgId: tokenRow.org_id as string | null, projectId: tokenRow.project_id as string | null, fileName: displayFilenameFromBlobUrl(blobUrl),
+      personId: null, personOrgIds: [], action: "downloaded",
+    }, serviceSupabase)
 
     if (result.statusCode === 304) {
       return new NextResponse(null, {

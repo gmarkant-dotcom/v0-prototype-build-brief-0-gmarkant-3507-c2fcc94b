@@ -19,6 +19,7 @@ import {
 } from "@/lib/invoices/invoices"
 import type { AgencyInvoice, AgencyInvoices, VendorInvoice, VendorInvoices } from "@/lib/invoices/api-types"
 import { isMissingTableOrFunction } from "@/lib/server/db-missing"
+import { recordFileOpen } from "@/lib/server/file-opens"
 import type { AgencyProject } from "@/lib/server/budget/scope"
 import { toCents, type DbError } from "@/lib/server/budget/result"
 import { isAwardedAssignment, readVendorProjects } from "@/lib/server/vendor-projects"
@@ -403,12 +404,17 @@ export async function readInvoiceBytes(i: InvoiceContext): Promise<Uint8Array | 
  * The file, for viewing, after the caller's session has read the row. The type comes from the row's
  * allow-listed type, never from the store, with nosniff. Every refusal is the same 404.
  */
-export async function invoiceFileResponse(i: InvoiceContext | null): Promise<NextResponse> {
+export async function invoiceFileResponse(i: InvoiceContext | null, by: { userId: string; side: "agency" | "vendor" }): Promise<NextResponse> {
   const notFound = () => refuse(404, "Not found")
   const path = i ? ownBlobPath(i) : null
   if (!i || !path || !FEEDER_CONTENT_TYPES.includes(i.contentType as FeederContentType)) return notFound()
   const blob = await get(path, { access: "private" })
   if (!blob?.stream) return notFound()
+  const orgId = by.side === "agency" ? i.leadOrgId : i.vendorOrgId
+  await recordFileOpen({
+    kind: "vendor_invoice", orgId, projectId: i.projectId, fileId: i.id, fileName: i.fileName,
+    personId: by.userId, personOrgIds: [orgId], action: "opened",
+  })
   const name = i.fileName.replace(/[^\w.\- ()]+/g, "_").slice(0, 200) || "invoice"
   const headers: Record<string, string> = {
     ...invoiceNoStore,

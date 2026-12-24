@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { ourBlobStoreAccess, parseLibraryBlobPath } from "@/lib/vercel-blob-url"
 import { resolveCallerOrgIds, callerOwnsOrg } from "@/lib/entitlements"
 import { agencyGateResponse } from "@/lib/api-auth"
+import { recordFileOpen } from "@/lib/server/file-opens"
 
 export const dynamic = "force-dynamic"
 
@@ -79,6 +80,10 @@ export async function GET(request: NextRequest) {
 
     const result = await get(url, { access })
     if (!result?.stream) return NextResponse.json({ error: "Not found" }, { status: 404 })
+    await recordFileOpen({
+      kind: "library_document", orgId: row.org_id as string, fileId: row.id as string, fileName: row.label as string,
+      personId: user.id, personOrgIds: callerOrgIds, action: "downloaded",
+    })
 
     const name = (row.label as string).replace(/[^\w.\- ()]+/g, "_").slice(0, 200) || "document"
 

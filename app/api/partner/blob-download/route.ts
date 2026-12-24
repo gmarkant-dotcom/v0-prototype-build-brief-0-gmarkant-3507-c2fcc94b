@@ -7,6 +7,7 @@ import { displayFilenameFromBlobUrl } from "@/lib/vercel-blob-url"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import { vendorFileDecision } from "@/lib/server/vendor-file-access"
 import { logSafeError } from "@/lib/server/log-safe-error"
+import { recordStoredFileOpen } from "@/lib/server/file-opens"
 
 export const dynamic = "force-dynamic"
 
@@ -73,6 +74,7 @@ export async function GET(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "Blob not found" }, { status: 404 })
     }
+    await recordStoredFileOpen(ref, "vendor", { id: user.id, orgIds }, service)
 
     if (result.statusCode === 304) {
       return new NextResponse(null, {

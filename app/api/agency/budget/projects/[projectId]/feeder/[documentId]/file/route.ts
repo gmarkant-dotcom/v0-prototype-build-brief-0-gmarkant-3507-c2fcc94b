@@ -4,6 +4,7 @@ import { fileLinkKey, isFeederBlobPathFor, verifyFileLink } from "@/lib/budget/f
 import { FEEDER_CONTENT_TYPES, type FeederContentType } from "@/lib/budget/feeder/constants"
 import { getDocumentFile } from "@/lib/server/budget/feeder"
 import { budgetRouteProject, noStore, serverError } from "@/lib/server/budget/http"
+import { recordFileOpen } from "@/lib/server/file-opens"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -42,6 +43,10 @@ export async function GET(req: Request, { params }: Ctx) {
 
     const blob = await get(file.data.blobPath as string, { access: "private" })
     if (!blob?.stream) return notFound()
+    await recordFileOpen({
+      kind: "budget_document", orgId: project.orgId, projectId: project.projectId, fileId: documentId, fileName: file.data.fileName,
+      personId: session.userId, personOrgIds: session.orgIds, action: "opened",
+    })
 
     const name = file.data.fileName.replace(/[^\w.\- ()]+/g, "_").slice(0, 200) || "document"
     const headers: Record<string, string> = {

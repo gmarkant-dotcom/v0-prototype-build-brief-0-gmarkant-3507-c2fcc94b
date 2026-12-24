@@ -6,6 +6,7 @@ import { agencyGateResponse } from "@/lib/api-auth"
 import { agencyFileDecision } from "@/lib/server/agency-file-access"
 import { parseOurBlobUrl } from "@/lib/server/storage-ownership"
 import { logSafeError } from "@/lib/server/log-safe-error"
+import { recordStoredFileOpen } from "@/lib/server/file-opens"
 import { displayFilenameFromBlobUrl } from "@/lib/vercel-blob-url"
 
 export const dynamic = "force-dynamic"
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "Blob not found" }, { status: 404 })
     }
+    await recordStoredFileOpen(ref, "agency", { id: user.id, orgIds })
 
     if (result.statusCode === 304) {
       return new NextResponse(null, {

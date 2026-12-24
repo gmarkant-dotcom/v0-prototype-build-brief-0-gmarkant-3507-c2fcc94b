@@ -14,7 +14,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ invoice
     if (!gate.ok) return gate.response
     const invoice = isId(invoiceId) ? (await readInvoice(gate.value.client, invoiceId)).data : null
     const mine = invoice && gate.value.orgIds.some((id) => id === invoice.vendorOrgId) ? invoice : null
-    return await invoiceFileResponse(mine)
+    return await invoiceFileResponse(mine, { userId: gate.value.userId, side: "vendor" })
   } catch (e) {
     console.error("[api/partner/invoices/file] GET", e instanceof Error ? e.name : "unknown")
     return refuse(500, "The file could not be opened.")

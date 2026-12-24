@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { displayFilenameFromBlobUrl, ourBlobStoreAccess } from "@/lib/vercel-blob-url"
 import { resolveOrgMemberUserIds } from "@/lib/notifications"
+import { recordFileOpen } from "@/lib/server/file-opens"
 import {
   blobWithinScope,
   onboardingDocumentLegacyUploader,
@@ -113,6 +114,10 @@ export async function GET(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "File not found" }, { status: 404 })
     }
+    await recordFileOpen({
+      kind: "onboarding_document", orgId: ship.lead_org_id as string, fileId: documentId, fileName: (docRow.label as string) || displayFilenameFromBlobUrl(url),
+      personId: user.id, personOrgIds: [ship.vendor_org_id as string], action: "downloaded",
+    })
     if (result.statusCode === 304) {
       return new NextResponse(null, {
         status: 304,

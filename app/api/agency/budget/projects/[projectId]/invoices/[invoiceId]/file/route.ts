@@ -10,7 +10,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ project
     const { projectId, invoiceId } = await params
     const gate = await budgetRouteProject(projectId)
     if (!gate.ok) return gate.response
-    return await invoiceFileResponse((await agencyInvoice(gate.value.session.client, gate.value.project, invoiceId)).data)
+    const { session, project } = gate.value
+    return await invoiceFileResponse((await agencyInvoice(session.client, project, invoiceId)).data, { userId: session.userId, side: "agency" })
   } catch (e) {
     return serverError("invoice file GET", e instanceof Error ? e.name : "unknown")
   }
