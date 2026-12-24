@@ -147,6 +147,15 @@ export function checkTarget(input: TargetInput): TargetDecision {
 }
 
 /**
+ * Every company made today has an id of its own. The oldest ones have the id of the person who founded them, and
+ * code that mixes the two up works for them and for nobody else. The stranger scenario must not pass for that reason.
+ */
+export function oldKindRefusal(label: string, userId: string, orgId: string): string | null {
+  if (userId && orgId && userId !== orgId) return null
+  return `the stranger scenario refuses to run: the company of ${label} has the same id as the person, or none, which no new company has`
+}
+
+/**
  * A Vercel Blob read-write token embeds its store id: vercel_blob_rw_<storeId>_<secret>.
  * The tool refuses a token unless the owner has named that store id as staging, because a
  * production token would put test files in production storage.

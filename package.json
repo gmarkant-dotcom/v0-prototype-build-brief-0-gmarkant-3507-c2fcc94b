@@ -19,6 +19,7 @@
     "scenario:create": "npx -y tsx scripts/scenario/cli.ts create",
     "scenario:trace": "npx -y tsx scripts/scenario/cli.ts trace",
     "scenario:smoke": "npx -y tsx scripts/scenario/cli.ts smoke",
+    "scenario:stranger": "npx -y tsx scripts/scenario/cli.ts smoke --only stranger",
     "scenario:clean": "npx -y tsx scripts/scenario/cli.ts clean",
     "scenario:count": "npx -y tsx scripts/scenario/cli.ts count",
     "scenario:show": "npx -y tsx scripts/scenario/cli.ts show",

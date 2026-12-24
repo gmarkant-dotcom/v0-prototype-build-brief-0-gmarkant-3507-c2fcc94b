@@ -9,7 +9,7 @@
 import assert from "node:assert/strict"
 import { assertScenarioEnvPath, configFromValues, parseEnvText } from "./config"
 import { preflight } from "./runner"
-import { blobStoreIdFromToken, checkBlobStore, checkTarget, isProductionHost, jwtRefClaim, supabaseRefFromUrl, type TargetInput } from "./safety"
+import { blobStoreIdFromToken, checkBlobStore, checkTarget, isProductionHost, jwtRefClaim, oldKindRefusal, supabaseRefFromUrl, type TargetInput } from "./safety"
 
 let passed = 0
 function check(label: string, actual: unknown, expected: unknown) {
@@ -119,6 +119,10 @@ const preflightThrows = (values: Record<string, string>, opts?: { forClean?: boo
     return e instanceof Error ? e.message : String(e)
   }
 }
+check("a company of the new kind may be in the stranger scenario", oldKindRefusal("x", "person-1", "company-1"), null)
+check("a company with its founder's id may not", oldKindRefusal("x", "same", "same")?.includes("refuses to run"), true)
+check("a person with no company may not", oldKindRefusal("x", "person-1", "")?.includes("refuses to run"), true)
+
 const prodMsg = preflightThrows(base)
 check("preflight refuses production", typeof prodMsg === "string" && prodMsg.includes("PRODUCTION"), true)
 const cleanMsg = preflightThrows(base, { forClean: true })

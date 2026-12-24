@@ -36,7 +36,7 @@ export async function open(c: Ctx, who: Actor | null, path: string): Promise<Lan
 }
 
 /** The words on the page, without its markup. */
-const words = (l: Landing) => l.text.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ")
+export const words = (l: Landing) => l.text.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ")
 
 /** Sends one request by email address, as the broadcast page does. */
 async function ask(c: Ctx, from: "agencyAdmin" | "agencyB", email: string, names: string[]): Promise<string[]> {

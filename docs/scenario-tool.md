@@ -92,8 +92,29 @@ unchanged, and nothing left mentions the run. Do not run another scenario comman
 file that holds the passwords.
 
 `smoke --only <group>` sets up the first stage and runs that one group of checks, at the same time. The
-groups are `ONLY_GROUPS` in `scripts/scenario/scenario.ts`: `invitation`, and `files` (who may open each
-kind of file, and who may not).
+groups are `ONLY_GROUPS` in `scripts/scenario/scenario.ts`:
+
+| Group | What it proves |
+| --- | --- |
+| `invitation` | the button in a request email leads everybody to the right place |
+| `files` | who may open each kind of file, and who may not |
+| `guest` | a vendor without an account: what they are told, and what the agency is told of them |
+| `access` | waiting, approval, pause, and two-step sign-in |
+| `start` | every page opens for a company with nothing in it |
+| `twice` | two clicks at the same moment never do something twice |
+| `mail` | how every email reads |
+| `reports` | a refused email and a contact message are seen by somebody at Ligament |
+
+**`pnpm scenario:stranger`** (the same as `smoke --only stranger`) is a scenario of its own. Nobody is prepared for
+it: an agency and its vendors sign up, the agency meets the wall, is approved, and gets to a paid and closed
+project, through the app's routes and the buttons in the captured emails. After every step it compares who
+was emailed with who should have been, and looks for anything on the other people's pages that is not theirs.
+Then come the side paths: another address, a second browser, a link used twice, expired, withdrawn, sent
+again, two agencies, a file too large, two clicks, and a colleague. It stops at once if a company in it has
+the id of its founder, because that hides the faults new customers meet. Three things are done for it, each
+written into the run record: the confirmation link comes from the authentication service instead of its email,
+one fictional person is made administrator, and for an old link a date is moved. Run it after any change to
+sign-up, invitations, bids or emails.
 
 `create`, `trace` and `smoke` can run side by side: each makes its own accounts.
 
@@ -108,6 +129,10 @@ pnpm scenario:create --stage bids
 pnpm scenario:browser
 ```
 
+Three more projects of the same configuration: `sign-up` (the form, with the authentication service played
+by the test), `look` and `tour` (photographs of the pages listed in `.scenario/tour.json`, at 1280 and 390
+pixels wide, saved in `.scenario/browser/tour/`, for a person to look at).
+
 ## Email rules
 
 Test accounts get addresses like `qa+<run id>-vendor1@example.com`, built from
@@ -116,8 +141,11 @@ start. Any email the app tries to send to an address on neither list stops the r
 `hello@withligament.com` on bid, shortlist and award emails; until you list it in
 `SCENARIO_EMAIL_CAPTURE_ONLY` (kept in the captured copy, never sent to), the run stops at `bids`.
 
+The server also plays the collector of error reports, on its own port plus 40000, so that nothing is
+reported to the real one. What the app would have reported is in `.scenario/capture/reports.jsonl`.
+
 ## Files
 
-`scripts/scenario/`: `scenario.ts` (the definition), `runner.ts`, `trace.ts`, `clean.ts`,
+`scripts/scenario/`: `scenario.ts` (the definition), `stranger.ts` (the stranger), `runner.ts`, `trace.ts`, `clean.ts`,
 `safety.ts` (the target gate), `server-preload.cjs` (email capture and AI stub inside the app
 server), `browser/` (Playwright). Offline tests: `pnpm scenario:test`.

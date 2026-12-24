@@ -6,6 +6,7 @@
  *   pnpm scenario:trace  [--stage <stage>]     the same run, printing what each stage wrote
  *   pnpm scenario:smoke  [--stage <stage>]     the same run with assertions; exit 1 on any failure
  *   pnpm scenario:smoke  --only <group>        one group of checks on a fresh draft, about a minute
+ *   pnpm scenario:smoke  --only stranger       two companies nobody prepared, from sign-up to a closed project
  *   pnpm scenario:clean  [--run <id>]          remove one run's data, by its recorded ids
  *   pnpm scenario:count                        read-only: how many rows every table holds
  *   pnpm scenario:show                         no network: the runs still on staging and who to sign in as
@@ -42,8 +43,8 @@ async function main(): Promise<number> {
       }
       const { runScenario, printSummary } = await import("./runner")
       const only = arg("only")
-      if (only && (command !== "smoke" || !ONLY_GROUPS[only])) {
-        console.error(`--only goes with smoke and must be one of: ${Object.keys(ONLY_GROUPS).join(", ")}`)
+      if (only && (command !== "smoke" || !(ONLY_GROUPS[only] || only === "stranger"))) {
+        console.error(`--only goes with smoke and must be one of: ${Object.keys(ONLY_GROUPS).join(", ")}, stranger`)
         return 2
       }
       const outcome = await runScenario(command, (stageArg as StageName) || (only ? "draft" : "delivery"), only)

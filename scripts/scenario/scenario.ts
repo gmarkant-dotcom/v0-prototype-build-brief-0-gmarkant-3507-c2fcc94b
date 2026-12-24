@@ -23,6 +23,7 @@ import { START_CHECKS } from "./start-checks"
 import { TWICE_CHECKS } from "./twice-checks"
 import { MAIL_CHECKS } from "./mail-checks"
 import { REPORT_CHECKS } from "./report-checks"
+import { STRANGER_CHECKS } from "./stranger"
 import { AGENCY_WORKFLOW_STEPS } from "../../lib/agency-workflow-steps"
 import { isMissingTableOrFunction } from "../../lib/server/db-missing"
 
@@ -123,6 +124,13 @@ export type Ctx = {
   addVendor(suffix: string, fullName: string, company: string): Promise<Actor>
   /** One more fictional agency, signed in and NOT approved: what a stranger is on the first day. */
   addAgency(suffix: string, fullName: string, company: string): Promise<Actor>
+  /**
+   * Fills in the sign-up form for a new person. `journey` is what the address of the sign-up page
+   * carried. They cannot sign in until they open `confirm`, the address of the link in the
+   * confirmation email. Refuses to go on when their company is of the old kind.
+   */
+  signUp(who: { key: string; side: "agency" | "vendor"; fullName: string; company: string; journey?: string }): Promise<{ person: Actor; confirm: string }>
+  signIn(person: Actor): Promise<void>
   /** `attempt` for a person who is not one of the five, or for nobody (null). */
   attemptAs(actor: Actor | null, method: string, path: string, body?: unknown, opts?: { extraCookies?: string[]; logPath?: string }): Promise<ApiResult>
 }
@@ -140,7 +148,7 @@ export type Expectation = {
 export type Check = Expectation
 
 export type Stage = {
-  name: StageName
+  name: StageName | "stranger"
   title: string
   steps: Step[]
   expect: Expectation[]
@@ -1503,6 +1511,18 @@ export const SCENARIO: Stage[] = [
 
 /** Groups that need no more than the draft stage, for `smoke --only <group>`. The full smoke runs them too. */
 export const ONLY_GROUPS: Record<string, Check[]> = { invitation: INVITATION_CHECKS, files: FILE_CHECKS, guest: GUEST_CHECKS, access: ACCESS_CHECKS, start: START_CHECKS, twice: TWICE_CHECKS, mail: MAIL_CHECKS, reports: REPORT_CHECKS }
+
+/**
+ * The story of two companies nobody prepared, run on its own with `smoke --only stranger`. It has none of the
+ * five accounts of the other scenario, and its checks are one story, so they run in order.
+ */
+export const STRANGER: Stage = {
+  name: "stranger",
+  title: "A new agency and new vendors, from sign-up to a closed project, through the app's own pages and emails",
+  steps: [],
+  expect: [],
+  checks: STRANGER_CHECKS,
+}
 
 export function stagesUpTo(stage: StageName): Stage[] {
   const idx = STAGES.indexOf(stage)

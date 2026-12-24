@@ -16,6 +16,7 @@ import {
 } from "@/lib/email"
 import { notifyRfpClosed, notifyRfpNotSelected } from "@/lib/notifications"
 import { closureEmailCopy } from "@/lib/rfp-closure-copy"
+import { invitationPath } from "@/lib/auth-journey"
 
 export const dynamic = "force-dynamic"
 
@@ -219,7 +220,7 @@ export async function POST(req: Request) {
     }
 
     const { data: affected, error: updateErr } = await query.select(
-      "id, vendor_org_id, recipient_email, scope_item_name, project_id"
+      "id, vendor_org_id, recipient_email, scope_item_name, project_id, invite_token"
     )
 
     if (updateErr) {
@@ -247,6 +248,7 @@ export async function POST(req: Request) {
       recipient_email: string | null
       scope_item_name: string | null
       project_id: string | null
+      invite_token: string | null
     }>
 
     // >>> THE ANOMALY WORTH LOGGING. The subject row was read as closable a few
@@ -318,6 +320,7 @@ type ClosureRow = {
   recipient_email: string | null
   scope_item_name: string | null
   project_id: string | null
+  invite_token: string | null
 }
 
 /**
@@ -484,12 +487,10 @@ async function emitClosureNotifications({
             // identifier was being carried. One now is, so the two channels agree rather
             // than this run widening the gap it was sent to close.
             //
-            // A recipient with no account is no worse off than before: they are sent to
-            // sign in exactly as /partner/rfps would have sent them, and the row's
-            // recipient_email arm in partnerCanAccessPartnerRfpInbox admits them once they
-            // are. A recipient who is not entitled to the row gets the destination's own
-            // 404, which is what a hand-typed id gets.
-            ctaUrl: `${baseUrl}/partner/rfps/${encodeURIComponent(row.id)}`,
+            // An invitation nobody has taken up may have been sent to a person with no
+            // account, and a sign-in page is a dead end for them. Their own invitation page
+            // says the request has closed, and opens it for whoever does sign in.
+            ctaUrl: `${baseUrl}${!row.vendor_org_id && row.invite_token ? invitationPath(row.invite_token) : `/partner/rfps/${encodeURIComponent(row.id)}`}`,
           }),
         })
         if (sent) emailed += 1

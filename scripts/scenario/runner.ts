@@ -17,8 +17,8 @@ import { Actor, Api, type ApiResult } from "./actors"
 import { loadConfig, type ScenarioConfig } from "./config"
 import { decideRecipient } from "./email-policy"
 import { addIds, loadManifest, loadSecrets, newManifest, newRunId, runDir, saveManifest, saveSecrets, SCENARIO_DIR, type Manifest } from "./manifest"
-import { checkBlobStore, checkTarget } from "./safety"
-import { ACTORS, fixtures, ONLY_GROUPS, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
+import { checkBlobStore, checkTarget, oldKindRefusal } from "./safety"
+import { ACTORS, fixtures, ONLY_GROUPS, STRANGER, stagesUpTo, type ActorKey, type Ctx, type Expectation, type Ids, type StageName } from "./scenario"
 import type { CheckResult } from "./checks"
 import { diffReadings, printDiff, readAll, TABLES, type Reading } from "./trace"
 
@@ -100,6 +100,11 @@ function serviceClient(cfg: ScenarioConfig): SupabaseClient {
 
 class StopRun extends Error {}
 
+function mustBeNewKind(actor: Actor): void {
+  const refusal = oldKindRefusal(actor.label, actor.userId, actor.ownOrgId)
+  if (refusal) throw new StopRun(refusal)
+}
+
 type Captured = { subject: string | null; html?: string | null; text?: string | null; reply_to?: unknown; recipients: { field: string; address: string; decision: string }[]; decision?: string }
 
 function readCaptured(dir: string | null, runId: string): Captured[] | null {
@@ -139,6 +144,39 @@ async function createAccount(service: SupabaseClient, m: Manifest, def: PersonDe
   return { actor, password }
 }
 
+/**
+ * One account through the sign-up form: the same call to the authentication service with the same answers,
+ * except that the confirmation link is handed to us instead of being emailed (service role use #1). The
+ * account is not confirmed and cannot be used until somebody opens that link.
+ */
+async function signUpAccount(service: SupabaseClient, m: Manifest, def: PersonDef, email: string, journey: string): Promise<{ actor: Actor; password: string; confirm: string }> {
+  const password = crypto.randomBytes(18).toString("base64url")
+  const now = new Date().toISOString()
+  const { data, error } = await service.auth.admin.generateLink({
+    type: "signup",
+    email,
+    password,
+    options: { data: { full_name: def.fullName, company_name: def.company, company_linkedin_url: null, role: def.side === "vendor" ? "partner" : "agency", terms_accepted_at: now, privacy_accepted_at: now } },
+  })
+  if (error || !data.user) throw new Error(`${def.label} could not sign up: ${error?.message}`)
+  m.userIds.push(data.user.id)
+  saveManifest(m)
+  const actor = new Actor({ key: def.key, label: def.label, side: def.side, email, password })
+  actor.userId = data.user.id
+  const { data: mem } = await service.from("org_members").select("org_id").eq("user_id", data.user.id)
+  if (!mem?.length) throw new Error(`${def.label} has no company after sign-up`)
+  actor.ownOrgId = mem[0].org_id as string
+  actor.orgId = actor.ownOrgId
+  m.orgIds.push(actor.ownOrgId)
+  m.actors.push({ key: actor.key, email, userId: actor.userId, orgId: actor.orgId, ownOrgId: actor.ownOrgId })
+  saveManifest(m)
+  mustBeNewKind(actor)
+  const carried = new URLSearchParams(journey)
+  carried.set("token_hash", data.properties.hashed_token)
+  carried.set("type", "signup")
+  return { actor, password, confirm: `/auth/callback?${carried}` }
+}
+
 /** The five accounts of the scenario. */
 async function createAccounts(service: SupabaseClient, cfg: ScenarioConfig, m: Manifest): Promise<Record<ActorKey, Actor>> {
   const actors = {} as Record<ActorKey, Actor>
@@ -174,10 +212,11 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
   const pre = preflight(cfg)
   for (const n of pre.notes) console.log(`note: ${n}`)
 
+  const story = only === "stranger"
   const runId = newRunId()
   const m = newManifest(runId, pre.ref, cfg.appBaseUrl!)
   saveManifest(m)
-  console.log(`run ${runId} against Supabase project ${pre.ref} and ${cfg.appBaseUrl} (${mode}, up to stage "${stage}")`)
+  console.log(`run ${runId} against Supabase project ${pre.ref} and ${cfg.appBaseUrl} (${mode}, ${story ? "the stranger scenario" : `up to stage "${stage}"`})`)
 
   // A STOP left by an earlier run is archived so it cannot stop this one by mistake.
   if (pre.captureDir) {
@@ -202,20 +241,22 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
   const scope = () => ({ orgIds: m.orgIds, userIds: m.userIds, projectIds: m.projectIds })
   let before: Reading = await readAll(service, scope())
   try {
-    actors = await createAccounts(service, cfg, m)
+    // The stranger scenario has nobody prepared for it: everyone in it signs up.
+    actors = story ? ({} as Record<ActorKey, Actor>) : await createAccounts(service, cfg, m)
   } catch (e) {
     error = e instanceof Error ? e.message : String(e)
     console.error(`ACCOUNT SETUP FAILED: ${error}`)
     saveManifest(m)
     return { runId, results, failed: true, stoppedAt: "accounts", error }
   }
-  const actorList = ACTORS.map((d) => actors[d.key])
+  const actorList = ACTORS.map((d) => actors[d.key]).filter(Boolean)
 
   const ids: Ids = {}
   const addPerson = async (def: PersonDef): Promise<Actor> => {
     const { actor, password } = await createAccount(service, m, def, ctx.testAddress(def.key))
     saveSecrets(runId, { ...loadSecrets(runId), [def.key]: password })
     await actor.signIn(cfg)
+    if (story) mustBeNewKind(actor)
     return actor
   }
   const ctx: Ctx = {
@@ -261,6 +302,12 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
     },
     addVendor: (suffix, fullName, company) => addPerson({ key: suffix, label: `Vendor ${suffix}`, side: "vendor", fullName, company }),
     addAgency: (suffix, fullName, company) => addPerson({ key: suffix, label: `Agency ${suffix}`, side: "agency", fullName, company }),
+    async signUp({ key, side, fullName, company, journey = "" }) {
+      const { actor, password, confirm } = await signUpAccount(service, m, { key, label: company, side, fullName, company }, ctx.testAddress(key), journey)
+      saveSecrets(runId, { ...loadSecrets(runId), [key]: password })
+      return { person: actor, confirm }
+    },
+    signIn: (person) => person.signIn(cfg),
     async attemptAs(actor, method, p, body, opts) {
       const res = await api.call(actor, method, p, body, opts)
       checkStop()
@@ -268,7 +315,7 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
     },
   }
 
-  for (const s of stagesUpTo(stage)) {
+  for (const s of story ? [STRANGER] : stagesUpTo(stage)) {
     console.log(`\n--- stage ${s.name}: ${s.title}`)
     try {
       for (const step of s.steps) {
@@ -305,14 +352,16 @@ export async function runScenario(mode: Mode, stage: StageName, only?: string): 
       }
       // Expectations only read, so they run together. Checks attack and repair, so they run in order.
       const expect = only ? [] : s.expect
-      const checks = only ? (s.name === stage ? ONLY_GROUPS[only] : []) : s.checks
+      const checks = only && !story ? (s.name === stage ? ONLY_GROUPS[only] : []) : s.checks
       // A group run with --only is written so that its checks do not touch each other: at the same time.
-      const expected = await Promise.all((only ? checks : expect).map(evaluate))
+      const expected = await Promise.all((only && !story ? checks : expect).map(evaluate))
       for (const [n, x] of [...expect, ...checks].entries()) {
         const r = n < expected.length ? expected[n] : await evaluate(x)
         results.push({ id: x.id, stage: s.name, title: x.says, ...r, knownBug: x.knownBug })
         console.log(`  ${r.status.padEnd(7)} ${x.id}: ${x.says}${r.detail ? ` (${r.detail})` : ""}`)
       }
+      // The stranger makes everything in its checks, so the record of what was made is read after them.
+      if (story) for (const [table, reading] of await readAll(service, scope())) if (reading.rows.size) addIds(m, table, [...reading.rows.keys()])
       saveManifest(m)
     }
     if (stoppedAt) break
