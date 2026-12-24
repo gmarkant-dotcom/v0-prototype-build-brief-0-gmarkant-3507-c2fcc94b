@@ -44,9 +44,6 @@ export function VendorWorkStatus({ update, failed, projectStatus }: {
       {projectStatus === "on_hold" && (
         <span className={cn(PILL, "bg-orange-100 text-orange-900 border-orange-300")}>Project on hold</span>
       )}
-      {projectStatus === "completed" && (
-        <span className={cn(PILL, "bg-gray-200 text-gray-900 border-gray-400")}>Project completed</span>
-      )}
       {projectStatus === "cancelled" && (
         <span className={cn(PILL, "bg-gray-200 text-gray-900 border-gray-400")}>Project cancelled</span>
       )}
