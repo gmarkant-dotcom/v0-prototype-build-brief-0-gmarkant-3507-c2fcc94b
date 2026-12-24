@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { ChevronLeft, Download } from "lucide-react"
@@ -12,9 +12,12 @@ import { BudgetTab } from "@/components/budgeting/budget-tab"
 import { SummaryTab } from "@/components/budgeting/summary-tab"
 import { LedgerTab } from "@/components/budgeting/ledger-tab"
 import { DocumentsTab } from "@/components/budgeting/documents-tab"
+import { WaitingInvoicesBanner } from "@/components/budgeting/vendor-invoices"
 import { useBudgetProject } from "@/lib/budget/hooks"
 import { exportBudgetCsv, exportLedgerCsv } from "@/lib/budget/export"
 import { errorMessage } from "@/lib/budget/client-api"
+
+const TABS = ["budget", "summary", "ledger", "documents"]
 
 const tabTrigger =
   "rounded-full px-4 font-mono text-2xs uppercase tracking-wider text-foreground-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground"
@@ -25,7 +28,12 @@ function ProjectBudget() {
   const search = useSearchParams()
   const started = search?.get("started")
   const project = useBudgetProject(projectId)
-  const [tab, setTab] = useState("budget")
+  // ?tab= opens a tab: a notification or the dashboard links straight to the waiting invoices.
+  const asked = search?.get("tab") ?? ""
+  const [tab, setTab] = useState(TABS.includes(asked) ? asked : "budget")
+  useEffect(() => {
+    if (TABS.includes(asked)) setTab(asked)
+  }, [asked])
   const [exporting, setExporting] = useState<"budget" | "ledger" | null>(null)
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(
     started === null || started === undefined
@@ -80,6 +88,8 @@ function ProjectBudget() {
           </div>
 
           <ActionMessage message={message} />
+
+          <WaitingInvoicesBanner projectId={projectId} onReview={() => setTab("documents")} />
 
           <Tabs value={tab} onValueChange={setTab} className="gap-6">
             <TabsList className="bg-white/5 border border-border rounded-full h-10 p-1">

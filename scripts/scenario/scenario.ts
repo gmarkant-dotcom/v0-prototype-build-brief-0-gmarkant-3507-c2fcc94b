@@ -12,6 +12,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Actor, ApiResult } from "./actors"
 import type { Manifest } from "./manifest"
+import { INVOICE_CHECKS } from "./invoice-checks"
 import { containsAny, expectNothingVisible, fail, notRun, pass, statusIs, visibleRows, type CheckResult } from "./checks"
 import { ACCESS_CHECKS } from "./access-checks"
 import { IDENTITY_CHECKS } from "./identity-checks"
@@ -96,6 +97,8 @@ export type Ids = {
   documentABlobUrl?: string
   documentABlobPath?: string
   statusUpdateV1?: string
+  /** Vendor 1's first invoice, for its milestone (129, smoke only). */
+  invoiceV1?: string
   /** A row agency B wrote in its own project pointing at agency A's file (smoke only). */
   forgedDocumentB?: string
 }
@@ -312,6 +315,44 @@ async function deliveryStatus(c: Ctx): Promise<{ vendor: string; alerts: number 
   const work = (v.json?.projects as { project_id: string; latest_update: { status: string; completion_pct: number } | null }[] | undefined)?.find((p) => p.project_id === c.ids.projectA)
   const project = (a.json?.projects as { id: string; partner_status_alert_count: number }[] | undefined)?.find((p) => p.id === c.ids.projectA)
   return { vendor: work?.latest_update ? `${work.latest_update.status} ${work.latest_update.completion_pct}` : "no update", alerts: project?.partner_status_alert_count ?? null }
+}
+
+/**
+ * Invitations, messages and agreements on a project of their own. Each used to look the other company up as
+ * a person, so nobody was written to when the company had been made after migration 079. Now everybody at the
+ * other company gets one email per event, and the person who acted gets none.
+ */
+const COMPANY_WIDE_MAIL: Check = {
+  id: "delivery.company-wide-mail",
+  says: "Accepting an invitation, awarding it, a message each way and a signed agreement each reach every person at the other company once",
+  check: async (c) => {
+    if (!c.emails()) return notRun("email capture is only available against the local scenario server (pnpm scenario:serve)")
+    const made = await c.call("agencyAdmin", "POST", "/api/projects", { name: `Mail Check ${c.runId}`, description: "A small test project.", client_id: need(c.ids.clientA, "client A") })
+    const project = need(made.json?.project?.id as string | undefined, "the mail check project id")
+    c.manifest.projectIds.push(project)
+    const base = `/api/projects/${project}`
+    const invited = await c.call("agencyAdmin", "POST", `${base}/assignments`, { partnershipId: need(c.ids.partnershipA1, "partnership A1") })
+    const assignmentId = need(invited.json?.assignment?.id as string | undefined, "the mail check assignment id")
+
+    const problems: string[] = []
+    const each = async (what: string, subject: RegExp, to: ActorKey[], act: () => Promise<{ ok: boolean; status: number; text: string }>) => {
+      const hits = () => (c.emails() ?? []).filter((e) => subject.test(e.subject ?? "")).flatMap((e) => e.recipients.map((x) => personAt(c, x.address)))
+      const before = hits()
+      const res = await act()
+      if (!res.ok) return void problems.push(`${what} answered ${res.status}: ${res.text.slice(0, 120)}`)
+      const got = hits().slice(before.length).sort().join(",")
+      if (got !== [...to].sort().join(",")) problems.push(`${what} emailed ${got || "nobody"}, expected ${to.join(",")}`)
+    }
+    const agency: ActorKey[] = ["agencyAdmin", "agencyMember"]
+    await each("accepting", /accepted the RFP for/i, agency, () => c.attempt("vendor1", "PATCH", `${base}/assignments`, { assignmentId, status: "accepted" }))
+    await each("awarding", /been awarded/i, ["vendor1"], () => c.attempt("agencyAdmin", "PATCH", `${base}/assignments`, { assignmentId, status: "awarded" }))
+    await each("the vendor's message", /^New message on/i, agency, () => c.attempt("vendor1", "POST", `${base}/messages`, { assignmentId, content: "Hello from the vendor (test)." }))
+    await each("the agency's message", /^New message on/i, ["vendor1"], () => c.attempt("agencyMember", "POST", `${base}/messages`, { assignmentId, content: "Hello from the agency (test)." }))
+    const nda = await c.actors.agencyAdmin.db.from("assignment_agreements").insert({ assignment_id: assignmentId, agreement_type: "nda", status: "sent" }).select("id").single()
+    if (nda.error) problems.push(`the agency could not add an agreement: ${nda.error.code}`)
+    else await each("signing", /signed the agreement for/i, agency, () => c.attempt("vendor1", "PATCH", `${base}/agreements/${nda.data.id}`, { status: "signed" }))
+    return problems.length ? fail(problems.join("; ")) : pass("5 events")
+  },
 }
 
 const NEEDS_128 = "migration 128 is not on this database yet"
@@ -1491,6 +1532,8 @@ export const SCENARIO: Stage[] = [
           return problems.length ? fail(problems.join("; ")) : pass()
         },
       },
+      ...INVOICE_CHECKS,
+      COMPANY_WIDE_MAIL,
       noOutsiderEmailed("delivery"),
       agencyBIsolation("delivery"),
       // Last: they add people, emails and requests, which the counts above must not see.

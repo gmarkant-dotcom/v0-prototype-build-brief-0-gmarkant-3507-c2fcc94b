@@ -323,7 +323,8 @@ export function LedgerTab({ projectId }: { projectId: string }) {
               <option value="">Choose...</option>
               <option value={MANUAL}>Manual entry (no file)</option>
               {model.docs
-                .filter((d) => !d.archived_at)
+                // A vendor's invoice makes its own entry when it is accepted (129), so it is not offered here.
+                .filter((d) => !d.archived_at && d.uploader_side !== "vendor")
                 .map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.file_name}

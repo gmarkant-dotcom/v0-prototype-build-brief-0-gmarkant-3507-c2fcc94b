@@ -167,6 +167,10 @@ export const CAPABILITY_MINIMUM_ROLE = {
   "payment.mark_paid": "owner",
   "payment.terms_edit": "admin",
   "payment.synthesis": "admin",
+  // Migration 129. Accepting makes a ledger entry, which any member of a paid agency may already make and
+  // void. The database functions decide who; these names are also the feed's event types.
+  "invoice.accept": "member",
+  "invoice.return": "member",
 
   // --- Organization, members and billing ------------------------------------------------
   // None of these have code today. 079 creates the first four and billing creates the rest.
@@ -210,6 +214,8 @@ export const CAPABILITY_MINIMUM_ROLE = {
   "profile.publish": "admin",
   "profile.rate_info_edit": "admin",
   "status_update.post": "member",
+  "invoice.submit": "member",
+  "invoice.withdraw": "member",
   "payment_terms.request": "admin",
   "document.upload": "member",
   "document.remove": "admin",

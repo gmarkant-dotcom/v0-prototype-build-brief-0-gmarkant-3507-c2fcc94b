@@ -11,6 +11,7 @@ import type {
   SourceDocument,
   TemplateCategory,
 } from "@/lib/server/budget/schema"
+import type { AgencyInvoices } from "@/lib/invoices/api-types"
 import type { EstimateVsActual } from "@/lib/server/budget/summary"
 import type { ProjectBudgetOverview, ProjectPartnership } from "@/lib/server/budget/overview"
 
@@ -89,6 +90,13 @@ export const useFeeder = (projectId: string) =>
   useSWR<FeederState>(projectId ? `${projectBase(projectId)}/feeder` : null, (u: string) => budgetFetch<FeederState>(u), {
     ...options,
     refreshInterval: (data?: FeederState) => (data?.ingests.some((i) => i.state === "extracting") ? FEEDER_POLL_MS : 0),
+  })
+
+/** 129. The invoices vendors sent on this project. enabled is false before 129. Asked again while one is being read. */
+export const useVendorInvoices = (projectId: string) =>
+  useSWR<AgencyInvoices>(projectId ? `${projectBase(projectId)}/invoices` : null, (u: string) => budgetFetch<AgencyInvoices>(u), {
+    ...options,
+    refreshInterval: (data?: AgencyInvoices) => (data?.invoices.some((i) => i.reading?.state === "reading") ? FEEDER_POLL_MS : 0),
   })
 
 /** A date-only value ("2026-10-01") shown without a timezone shift. */

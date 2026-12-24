@@ -150,6 +150,8 @@ Greg, a migration, or a counterparty's cooperation, it is irreversible.
 | `msa.ai_schedule` | Running the AI payment-schedule generation | Reversible | admin |
 | `payment.mark_paid` | Marking a milestone paid. Vendor-visible; it is a financial assertion | **Irreversible** | owner |
 | `payment.terms_edit` | Editing the organization's default payment terms | Reversible | admin |
+| `invoice.accept` | Accepting a vendor's invoice, which makes one ledger entry (129). Vendor-visible, without the amount | Reversible in the ledger (void), not towards the vendor | member |
+| `invoice.return` | Returning a vendor's invoice with a reason (129). Vendor-visible | **Irreversible** - the vendor has read it | member |
 | `payment.synthesis` | Running the AI payment synthesis | Reversible | admin |
 
 ### 2.8 Organization, members and billing
@@ -211,6 +213,8 @@ ruled model a vendor company is an organization with members too.
 | `profile.publish` | Making the profile discoverable in the marketplace | Reversible - unpublish | admin |
 | `profile.rate_info_edit` | Editing rate card / rate information | Reversible | admin |
 | `status_update.post` | Posting a project status update. The agency reads it | **Irreversible** | member |
+| `invoice.submit` | Sending an invoice for awarded work (129). The agency reads it | Reversible until it is reviewed | member |
+| `invoice.withdraw` | Taking back an invoice that still waits for review (129) | **Irreversible** | member |
 | `payment_terms.request` | Requesting different payment terms | **Irreversible** - it is a negotiating position, already read | admin |
 | `document.upload` | Uploading legal or onboarding documents | Reversible | member |
 | `document.remove` | Removing one | **Irreversible** | admin |
@@ -290,6 +294,7 @@ The pairs, using the `(V)` set from the map as the vendor-visible whitelist:
 | `invitation.accept` / `invitation.decline` | same | **yes** |
 | `nda.acknowledge` | `nda.acknowledge` | **yes** |
 | `status_update.post` | `status_update.post` | **yes** |
+| `invoice.submit` / `invoice.withdraw` / `invoice.accept` / `invoice.return` | same | **yes** (129), with an empty payload |
 
 **`msa.confirm` was ruled vendor-visible on 2026-08-17.** This table previously said no
 while `docs/milestone-attribution-map.md` section 2 marked the same milestone with a (V),

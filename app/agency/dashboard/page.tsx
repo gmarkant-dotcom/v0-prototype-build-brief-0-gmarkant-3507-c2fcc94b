@@ -22,6 +22,7 @@ import {
   Trophy,
   ClipboardCheck,
   FileWarning,
+  Receipt,
   Plus,
   ChevronRight,
   ChevronDown,
@@ -43,6 +44,7 @@ import {
 // ── Types (mirrors the GET /api/agency/dashboard response) ──────────────────────
 
 type AttentionBidsRow = { projectId: string; projectName: string; clientName: string | null; count: number; href: string }
+type AttentionInvoicesRow = AttentionBidsRow
 type AttentionRfpRow = {
   projectId: string
   projectName: string
@@ -62,6 +64,7 @@ type ChecklistData = Record<"project" | AgencyWorkflowStepKey, boolean>
 type DashboardData = {
   attention: {
     bidsAwaitingReview: AttentionBidsRow[]
+    invoicesWaiting?: AttentionInvoicesRow[]
     rfpsClosingSoon: AttentionRfpRow[]
     pendingDeliveryEvaluations: AttentionDeliveryRow[]
     alerts: AttentionAlertRow[]
@@ -204,6 +207,16 @@ function AttentionQueue({ data }: { data: DashboardData["attention"] }) {
       icon: Gavel,
       clientName: r.clientName,
       text: `${r.count} bid${r.count === 1 ? "" : "s"} awaiting review on ${r.projectName}`,
+      href: r.href,
+      urgent: false,
+    })
+  }
+  for (const r of data.invoicesWaiting ?? []) {
+    rows.push({
+      key: `invoices:${r.projectId}`,
+      icon: Receipt,
+      clientName: r.clientName,
+      text: `${r.count} vendor invoice${r.count === 1 ? "" : "s"} waiting for review on ${r.projectName}`,
       href: r.href,
       urgent: false,
     })

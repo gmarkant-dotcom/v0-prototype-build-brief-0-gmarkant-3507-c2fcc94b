@@ -1,4 +1,4 @@
-import { orgIdFromColumn, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
+import { orgIdFromColumn, resolveCallerOrgIds, resolveCallerWriteOrgId, type OrgId } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from '@/lib/email'
@@ -194,8 +194,8 @@ export async function POST(
     console.log('[api] start', { route, method: 'POST', userId: user.id, role: profile?.role ?? null, acting })
 
     let messageAssignmentId: string | null = assignmentId || null
-    // The other COMPANY's id, not a person's.
-    let counterpartOrgId: string | null = null
+    // The other COMPANY, not a person: everybody there who wants email is written to below.
+    let counterpartOrgId: OrgId | null = null
     let projectMeta: { name: string | null; org_id: string | null } | null = null
 
     if (acting === 'agency') {
@@ -224,7 +224,7 @@ export async function POST(
         if (!assignOnProject) {
           return NextResponse.json({ error: 'Assignment not found' }, { status: 404 })
         }
-        counterpartOrgId = (assignOnProject.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
+        counterpartOrgId = orgIdFromColumn((assignOnProject.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id)
       } else {
         const { data: anyAssign } = await supabase
           .from('project_assignments')
@@ -233,7 +233,7 @@ export async function POST(
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle()
-        counterpartOrgId = (anyAssign?.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id || null
+        counterpartOrgId = orgIdFromColumn((anyAssign?.partnerships as { vendor_org_id?: string } | null)?.vendor_org_id)
       }
     } else if (acting === 'partner') {
       // The caller's own assignments on this project. The join is not renamed: the filter names it.
@@ -254,7 +254,7 @@ export async function POST(
       const { data: vendorProjects, error: projectErr } = await readVendorProjects(supabase, callerOrgIds, [projectId])
       if (projectErr) console.error('[messages] project read failed, no email', { projectId, code: projectErr.code })
       projectMeta = vendorProjects[0] ?? null
-      counterpartOrgId = projectMeta?.org_id || null
+      counterpartOrgId = orgIdFromColumn(projectMeta?.org_id)
     } else {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
@@ -281,9 +281,7 @@ export async function POST(
 
     try {
       if (counterpartOrgId) {
-        const recipients = await resolveOrgNotificationRecipients(orgIdFromColumn(counterpartOrgId), supabase, {
-          excludeUserId: user.id,
-        })
+        const recipients = await resolveOrgNotificationRecipients(counterpartOrgId, supabase, { excludeUserId: user.id })
         if (recipients.length > 0) {
           const senderOrgId = acting === 'agency' ? projectMeta?.org_id : await resolveCallerWriteOrgId(user.id, supabase)
           const senderName = await companyNameOf(supabase, senderOrgId, 'Your project team', profile)

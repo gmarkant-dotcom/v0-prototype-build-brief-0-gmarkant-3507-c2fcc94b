@@ -6,6 +6,7 @@ import { useParams } from "next/navigation"
 import Link from "next/link"
 import { PartnerLayout } from "@/components/partner-layout"
 import { LeadAgencyFilter } from "@/components/lead-agency-filter"
+import { VendorInvoicesPanel } from "@/components/invoices/vendor-invoices-panel"
 import { isDemoMode } from "@/lib/demo-data"
 import { formatEngagementBudget, formatEngagementTimeline } from "@/lib/active-engagement-parse"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
@@ -354,6 +355,9 @@ function PartnerActiveEngagementInner() {
           </div>
           <LeadAgencyFilter />
         </div>
+
+        {/* Its own read, so invoices stay reachable whatever became of the engagement below. */}
+        <VendorInvoicesPanel projectId={projectId} className="bg-vendor-surface rounded-xl border border-vendor-border p-6 shadow-sm" />
 
         {loading && (
           <div className="flex items-center gap-2 text-vendor-muted py-12">

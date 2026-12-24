@@ -113,8 +113,8 @@ export async function PATCH(
 
     if (upErr) throw upErr
 
-    // The other COMPANY's id, not a person's.
-    const counterpartOrgId = isPartner ? projectRow?.org_id || null : partnership?.vendor_org_id || null
+    // The other COMPANY, not a person: everybody there who wants email is written to.
+    const counterpartOrgId = orgIdFromColumn(isPartner ? projectRow?.org_id : partnership?.vendor_org_id)
     const partyName = await companyNameOf(
       supabase,
       isPartner ? partnership?.vendor_org_id : projectRow?.org_id,
@@ -124,53 +124,40 @@ export async function PATCH(
     const projectName = projectRow?.name?.trim() || 'Project'
     try {
       if (counterpartOrgId) {
-        const recipients = await resolveOrgNotificationRecipients(orgIdFromColumn(counterpartOrgId), supabase, {
-          excludeUserId: user.id,
-        })
-        if (recipients.length > 0) {
-          // Which side the counterpart is on is already decided by which side WE are on -
-          // counterpartOrgId was picked from projectRow.org_id or partnership.vendor_org_id
-          // directly above. Reading the counterpart's profiles.role to re-derive it was the
-          // same signup-role confusion, and it cannot be resolved by active_role because a
-          // recipient's current portal is not a fact this request can know.
-          const recipientIsAgency = isPartner
-          const viewPath = recipientIsAgency
-            ? `/agency/dashboard`
-            : `/partner/projects`
-          const viewUrl = `${siteBaseUrl()}${viewPath}`
-
-          const emailByStatus: Record<
-            'viewed' | 'signed' | 'declined',
-            { subject: string; title: string; body: string }
-          > = {
-            viewed: {
-              subject: `${partyName} viewed the agreement for ${projectName}`,
-              title: "Agreement viewed",
-              body: `${partyName} has viewed the agreement for ${projectName}. Log in to review the latest agreement status.`,
-            },
-            signed: {
-              subject: `${partyName} signed the agreement for ${projectName}`,
-              title: "Agreement signed",
-              body: `${partyName} has signed the agreement for ${projectName}. Log in to view the signed document.`,
-            },
-            declined: {
-              subject: `${partyName} declined the agreement for ${projectName}`,
-              title: "Agreement declined",
-              body: `${partyName} has declined to sign the agreement for ${projectName}. Log in to review and follow up.`,
-            },
-          }
-          const content = emailByStatus[status as 'viewed' | 'signed' | 'declined']
-          await sendToOrgRecipients(recipients, (recipientName) => ({
-            subject: content.subject,
-            html: buildBrandedEmailHtml({
-              title: content.title,
-              recipientName,
-              body: content.body,
-              ctaText: "View Agreement",
-              ctaUrl: viewUrl,
-            }),
-          }))
+        const recipients = await resolveOrgNotificationRecipients(counterpartOrgId, supabase, { excludeUserId: user.id })
+        // The counterpart is on the side the caller is not on.
+        const viewPath = isPartner ? '/agency/dashboard' : '/partner/projects'
+        const emailByStatus: Record<
+          'viewed' | 'signed' | 'declined',
+          { subject: string; title: string; body: string }
+        > = {
+          viewed: {
+            subject: `${partyName} viewed the agreement for ${projectName}`,
+            title: "Agreement viewed",
+            body: `${partyName} has viewed the agreement for ${projectName}. Log in to review the latest agreement status.`,
+          },
+          signed: {
+            subject: `${partyName} signed the agreement for ${projectName}`,
+            title: "Agreement signed",
+            body: `${partyName} has signed the agreement for ${projectName}. Log in to view the signed document.`,
+          },
+          declined: {
+            subject: `${partyName} declined the agreement for ${projectName}`,
+            title: "Agreement declined",
+            body: `${partyName} has declined to sign the agreement for ${projectName}. Log in to review and follow up.`,
+          },
         }
+        const content = emailByStatus[status as 'viewed' | 'signed' | 'declined']
+        await sendToOrgRecipients(recipients, (recipientName) => ({
+          subject: content.subject,
+          html: buildBrandedEmailHtml({
+            title: content.title,
+            recipientName,
+            body: content.body,
+            ctaText: "View Agreement",
+            ctaUrl: `${siteBaseUrl()}${viewPath}`,
+          }),
+        }))
       }
     } catch (emailError) {
       console.error('agreement PATCH notification failed:', emailError)

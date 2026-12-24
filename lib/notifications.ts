@@ -163,6 +163,14 @@ interface CreateOrgNotificationParams {
   data?: Record<string, any>
   /** For the log line when nobody resolves. */
   site: string
+  /** The person who acted. They are never told about their own action. */
+  excludeUserId?: string | null
+  /**
+   * Write with the service role, as the guest routes do. Only for a route whose own check or database
+   * function has already let the caller act on a company it no longer works with (129: an invoice for
+   * awarded work): the insert policy admits current relationships only.
+   */
+  asServer?: boolean
 }
 
 /**
@@ -203,8 +211,14 @@ export async function createOrgNotification({
   link,
   data = {},
   site,
+  excludeUserId,
+  asServer = false,
 }: CreateOrgNotificationParams): Promise<boolean> {
-  const userIds = await resolveOrgMemberUserIds(supabase, orgId)
+  const members = await resolveOrgMemberUserIds(supabase, orgId)
+  const userIds = excludeUserId ? members.filter((id) => id !== excludeUserId) : members
+  // The actor was the only member: nobody is left to tell, and that is not a fault.
+  if (members.length > 0 && userIds.length === 0) return false
+  const writer = (asServer ? getServiceClient() : null) ?? supabase
 
   if (userIds.length === 0) {
     console.warn("[notifications] resolved no recipients, nothing written", { site, orgId, type })
@@ -213,7 +227,7 @@ export async function createOrgNotification({
 
   const row = (userId: string) => ({ user_id: userId, type, title, message, link, data })
 
-  const { error } = await supabase.from("notifications").insert(userIds.map(row))
+  const { error } = await writer.from("notifications").insert(userIds.map(row))
   if (!error) return true
 
   // ONE BATCH, ALL-OR-NOTHING. A multi-row INSERT is a single statement, so a WITH CHECK
@@ -229,7 +243,7 @@ export async function createOrgNotification({
   // row faces the same policy it faced inside the batch.
   const settled = await Promise.all(
     userIds.map(async (userId) => {
-      const { error: rowError } = await supabase.from("notifications").insert(row(userId))
+      const { error: rowError } = await writer.from("notifications").insert(row(userId))
       return rowError ? { userId, rowError } : null
     })
   )
@@ -287,6 +301,10 @@ export type NotificationType =
   // still returns 200. The vendor gets the email and no bell and nobody is told.
   | 'rfp_closed'
   | 'rfp_not_selected'
+  // Migration 129. A vendor's invoice: sent (to the agency), accepted or returned (to the vendor).
+  | 'invoice_submitted'
+  | 'invoice_accepted'
+  | 'invoice_returned'
 
 interface CreateNotificationParams {
   supabase: SupabaseClient

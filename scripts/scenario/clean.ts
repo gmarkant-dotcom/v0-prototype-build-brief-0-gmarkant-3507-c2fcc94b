@@ -20,7 +20,7 @@
  * belong to the Supabase project the target gate admits, or nothing is touched.
  */
 import { createClient } from "@supabase/supabase-js"
-import { del } from "@vercel/blob"
+import { del, list } from "@vercel/blob"
 import { censusTotal, proveClean, takeCensus } from "./census"
 import { loadConfig } from "./config"
 import { loadManifest, saveManifest } from "./manifest"
@@ -67,6 +67,19 @@ export async function clean(runId?: string): Promise<boolean> {
     } catch (e) {
       ok = false
       console.log(`  file NOT deleted: ${url}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  // Budget files and vendor invoices live under budget/<organization>/ (ruling 8). The folder is listed, not
+  // the rows, so a file no row names is found too. Only this run's own organizations.
+  for (const org of cfg.blobToken ? m.orgIds : []) {
+    try {
+      const { blobs } = await list({ token: cfg.blobToken, prefix: `budget/${org}/`, limit: 1000 })
+      if (blobs.length) await del(blobs.map((b) => b.url), { token: cfg.blobToken })
+      if (blobs.length) console.log(`  budget files deleted: ${blobs.length}`)
+    } catch (e) {
+      ok = false
+      console.log(`  budget files NOT deleted: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 

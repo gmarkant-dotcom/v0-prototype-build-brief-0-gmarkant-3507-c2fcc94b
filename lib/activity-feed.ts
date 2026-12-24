@@ -426,6 +426,11 @@ const MILESTONE_PREDICATES: Record<string, (i: PredicateInput) => string> = {
   "invitation.decline": (i) => `declined the invitation${i.project ? ` for ${i.project}` : ""}`,
   "nda.acknowledge": (i) => `acknowledged the NDA for ${scopeOf(i)}`,
   "status_update.post": (i) => `posted a status update on ${i.project || "a project"}`,
+  // Invoices (129). No amount and no number: both companies read these lines.
+  "invoice.submit": (i) => `sent an invoice for ${i.project || "a project"}`,
+  "invoice.withdraw": (i) => `withdrew an invoice for ${i.project || "a project"}`,
+  "invoice.accept": (i) => `accepted an invoice for ${i.project || "a project"}`,
+  "invoice.return": (i) => `returned an invoice for ${i.project || "a project"}`,
 }
 
 /**

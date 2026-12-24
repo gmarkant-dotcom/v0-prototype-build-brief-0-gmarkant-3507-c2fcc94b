@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
+import { VendorInvoicesPanel } from "@/components/invoices/vendor-invoices-panel"
 import { VendorStatusPill, VendorWorkStatus } from "@/components/vendor-work-status"
 import { isAgencyOverrideNote, statusNoteText, type VendorWorkUpdate } from "@/lib/latest-status-update"
 
@@ -502,6 +503,8 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
           </div>
         )}
       </section>
+
+      <VendorInvoicesPanel projectId={project.project_id} />
     </div>
   )
 }
@@ -810,6 +813,8 @@ export default function PartnerProjectsPage() {
               no count and no row set changed; this is copy only. */}
           <p className="text-vendor-muted-strong mt-1">The jobs you won: report progress, and open one to see its payments</p>
         </div>
+
+        <VendorInvoicesPanel className="bg-vendor-surface rounded-xl border border-vendor-border p-5" />
 
         <PerformanceScoresSection reviews={deliveryReviews} projectNameById={projectNameById} />
 

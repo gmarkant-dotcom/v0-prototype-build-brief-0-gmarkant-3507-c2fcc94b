@@ -80,6 +80,9 @@ export const TABLES: TableSpec[] = [
   { table: "assignment_agreements", key: "id", scope: byFound("assignment_id", "project_assignments"), after: "project_assignments", about: "NDA and SOW per assignment" },
   { table: "payment_milestones", key: "id", scope: byProject, about: "payment schedule" },
   { table: "payment_milestone_receipts", key: "milestone_id", scope: byFound("milestone_id", "payment_milestones"), after: "payment_milestones", about: "vendor's payment confirmations (128)" },
+  // Before their documents, milestones and partnerships when clean walks backwards (129).
+  { table: "vendor_invoices", key: "id", scope: byProject, about: "vendor invoices" },
+  { table: "vendor_invoice_readings", key: "invoice_id", scope: byFound("invoice_id", "vendor_invoices"), after: "vendor_invoices", about: "what the AI read on a vendor invoice, agency only" },
   { table: "onboarding_packages", key: "id", scope: byProject, about: "onboarding sent to a vendor" },
   { table: "onboarding_package_documents", key: "id", scope: byFound("package_id", "onboarding_packages"), after: "onboarding_packages", about: "documents in an onboarding package" },
   { table: "project_documents", key: "id", scope: byProject, about: "uploaded project files (row; the file is in Blob)" },

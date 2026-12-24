@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { BudgetDialog } from "./budget-dialog"
 import { FeederPanel } from "./feeder-panel"
+import { VendorInvoicesPanel } from "./vendor-invoices"
 import { ActionMessage, BudgetErrorState, BudgetLoading, labelClass, QuietEmpty, selectClass } from "./budget-states"
 import { isManualDocument, useDocuments, usePartnerships } from "@/lib/budget/hooks"
 import { useRefreshProject } from "@/lib/budget/use-refresh"
@@ -109,6 +110,7 @@ export function DocumentsTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-6">
+      <VendorInvoicesPanel projectId={projectId} />
       <FeederPanel projectId={projectId} />
 
       <div className="flex flex-wrap items-center justify-between gap-4">

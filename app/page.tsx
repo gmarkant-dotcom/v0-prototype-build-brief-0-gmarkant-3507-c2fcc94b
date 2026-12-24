@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button"
 import { GlassCard } from "@/components/glass-card"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { User, Building2, Users } from "lucide-react"
 import { AGENCY_WORKFLOW_STEPS, type AgencyWorkflowStepKey } from "@/lib/agency-workflow-steps"
+import { User, Building2, Users } from "lucide-react"
 import { AGENCY_REVIEW } from "@/lib/agency-review"
 
 const HERO_EYEBROW_WORDS = ["Vendor", "Freelancer", "Studio", "Agency", "Production Partner", "Specialist"]
@@ -30,8 +30,8 @@ function HeroEyebrowRotator() {
   )
 }
 
-/** One line for each step. The names, the order and the numbers are the product's own. */
-const STAGE_LINES: Record<AgencyWorkflowStepKey, { oneLiner: string; ai: boolean }> = {
+/** The page's one-liners. The steps, their order, names and numbers come from the workflow list. */
+const STAGE_COPY: Record<AgencyWorkflowStepKey, { oneLiner: string; ai: boolean }> = {
   "creative-analysis": { oneLiner: "Optional. Read a client brief with AI.", ai: true },
   budgeting: { oneLiner: "Plan the project's budget.", ai: false },
   "rfp-broadcast": { oneLiner: "Send scoped RFPs. Submit competitive bids.", ai: true },
@@ -40,11 +40,22 @@ const STAGE_LINES: Record<AgencyWorkflowStepKey, { oneLiner: string; ai: boolean
   "delivery-performance": { oneLiner: "Evaluate vendor delivery. Build lasting intelligence.", ai: true },
 }
 
-const stages = AGENCY_WORKFLOW_STEPS.map((step) => ({ number: step.number, title: step.menuLabel, ...STAGE_LINES[step.key] }))
+const stages = AGENCY_WORKFLOW_STEPS.map((step) => ({
+  number: step.number,
+  title: step.menuLabel,
+  ...STAGE_COPY[step.key],
+}))
+
+/** "03 - RFP Broadcast", numbered from the same list. */
+function stepTitle(key: AgencyWorkflowStepKey): string {
+  const step = AGENCY_WORKFLOW_STEPS.find((s) => s.key === key)
+  return step ? `${step.number} - ${step.menuLabel}` : ""
+}
 
 const agencyFeatures = [
   {
     title: "Vendor Pool",
+    wide: true,
     description: "Build your vendor network by uploading a spreadsheet, inviting directly, or finding vendors on the marketplace.",
     callout: {
       title: "Start from the list you have",
@@ -52,7 +63,15 @@ const agencyFeatures = [
     },
   },
   {
-    title: "RFP Broadcast",
+    title: stepTitle("creative-analysis"),
+    description: "Optional. Analyze a client brief with AI for timeline, budget signals, comparable campaigns, and director recommendations.",
+  },
+  {
+    title: stepTitle("budgeting"),
+    description: "Build and track each project's budget: estimates, actuals, fee versus cost, and margin.",
+  },
+  {
+    title: stepTitle("rfp-broadcast"),
     description: "Analyze client briefs with AI, then send scoped RFPs to your pool or any vendor by guest link. They can respond without creating an account.",
     callout: {
       title: "No-signup vendor bidding",
@@ -60,7 +79,7 @@ const agencyFeatures = [
     },
   },
   {
-    title: "Bid Management",
+    title: stepTitle("bid-management"),
     description: "Compare bids side by side with AI cost decomposition. Score against configurable criteria with AI pre-scoring and human override. See pricing gaps and scope risks.",
     callout: {
       title: "AI-decomposed bids",
@@ -68,11 +87,11 @@ const agencyFeatures = [
     },
   },
   {
-    title: "Onboarding",
+    title: stepTitle("onboarding"),
     description: "Send kickoff packages and brand guidelines. Track vendor onboarding across active projects.",
   },
   {
-    title: "Delivery Performance",
+    title: stepTitle("delivery-performance"),
     description: "Rate vendor delivery against the same criteria you scored their bid on. Build a reliability index that turns every project into lasting intelligence.",
     callout: {
       title: "A track record on every vendor",
@@ -254,7 +273,7 @@ export default function HomePage() {
               {agencyFeatures.map((feature) => (
                 <div
                   key={feature.title}
-                  className="p-5 rounded-lg bg-accent/5 border border-border border-l-4 border-l-accent hover:scale-[1.02] transition-transform duration-200"
+                  className={`p-5 rounded-lg bg-accent/5 border border-border border-l-4 border-l-accent hover:scale-[1.02] transition-transform duration-200 ${feature.wide ? "sm:col-span-2 lg:col-span-3" : ""}`}
                 >
                   <h4 className="font-display font-bold text-sm text-foreground mb-2">
                     {feature.title}
@@ -329,10 +348,10 @@ export default function HomePage() {
                 The Workflow
               </div>
               <h2 className="font-display font-black text-4xl text-foreground mb-4">
-                6 steps. End to end.
+                {stages.length} steps. End to end.
               </h2>
               <p className="text-foreground-muted max-w-xl mx-auto">
-                From brief to bid to award to delivery, AI assists at key decision points. You stay in control.
+                From brief to budget to bid to award to delivery, AI assists at key decision points. You stay in control.
               </p>
             </div>
 
