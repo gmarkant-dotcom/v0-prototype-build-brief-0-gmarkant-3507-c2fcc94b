@@ -5,6 +5,8 @@ import { requireAdminRole } from "@/lib/api-auth"
 import { GIVEN_PLANS, isGivenPlan, PLAN_NAMES } from "@/lib/agency-review"
 import { setAgencyAccess } from "@/lib/server/agency-access"
 import { getPlanLimits } from "@/lib/usage-tracking"
+import { escapeHtml } from "@/lib/email"
+import { plainPage as page } from "@/lib/server/plain-page"
 
 /**
  * Why this route is shaped the way it is.
@@ -32,43 +34,6 @@ import { getPlanLimits } from "@/lib/usage-tracking"
  * message is only reachable by someone already holding a valid, unexpired, correctly
  * signed token.
  */
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
-}
-
-function htmlResponse(html: string, status = 200) {
-  return new Response(html, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  })
-}
-
-function page(title: string, heading: string, bodyHtml = "", status = 200) {
-  return htmlResponse(
-    `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(title)}</title>
-  </head>
-  <body style="font-family: Arial, sans-serif; padding: 40px; color: #111827;">
-    <h1 style="font-size: 24px; margin-bottom: 12px;">${escapeHtml(heading)}</h1>
-    ${bodyHtml}
-  </body>
-</html>`,
-    status
-  )
-}
 
 /** Single generic failure for every bad, expired, tampered or missing token. */
 function invalidLinkResponse() {
