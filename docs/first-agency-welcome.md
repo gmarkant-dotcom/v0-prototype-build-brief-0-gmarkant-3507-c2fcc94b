@@ -26,7 +26,8 @@ vendors.
 - It does not sign documents. Upload a signed file, or link to the service you sign with.
 - One sign-in for each agency for now. Inviting colleagues comes later.
 - There is no phone app. The website works on a phone.
-- A guest link works for 72 hours. If a vendor needs longer, open the request and press "Resend".
+- A guest link works for 72 hours. If a vendor needs longer, open "Send by guest link" with the
+  project selected, and press "Resend" beside their name.
 
 **What to leave out for now**
 
