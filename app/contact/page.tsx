@@ -1,6 +1,6 @@
 "use client"
 
-import { FormEvent, Suspense, useState } from "react"
+import { FormEvent, Suspense, useEffect, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react"
 import { CONTACT_COMPANY_MAX, CONTACT_MESSAGE_MAX, CONTACT_NOT_SENT } from "@/lib/contact-outcome"
+import { createClient } from "@/lib/supabase/client"
 
 /** The plans on the pricing page (app/pricing/page.tsx). */
 const PLAN_NAMES: Record<string, string> = {
@@ -16,8 +17,30 @@ const PLAN_NAMES: Record<string, string> = {
   enterprise: "Enterprise",
 }
 
+/** Where "Help" in each portal's menu comes from, and goes back to. */
+const PORTALS: Record<string, { side: string; back: string }> = {
+  agency: { side: "Agency", back: "/agency/dashboard" },
+  vendor: { side: "Vendor", back: "/partner" },
+}
+
+/** Who is signed in, read as themselves, so that the form need not ask. Nobody signed in: null. */
+async function whoIsAsking(): Promise<{ name: string; email: string; company: string } | null> {
+  const supabase = createClient()
+  const { data } = await supabase.auth.getUser()
+  if (!data.user) return null
+  const [{ data: profile }, { data: members }] = await Promise.all([
+    supabase.from("profiles").select("full_name, company_name, active_org_id").eq("id", data.user.id).maybeSingle(),
+    supabase.from("org_members").select("org_id").eq("user_id", data.user.id),
+  ])
+  const ids = (members ?? []).map((m) => m.org_id as string)
+  const acting = ids.find((id) => id === profile?.active_org_id) ?? (ids.length === 1 ? ids[0] : null)
+  const { data: company } = acting ? await supabase.from("organizations").select("name").eq("id", acting).maybeSingle() : { data: null }
+  return { name: profile?.full_name ?? "", email: data.user.email ?? "", company: company?.name ?? profile?.company_name ?? "" }
+}
+
 function ContactFormContent() {
   const params = useSearchParams()
+  const portal = PORTALS[params.get("from") ?? ""]
   const selectedPlan = (params.get("plan") || "").trim().toLowerCase()
   const [fullName, setFullName] = useState("")
   const [workEmail, setWorkEmail] = useState("")
@@ -32,6 +55,18 @@ function ContactFormContent() {
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Never over something already typed.
+  useEffect(() => {
+    whoIsAsking()
+      .then((who) => {
+        if (!who) return
+        setFullName((typed) => typed || who.name)
+        setWorkEmail((typed) => typed || who.email)
+        setCompanyName((typed) => typed || who.company)
+      })
+      .catch(() => {})
+  }, [])
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -44,9 +79,7 @@ function ContactFormContent() {
           fullName,
           workEmail,
           companyName,
-          companySize,
-          role,
-          plan,
+          ...(portal ? { companyType: portal.side, plan: "help" } : { companySize, role, plan }),
           message: notes || null,
         }),
       })
@@ -73,9 +106,11 @@ function ContactFormContent() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-6">
       <div className="w-full max-w-xl bg-card border border-border rounded-lg p-8">
-        <h1 className="font-display font-black text-3xl text-foreground mb-2">Talk to the Ligament Team</h1>
+        <h1 className="font-display font-black text-3xl text-foreground mb-2">{portal ? "Get help" : "Talk to the Ligament Team"}</h1>
         <p className="text-foreground-muted mb-6">
-          Ask a question, report a problem, or tell us about your team. A person at Ligament answers by email.
+          {portal
+            ? "Say what you were trying to do and what happened instead. A person at Ligament answers by email."
+            : "Ask a question, report a problem, or tell us about your team. A person at Ligament answers by email."}
         </p>
 
         <div className="rounded-xl border border-border p-4 bg-white/5 flex items-center justify-between gap-4">
@@ -130,6 +165,7 @@ function ContactFormContent() {
                   className="bg-white border-gray-200 text-gray-900 placeholder:text-gray-500"
                 />
               </div>
+              {!portal && (<>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">Company size</label>
@@ -180,16 +216,18 @@ function ContactFormContent() {
                   <option value="not_sure">Not sure yet</option>
                 </select>
               </div>
+              </>)}
               <div>
                 <label className="font-mono text-2xs uppercase tracking-wide text-foreground-muted block mb-2">
-                  Message / anything else you&apos;d like to share
+                  {portal ? "What do you need help with?" : "Message / anything else you'd like to share"}
                 </label>
-                <Textarea aria-label="Message / anything else you&apos;d like to share"
+                <Textarea aria-label={portal ? "What do you need help with?" : "Message / anything else you'd like to share"}
+                  required={Boolean(portal)}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   maxLength={CONTACT_MESSAGE_MAX}
                   className="min-h-[120px] bg-white border-gray-200 text-gray-900 placeholder:text-gray-500"
-                  placeholder="Optional details..."
+                  placeholder={portal ? "Please leave out anything confidential." : "Optional details..."}
                 />
               </div>
               {error && <p className="text-sm text-red-600">{error}</p>}
@@ -202,9 +240,9 @@ function ContactFormContent() {
 
         <div className="mt-6">
           <Button asChild variant="ghost" className="text-foreground hover:text-foreground">
-            <Link href="/">
+            <Link href={portal?.back ?? "/"}>
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to home
+              {portal ? "Back to Ligament" : "Back to home"}
             </Link>
           </Button>
         </div>

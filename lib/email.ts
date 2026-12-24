@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs"
 import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { Resend } from "resend"
 import { invitationPath } from "@/lib/auth-journey"
@@ -128,6 +129,22 @@ export function buildBrandedEmailText(opts: {
 export type EmailClient = { emails: Pick<Resend["emails"], "send"> }
 
 /**
+ * An email that did not go out, told to the error collector: the provider's code and the route, nothing
+ * about the email. It waits for the report to leave, because the server may stop once it has answered.
+ */
+async function reportNotSent(code: string, status: number | null): Promise<void> {
+  try {
+    Sentry.captureMessage(`An email did not go out: ${code}`, {
+      level: "error",
+      tags: { subsystem: "email", code, ...(status ? { status } : {}) },
+    })
+    await Sentry.flush(1500)
+  } catch {
+    // The report must never be the reason an action fails.
+  }
+}
+
+/**
  * Sends one email. Resolves true only when Resend ACCEPTED it, and never throws.
  *
  * Resend does not throw when it refuses a message: it resolves with `{ data: null, error }`. The
@@ -154,6 +171,7 @@ export async function sendTransactionalEmail(
   const key = process.env.RESEND_API_KEY
   if (!key) {
     console.error("[email] not sent", { code: "missing_api_key_env" })
+    await reportNotSent("missing_api_key_env", null)
     return false
   }
   try {
@@ -174,11 +192,13 @@ export async function sendTransactionalEmail(
         code: error.name,
         status: typeof status === "number" ? status : null,
       })
+      await reportNotSent(error.name, typeof status === "number" ? status : null)
       return false
     }
     return true
   } catch (e) {
     console.error("[email] not sent: send threw", { code: e instanceof Error ? e.name : "unknown" })
+    await reportNotSent(e instanceof Error ? e.name : "unknown", null)
     return false
   }
 }

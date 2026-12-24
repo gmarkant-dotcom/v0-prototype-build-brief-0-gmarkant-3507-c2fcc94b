@@ -20,6 +20,8 @@ for (const text of [
   `see /rfp/respond/${TOKEN}`,
   `see /auth/sign-up?next=%2Frfp%2Frespond%2F${TOKEN}&source=a`,
   `see /invitation/${TOKEN}`,
+  `see /join/${TOKEN}`,
+  `see /auth/login?next=%2Fjoin%2F${TOKEN}`,
   `see /auth/login?invite=${TOKEN}&email=a`,
   `see /auth/login?next=%2Finvitation%2F${TOKEN}`,
 ]) {
@@ -28,6 +30,8 @@ for (const text of [
 }
 check("ordinary text is unchanged", withoutGuestToken("Vercel Blob: the store is unavailable"), "Vercel Blob: the store is unavailable")
 check("the route's own name is unchanged", withoutGuestToken("/api/rfp/guest/upload"), "/api/rfp/guest/upload")
+check("a route's pattern is unchanged", withoutGuestToken("/rfp/respond/[token] and /join/[token]"), "/rfp/respond/[token] and /join/[token]")
+check("the route that sends guest links is unchanged", withoutGuestToken("/api/agency/rfp/magic-link"), "/api/agency/rfp/magic-link")
 check("an error keeps its name", logSafeError(new TypeError(`bad rfp-guest-uploads/${TOKEN}/a.pdf`)), {
   name: "TypeError",
   message: "bad rfp-guest-uploads/[removed]/a.pdf",

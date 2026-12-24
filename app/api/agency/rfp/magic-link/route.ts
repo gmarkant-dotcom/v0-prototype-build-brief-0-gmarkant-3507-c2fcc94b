@@ -921,6 +921,24 @@ async function resendInvitation(ctx: {
   return NextResponse.json({ token: tokenRow.token, expires_at: plan.expiresAt, email_sent: emailSent, attached, warnings: [] })
 }
 
+/** The day after this route began to record its sends as milestones. */
+const SENDS_RECORDED_SINCE = "2026-08-21"
+
+/**
+ * Which of these addresses are in the caller's own vendor pool. Asked of the pool and not of the accounts:
+ * whether an address has a Ligament account is not the agency's to know.
+ */
+async function inVendorPool(
+  service: NonNullable<ReturnType<typeof getServiceSupabase>>,
+  callerOrgIds: Awaited<ReturnType<typeof resolveCallerOrgIds>>,
+  emails: string[]
+): Promise<Set<string>> {
+  if (emails.length === 0) return new Set()
+  const { data, error } = await service.from("partnerships").select("partner_email").in("lead_org_id", callerOrgIds)
+  if (error) console.error("[api] rfp/magic-link: pool not read", { code: error.code })
+  return new Set(emails.filter((email) => (data ?? []).some((p) => sameEmail(p.partner_email as string | null, email))))
+}
+
 export async function GET(request: NextRequest) {
   const route = "/api/agency/rfp/magic-link"
   try {
@@ -949,8 +967,8 @@ export async function GET(request: NextRequest) {
     const projectId = (url.searchParams.get("project_id") || "").trim()
 
     if (checkEmail) {
-      const [{ data: matchedProfile }, { data: existingInvite }] = await Promise.all([
-        service.from("profiles").select("id").ilike("email", exactEmailIlike(checkEmail)).limit(1).maybeSingle(),
+      const [inPool, { data: existingInvite }] = await Promise.all([
+        inVendorPool(service, callerOrgIds, [checkEmail]),
         projectId
           ? service
               .from("rfp_magic_tokens")
@@ -964,7 +982,7 @@ export async function GET(request: NextRequest) {
       const existingInviteExpired =
         !!existingInvite && new Date(existingInvite.expires_at as string).getTime() <= Date.now()
       return NextResponse.json({
-        is_existing_partner: Boolean(matchedProfile?.id),
+        is_existing_partner: inPool.has(checkEmail),
         // has_pending_invite means "an unexpired invite already exists" - sending now will
         // reuse its token (see POST) rather than mint a new one. has_expired_invite means the
         // opposite: sending now mints a fresh token because the old one has lapsed.
@@ -989,17 +1007,26 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "Failed to load invitations" }, { status: 500 })
       }
       const emails = [...new Set((invites || []).map((i) => (i.vendor_email as string).toLowerCase()))]
-      let partnerEmailSet = new Set<string>()
-      if (emails.length > 0) {
-        const { data: matchedProfiles } = await service
-          .from("profiles")
-          .select("email")
-          .in("email", emails)
-        partnerEmailSet = new Set((matchedProfiles || []).map((p) => (p.email as string || "").toLowerCase()))
-      }
+      const [inPool, sends] = await Promise.all([
+        inVendorPool(service, callerOrgIds, emails),
+        // Every email that went out left one of these. A link without one was never emailed.
+        service
+          .from("milestone_events")
+          .select("payload")
+          .in("org_id", callerOrgIds)
+          .eq("event_type", "rfp.magic_link_send")
+          .eq("subject_id", projectId),
+      ])
+      if (sends.error) console.error("[api] rfp/magic-link: sends not read", { route, code: sends.error.code })
+      const emailed = new Set(
+        (sends.data ?? []).map((s) => String((s.payload as { recipient_email?: unknown } | null)?.recipient_email ?? "").toLowerCase())
+      )
       const enriched = (invites || []).map((i) => ({
         ...i,
-        is_existing_partner: partnerEmailSet.has((i.vendor_email as string).toLowerCase()),
+        is_existing_partner: inPool.has((i.vendor_email as string).toLowerCase()),
+        // Unknown is not "not sent": older links and a failed read say nothing.
+        not_emailed:
+          !sends.error && i.status === "pending" && (i.created_at as string) >= SENDS_RECORDED_SINCE && !emailed.has((i.vendor_email as string).toLowerCase()),
       }))
       return NextResponse.json({ invites: enriched })
     }

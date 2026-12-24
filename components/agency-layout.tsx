@@ -8,7 +8,7 @@ import { HolographicBlobs } from "./holographic-blobs"
 import { LigamentLogo } from "./ligament-logo"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Mail, Plus, Menu, X } from "lucide-react"
+import { Settings, LogOut, User, Users, ChevronDown, FolderOpen, Check, Shield, Zap, Mail, Plus, Menu, X, CircleHelp } from "lucide-react"
 import { SelectedProjectProvider, useSelectedProject, type MasterProject } from "@/contexts/selected-project-context"
 import { PaidUserProvider } from "@/contexts/paid-user-context"
 import { AgencySubscriptionGate } from "@/components/agency-subscription-gate"
@@ -828,6 +828,14 @@ function AgencyLayoutInner({ children }: AgencyLayoutProps) {
                 >
                   <Users className="w-4 h-4 text-foreground-muted" />
                   <span className="text-sm text-foreground">Team</span>
+                </Link>
+                <Link
+                  href="/contact?from=agency"
+                  onClick={() => setUserMenuOpen(false)}
+                  className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors"
+                >
+                  <CircleHelp className="w-4 h-4 text-foreground-muted" />
+                  <span className="text-sm text-foreground">Help</span>
                 </Link>
                 {isOwner && (
                   <Link

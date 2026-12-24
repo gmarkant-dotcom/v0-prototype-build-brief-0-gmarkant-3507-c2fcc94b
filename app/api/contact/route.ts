@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { type NextRequest, NextResponse } from "next/server"
 import { buildBrandedEmailHtml, sendTransactionalEmail } from "@/lib/email"
-import { CONTACT_NOT_SENT, contactOutcome, contactTooLong } from "@/lib/contact-outcome"
+import { CONTACT_NOT_SENT, CONTACT_TOPICS, contactOutcome, contactTooLong } from "@/lib/contact-outcome"
 import { isMissingColumn } from "@/lib/server/db-missing"
 
 /**
@@ -9,14 +9,6 @@ import { isMissingColumn } from "@/lib/server/db-missing"
  * no end-user session. This is the table's only writer: 128 removes the public insert. Rate limiting should live at edge/WAF if abuse becomes an issue.
  */
 export async function POST(request: NextRequest) {
-  const productLabels: Record<string, string> = {
-    starter: "Starter",
-    professional: "Professional",
-    enterprise: "Enterprise",
-    not_sure: "Not sure yet",
-    demo: "Demo Request",
-  }
-
   try {
     const body = await request.json()
     const { name, title, email, phone, companyType, companySize, interestedProduct, message, plan } = body
@@ -86,9 +78,9 @@ export async function POST(request: NextRequest) {
     // The email is the main path: it is what tells the team somebody wrote.
     let emailAccepted = false
     try {
-      const interested = productLabels[selectedProduct] || selectedProduct
+      const interested = CONTACT_TOPICS[selectedProduct] || selectedProduct
       const contactBody = [
-        `Interested in: ${interested}`,
+        `About: ${interested}`,
         "",
         `Name: ${normalizedName}`,
         `Title or role: ${normalizedTitle}`,

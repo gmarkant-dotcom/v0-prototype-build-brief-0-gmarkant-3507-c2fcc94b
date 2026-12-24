@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
 import { isDemoMode } from "@/lib/demo-data"
-import { Settings, LogOut, User, ChevronDown, Globe, ArrowUpRight } from "lucide-react"
+import { Settings, LogOut, User, ChevronDown, Globe, ArrowUpRight, CircleHelp } from "lucide-react"
 import { LigamentLogo } from "./ligament-logo"
 import { NotificationBell } from "@/components/notification-bell"
 import { PaidUserProvider } from "@/contexts/paid-user-context"
@@ -326,6 +326,13 @@ export function PartnerChrome({ children }: PartnerLayoutProps) {
                     >
                       <Globe className="w-4 h-4 text-vendor-muted" />
                       <span className="text-sm">Marketplace</span>
+                    </button>
+                    <button
+                      onClick={() => navigateFromMenu("/contact?from=vendor")}
+                      className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-vendor-background transition-colors text-vendor-foreground"
+                    >
+                      <CircleHelp className="w-4 h-4 text-vendor-muted" />
+                      <span className="text-sm">Help</span>
                     </button>
                     <div className="border-t border-vendor-border">
                       <button

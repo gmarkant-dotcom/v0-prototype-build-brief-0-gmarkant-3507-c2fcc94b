@@ -2,16 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { LigamentLogo } from "@/components/ligament-logo"
+import { AdminHeader } from "@/components/admin-header"
 import { GIVEN_PLANS, isGivenPlan, PLAN_NAMES, waitingFor, type AgencyAccess, type GivenPlan } from "@/lib/agency-review"
 import { getPlanLimits } from "@/lib/plan-limits"
 import { cn, formatDate } from "@/lib/utils"
 import { sayError } from "@/lib/say-error"
-import { ArrowLeft, Check, Search, Shield, X } from "lucide-react"
+import { Check, Search, X } from "lucide-react"
 
 // Mirrors what app/api/admin/users/route.ts sends. Access, plan and company name are facts about the
 // COMPANY: two colleagues show the same ones, and changing one changes both.
@@ -189,25 +188,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="min-h-screen bg-[#0C3535]">
-      <header className="border-b border-white/10 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <Link href="/" aria-label="Ligament home page">
-              <LigamentLogo size="md" variant="primary" />
-            </Link>
-            <div className="flex items-center gap-2 text-white/60">
-              <Shield className="w-4 h-4" aria-hidden="true" />
-              <span className="font-mono text-xs uppercase tracking-wider">Administrator</span>
-            </div>
-          </div>
-          <Button asChild variant="outline" className="border-white/20 text-white hover:bg-white/10 bg-transparent">
-            <Link href="/">
-              <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" />
-              Back to site
-            </Link>
-          </Button>
-        </div>
-      </header>
+      <AdminHeader current="/admin/users" />
 
       <main className="max-w-7xl mx-auto px-6 py-8">
         <h1 className="font-display font-bold text-3xl text-white mb-2">People and companies</h1>

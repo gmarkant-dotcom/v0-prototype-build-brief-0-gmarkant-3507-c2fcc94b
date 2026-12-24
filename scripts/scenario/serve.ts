@@ -48,7 +48,9 @@ export function serve(withAi: boolean): void {
     SUPABASE_SERVICE_ROLE_KEY: cfg.serviceRoleKey!,
     NEXT_PUBLIC_SITE_URL: `http://localhost:${cfg.servePort}`,
     NEXT_PUBLIC_APP_URL: `http://localhost:${cfg.servePort}`,
-    NEXT_PUBLIC_SENTRY_DSN: "",
+    // The error collector is a listener inside the server itself (server-preload.cjs). Nothing leaves.
+    NEXT_PUBLIC_SENTRY_DSN: `http://scenario@127.0.0.1:${cfg.servePort + 40000}/1`,
+    SCENARIO_COLLECTOR_PORT: String(cfg.servePort + 40000),
     COLLEAGUE_INVITATIONS: "true",
     // A placeholder key makes the app attempt its sends, which the preload captures. If the preload
     // were ever missing, Resend would refuse the placeholder: nothing could be delivered.

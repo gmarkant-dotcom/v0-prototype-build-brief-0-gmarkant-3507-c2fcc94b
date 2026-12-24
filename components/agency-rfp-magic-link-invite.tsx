@@ -24,9 +24,12 @@ type MagicTokenRow = {
   created_at: string
   expires_at: string
   is_existing_partner: boolean
+  /** The email of this invitation never went out. */
+  not_emailed?: boolean
 }
 
-function statusPill(status: string) {
+function statusPill(status: string, notEmailed = false) {
+  if (notEmailed) return { label: "Email not sent", className: "bg-red-500/15 text-red-300" }
   if (status === "submitted") return { label: "Submitted", className: "bg-success/15 text-success" }
   if (status === "expired") return { label: "Expired", className: "bg-red-500/15 text-red-300" }
   return { label: "Pending", className: "bg-amber-500/15 text-amber-300" }
@@ -258,7 +261,7 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
         ) : (
           <div className="space-y-2">
             {invites.map((row) => {
-              const pill = statusPill(row.status)
+              const pill = statusPill(row.status, row.not_emailed)
               return (
                 <div
                   key={row.id}
@@ -271,7 +274,7 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
                       </span>
                       {row.is_existing_partner && (
                         <span className="font-mono text-2xs px-1.5 py-0.5 rounded bg-accent/15 text-accent">
-                          In partner pool
+                          In your vendor pool
                         </span>
                       )}
                     </div>
@@ -279,7 +282,9 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
                       <div className="font-mono text-2xs text-foreground-muted truncate">{row.vendor_email}</div>
                     )}
                     <div className="font-mono text-2xs text-foreground-muted">
-                      Sent {formatDateTime(row.created_at)} · Expires {formatDateTime(row.expires_at)}
+                      {row.not_emailed
+                        ? "This invitation is saved, but its email did not go out."
+                        : `Sent ${formatDateTime(row.created_at)} · Expires ${formatDateTime(row.expires_at)}`}
                     </div>
                   </div>
                   <span className={cn("font-mono text-2xs px-2 py-0.5 rounded-full uppercase shrink-0", pill.className)}>
@@ -294,7 +299,7 @@ export function AgencyRfpMagicLinkInvite({ projectId }: { projectId: string }) {
                       disabled={resendingId === row.id}
                       onClick={() => void resendInvite(row)}
                     >
-                      {resendingId === row.id ? "Resending…" : "Resend"}
+                      {resendingId === row.id ? "Sending…" : row.not_emailed ? "Try again" : "Resend"}
                     </Button>
                   )}
                   {row.status === "submitted" && (

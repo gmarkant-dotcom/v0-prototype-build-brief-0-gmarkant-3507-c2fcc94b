@@ -9,6 +9,16 @@
 export const CONTACT_NOT_SENT =
   "Your message was not sent. Everything you typed is still in the form. Please try again, or email hello@withligament.com."
 
+/** What a message is about, by the value stored in contact_submissions.interested_product. */
+export const CONTACT_TOPICS: Record<string, string> = {
+  starter: "Starter",
+  professional: "Professional",
+  enterprise: "Enterprise",
+  not_sure: "Not sure yet",
+  demo: "Demo Request",
+  help: "Help, from somebody signed in",
+}
+
 /** The same limits as the CHECKs in migration 128. */
 export const CONTACT_MESSAGE_MAX = 5000
 export const CONTACT_COMPANY_MAX = 200

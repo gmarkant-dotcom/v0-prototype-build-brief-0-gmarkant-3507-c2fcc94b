@@ -222,6 +222,31 @@ function install() {
   process.stderr.write(`[scenario-preload] active: email ${MODE}, AI ${WITH_AI ? "on" : "stubbed"}, capture dir ${CAPTURE_DIR}\n`)
 }
 
+/** Stands in for the error collector: every error report is written to reports.jsonl as it was sent. */
+function collect() {
+  const port = Number(process.env.SCENARIO_COLLECTOR_PORT)
+  if (!port) return
+  const server = require("node:http").createServer((req, res) => {
+    const parts = []
+    req.on("data", (part) => parts.push(part))
+    req.on("end", () => {
+      const raw = Buffer.concat(parts)
+      const text = (req.headers["content-encoding"] === "gzip" ? require("node:zlib").gunzipSync(raw) : raw).toString("utf8")
+      const items = text.split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line))
+      for (let i = 0; i + 1 < items.length; i += 2) {
+        if (items[i].type === "event") append("reports.jsonl", { at: new Date().toISOString(), event: items[i + 1] })
+        else if (items[i].type === "transaction") append("timings.jsonl", { at: new Date().toISOString(), event: items[i + 1] })
+      }
+      res.end("{}")
+    })
+  })
+  // Every Node process of the server loads this file; the first one listens for all of them.
+  server.on("error", () => {})
+  server.listen(port, "127.0.0.1")
+  server.unref()
+}
+
 install()
+collect()
 
 module.exports = { install }
