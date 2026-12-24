@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { sendTransactionalEmail, type EmailClient } from "./email"
+import { buildBrandedEmailHtml, buildBrandedEmailText, emailTextFromHtml, sendTransactionalEmail, type EmailClient } from "./email"
 import {
   BROADCAST_NOT_EMAILED,
   broadcastHeading,
@@ -71,15 +71,30 @@ async function main() {
   const accepted = await run(async () => ({ data: { id: "email_1" }, error: null }))
   check("accepted is true", accepted.sent, true)
   check("accepted logs nothing", accepted.logs, "")
-  check("payload unchanged: default sender, trimmed address, no absent keys", accepted.payloads, [
+  check("payload: default sender, trimmed address, a text part, a reply address, no absent keys", accepted.payloads, [
     {
       from: "Ligament <notifications@withligament.com>",
       to: "vendor@studio-north.example",
       subject: "Secret subject",
       html: "<p>Secret body</p>",
+      text: "Secret body",
+      replyTo: "hello@withligament.com",
       cc: "copy@studio-north.example",
     },
   ])
+
+  // The text made from our own shell says everything the picture says, and keeps where the button leads.
+  const shell = { title: "Q&A", recipientName: "Ada", body: "One.\n\nTwo & <three>.\nFour.", ctaText: "Open", ctaUrl: "https://x.example/a?b=1&c=2" }
+  const words = emailTextFromHtml(buildBrandedEmailHtml(shell))
+  for (const part of ["Hi Ada,", "Q&A", "One.", "Two & <three>.\nFour.", "Open: https://x.example/a?b=1&c=2", "The Ligament Team"]) {
+    check(`text part has: ${part}`, words.includes(part), true)
+  }
+  check("text part has no markup and no head", /<\/|style=|DOCTYPE|charset/.test(words), false)
+  // An address is not a name.
+  for (const nobody of ["ada@north.example", "", "  "]) {
+    const mail = { ...shell, recipientName: nobody }
+    check(`"${nobody}" is greeted as there`, [buildBrandedEmailHtml(mail).includes("Hi there,"), buildBrandedEmailText(mail).startsWith("Hi there,")], [true, true])
+  }
 
   // Refused: the library resolves with an error and does not throw
   const refused = await run(async () => ({

@@ -163,7 +163,7 @@ async function main() {
   }
   const ok = await sendAll([true, true])
   check("one separate email each, the copy once", ok.sent, [
-    { to: "ada@north.example", cc: "copy@ligament.example", subject: "Hi North" },
+    { to: "ada@north.example", cc: "copy@ligament.example", subject: "Hi Ada" },
     { to: "ben@north.example", subject: "Hi Ben" },
   ])
   check("both accepted", ok.accepted, 2)

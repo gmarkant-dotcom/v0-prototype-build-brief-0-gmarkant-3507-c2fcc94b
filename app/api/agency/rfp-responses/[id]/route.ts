@@ -13,6 +13,7 @@ import { recordMilestone } from "@/lib/milestone-events"
 import { attachResponsePrivate } from "@/lib/server/rfp-response-private"
 import { readTokenAttachedInboxId, resolveRecordForResponse } from "@/lib/server/rfp-record"
 import { exactEmailIlike, sameEmail } from "@/lib/email-match"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = "force-dynamic"
 
@@ -946,7 +947,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const guest = inboxRow ? null : await resolveGuestBidContext(supabase, { responseId: id, callerOrgIds, route })
 
       const scopeName = (inboxRow?.scope_item_name ?? guest?.scopeItemName)?.trim?.() || ""
-      const agencyName = profile.company_name || profile.full_name || "Lead agency"
+      const agencyName = await companyNameOf(supabase, existing.lead_org_id, "Lead agency", profile)
       const feedbackSubject = scopeName
         ? `Feedback received on your bid for ${scopeName}`
         : "Feedback received on your recent bid submission"
@@ -1085,7 +1086,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const rawScopeItemName = awardContext.scopeItemName || ""
       const projectName = rawProjectName || "Project"
       const scopeItemName = rawScopeItemName || "Scope item"
-      const leadAgencyName = profile.company_name || profile.full_name || "Lead agency"
+      const leadAgencyName = await companyNameOf(supabase, existing.lead_org_id, "Lead agency", profile)
       const awardSubject =
         rawScopeItemName && rawProjectName
           ? `You've been awarded ${scopeItemName} - ${projectName}`
@@ -1219,7 +1220,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         (declineRecord.linked ? declineRecord.view?.scopeItemName || inboxScopeItemName : inboxScopeItemName ?? guest?.scopeItemName) || ""
       const projectName = rawProjectName || "Project"
       const scopeItemName = rawScopeItemName || "Scope item"
-      const leadAgencyName = profile.company_name || profile.full_name || "Lead agency"
+      const leadAgencyName = await companyNameOf(supabase, existing.lead_org_id, "Lead agency", profile)
       const declineSubject = rawScopeItemName
         ? `Update on your bid for ${scopeItemName}`
         : "Update on your recent bid submission"

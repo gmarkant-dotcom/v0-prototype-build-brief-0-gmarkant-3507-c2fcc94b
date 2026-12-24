@@ -112,6 +112,8 @@ async function handleResend(realFetch, input, init) {
     from: payload.from || null,
     recipients,
     sent: false,
+    reply_to: payload.reply_to || null,
+    text: typeof payload.text === "string" ? payload.text.slice(0, 20000) : null,
     html_length: typeof payload.html === "string" ? payload.html.length : 0,
     html: typeof payload.html === "string" ? payload.html.slice(0, 20000) : null,
   }

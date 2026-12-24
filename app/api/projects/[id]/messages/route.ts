@@ -1,4 +1,4 @@
-import { orgIdFromColumn, resolveCallerOrgIds } from "@/lib/entitlements"
+import { orgIdFromColumn, resolveCallerOrgIds, resolveCallerWriteOrgId } from "@/lib/entitlements"
 import { type NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from '@/lib/email'
@@ -7,6 +7,7 @@ import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { vendorMessageAssignment } from '@/lib/vendor-message-assignment'
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = 'force-dynamic'
 
@@ -284,8 +285,8 @@ export async function POST(
           excludeUserId: user.id,
         })
         if (recipients.length > 0) {
-          const senderName =
-            profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
+          const senderOrgId = acting === 'agency' ? projectMeta?.org_id : await resolveCallerWriteOrgId(user.id, supabase)
+          const senderName = await companyNameOf(supabase, senderOrgId, 'Your project team', profile)
           const projectName = projectMeta?.name?.trim() || 'Project'
           const viewPath =
             acting === 'agency'

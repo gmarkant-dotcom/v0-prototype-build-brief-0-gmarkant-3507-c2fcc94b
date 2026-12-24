@@ -21,6 +21,7 @@ import { bidEditEmailDue } from "@/lib/server/bid-notices"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 import { guestReferenceMaterials } from "@/lib/server/guest-file-access"
 import { unwrapOne } from "@/lib/org-contact"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = "force-dynamic"
 
@@ -665,9 +666,10 @@ export async function POST(req: Request) {
     // /agency/bids groups bids by this exact string (see app/agency/bids/page.tsx groupBy
     // "partner"). For a known vendor, use their real profile name so the bid lands in the
     // same group as every other bid tied to vendor_org_id - not a separate group keyed off
-    // whatever name/email the agency typed into the magic-link invite.
+    // whatever name/email the agency typed into the magic-link invite. The company's own name first,
+    // as the vendor portal writes it.
     const partner_display_name = is_existing_partner
-      ? matchedProfile?.company_name?.trim() || matchedProfile?.full_name?.trim() || matchedProfile?.display_name?.trim() || vendorEmail
+      ? await companyNameOf(supabase, await resolveOrgIdForUser(matchedProfile!.id as string, supabase), vendorEmail, matchedProfile)
       : (tokenRow.vendor_name || "").trim() || vendorEmail
     // Bid content only (lib/guest-bid-row.ts), shared by the edit and the first submit.
     const bidContent = {

@@ -26,6 +26,7 @@ import {
   resolveOrgContact,
   type OrgEmbed,
 } from '@/lib/org-contact'
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = 'force-dynamic'
 
@@ -713,7 +714,7 @@ export async function POST(request: NextRequest) {
       .eq('id', user.id)
       .single()
     
-    const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'A lead agency'
+    const agencyName = await companyNameOf(supabase, writeOrgId, 'A lead agency', agencyProfile)
 
     // If partner exists, send in-app notification.
     //
@@ -914,8 +915,7 @@ export async function PATCH(request: NextRequest) {
           .select('company_name, full_name')
           .eq('id', user.id)
           .maybeSingle()
-        const agencyLabel =
-          (agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency')
+        const agencyLabel = await companyNameOf(supabase, partnership.lead_org_id, 'Lead agency', agencyProfile)
         const scopeName = (inboxRows?.[0]?.scope_item_name as string | undefined) || 'this scope'
         const ndaEmail = (recipientName: string) => ({
           subject: `Your NDA has been confirmed, ${scopeName} is now accessible`,
@@ -968,7 +968,7 @@ export async function PATCH(request: NextRequest) {
           .select('company_name, full_name')
           .eq('id', user.id)
           .maybeSingle()
-        const agencyLabel = (agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency')
+        const agencyLabel = await companyNameOf(supabase, partnership.lead_org_id, 'Lead agency', agencyProfile)
         await sendToOrgRecipients(vendorRecipients, (recipientName) => ({
           subject: `${agencyLabel} has recorded your signed services agreement`,
           html: buildBrandedEmailHtml({
@@ -1063,7 +1063,7 @@ export async function PATCH(request: NextRequest) {
           .eq('id', user.id)
           .single()
         
-        const partnerName = partnerProfile?.company_name || partnerProfile?.full_name || 'A vendor'
+        const partnerName = await companyNameOf(supabase, partnership.vendor_org_id, 'A vendor', partnerProfile)
         
         // Notify agency that partner accepted
         await notifyPartnershipAccepted(supabase, partnership.lead_org_id, partnerName, partnershipId)
@@ -1157,7 +1157,7 @@ export async function PATCH(request: NextRequest) {
           .eq('id', user.id)
           .single()
 
-        const partnerName = partnerProfile?.company_name || partnerProfile?.full_name || 'A vendor'
+        const partnerName = await companyNameOf(supabase, partnership.vendor_org_id, 'A vendor', partnerProfile)
 
         // Resolved here, while the partnership is still readable as a live counterparty.
         // Held and used after the update.

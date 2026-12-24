@@ -5,6 +5,7 @@ import { buildBrandedEmailHtml, lookupOrgNotificationRecipients, sendToOrgRecipi
 import { NDA_NOTIFY_NOT_EMAILED } from "@/lib/email-outcome-copy"
 import { requirePartnerRole } from "@/lib/api-auth"
 import { sameEmail } from "@/lib/email-match"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -86,7 +87,12 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Agency email not found" }, { status: 500 })
     }
 
-    const partnerName = profile?.company_name || profile?.full_name || profile?.email || "Vendor"
+    const partnerName = await companyNameOf(
+      supabase,
+      ownsByPartnerId ? inbox.vendor_org_id : await resolveCallerWriteOrgId(user.id, supabase),
+      "A vendor",
+      profile
+    )
     const scopeName = inbox.scope_item_name || "Scope"
     const projectName = inbox.project_name?.trim() || "Project"
     const baseUrl = siteBaseUrl()

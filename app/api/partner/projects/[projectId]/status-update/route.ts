@@ -11,6 +11,7 @@ import {
   type PartnerBudgetStatus,
   type PartnerWorkflowStatus,
 } from "@/lib/partner-status"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = "force-dynamic"
 
@@ -233,8 +234,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ project
       )
     }
 
-    const partnerName =
-      profile.company_name?.trim() || profile.full_name?.trim() || profile.email?.trim() || "A vendor"
+    const ownPartnership = partnershipRows.find((p) => p.id === assignment?.partnership_id)
+    const partnerName = await companyNameOf(supabase, ownPartnership?.vendor_org_id, "A vendor", profile)
     try {
       // 126: the vendor-safe read. It answers only for awarded work, so an update posted on work that
       // is not awarded sends no email.

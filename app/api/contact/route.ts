@@ -103,6 +103,8 @@ export async function POST(request: NextRequest) {
       ].join("\n")
       emailAccepted = await sendTransactionalEmail({
         to: "hello@withligament.com",
+        // Answering the email answers the person who wrote.
+        ...(/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(String(normalizedEmail).trim()) ? { replyTo: String(normalizedEmail).trim() } : {}),
         subject: `New Contact: ${normalizedName} - ${interested}`,
         html: buildBrandedEmailHtml({
           title: "New contact form submission",

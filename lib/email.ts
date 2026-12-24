@@ -5,6 +5,8 @@ import { formatDateTime } from "@/lib/utils"
 import type { OrgId } from "@/lib/entitlements"
 
 const defaultFrom = "Ligament <notifications@withligament.com>"
+/** Nobody reads the sending address. A reply goes here, which a person does read. */
+const replyAddress = "hello@withligament.com"
 
 export function escapeHtml(text: string): string {
   return text
@@ -13,6 +15,34 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
+}
+
+/** Who an email greets. An address is not a name, so it is never used as one. */
+function greeting(name: string | null | undefined): string {
+  const trimmed = (name || "").trim()
+  return !trimmed || trimmed.includes("@") ? "there" : trimmed
+}
+
+/**
+ * The plain words of an email built with buildBrandedEmailHtml, for a sender that gave no text of its own.
+ * Links keep their address. Not a general HTML converter: it only has to read our own shell.
+ */
+export function emailTextFromHtml(html: string): string {
+  return html
+    .replace(/<head[\s\S]*?<\/head>/i, "")
+    .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, "$2: $1")
+    .replace(/\s*\n\s*/g, " ")
+    .replace(/<br\s*\/?>\s*/gi, "\n")
+    .replace(/<\/(p|div|h1|h2|li)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 }
 
 /**
@@ -29,7 +59,7 @@ export function buildBrandedEmailHtml(opts: {
   footerNote?: string
 }): string {
   const base = siteBaseUrl()
-  const safeRecipient = escapeHtml((opts.recipientName || "there").trim()) || "there"
+  const safeRecipient = escapeHtml(greeting(opts.recipientName))
   const safeTitle = escapeHtml(opts.title.trim())
   const paragraphs = opts.body
     .split(/\n\n+/)
@@ -82,7 +112,7 @@ export function buildBrandedEmailText(opts: {
   ctaUrl?: string
   footerNoteText?: string
 }): string {
-  const recipient = (opts.recipientName || "there").trim() || "there"
+  const recipient = greeting(opts.recipientName)
   const lines = [`Hi ${recipient},`, "", opts.title.trim(), "", opts.body.trim()]
   if (opts.ctaText && opts.ctaUrl) {
     lines.push("", `${opts.ctaText}: ${opts.ctaUrl}`)
@@ -116,6 +146,8 @@ export async function sendTransactionalEmail(
     from?: string
     cc?: string | string[]
     bcc?: string | string[]
+    /** Omitted: an address at Ligament that a person reads. */
+    replyTo?: string
   },
   createClient: (key: string) => EmailClient = (key) => new Resend(key)
 ): Promise<boolean> {
@@ -130,7 +162,8 @@ export async function sendTransactionalEmail(
       to: opts.to.trim(),
       subject: opts.subject,
       html: opts.html,
-      ...(opts.text ? { text: opts.text } : {}),
+      text: opts.text || emailTextFromHtml(opts.html),
+      replyTo: opts.replyTo?.trim() || replyAddress,
       ...(opts.cc ? { cc: opts.cc } : {}),
       ...(opts.bcc ? { bcc: opts.bcc } : {}),
     })
@@ -186,9 +219,9 @@ export function buildVendorInvitationEmail(opts: {
 }): EmailPayload {
   const recipientName = resolveGreetingName(opts.vendorName)
   const subject = `${opts.agencyName} invited you to bid on ${opts.projectName}`
-  const ctaUrl = `https://withligament.com/rfp/respond/${opts.token}`
+  const ctaUrl = `${siteBaseUrl()}/rfp/respond/${opts.token}`
   const ctaText = "View Brief & Submit Bid"
-  const body = `${opts.scopeSummary}\n\nThis invitation expires in 72 hours.`
+  const body = `${opts.scopeSummary}\n\nYou can read the request and send your bid from the button below. You do not need an account.\n\nThe link is for you and works for 72 hours. If it has stopped working, ask ${opts.agencyName} to send it again.`
   return {
     subject,
     html: buildBrandedEmailHtml({ title: subject, recipientName, body, ctaText, ctaUrl }),
@@ -304,10 +337,10 @@ export function buildVendorConfirmationEmail(opts: {
   timelineSummary: string
 }): EmailPayload {
   const recipientName = resolveGreetingName(opts.vendorName)
-  const subject = `Your bid has been submitted — ${opts.projectName}`
+  const subject = `Your bid has been submitted: ${opts.projectName}`
   const submittedDisplay = formatDateTime(opts.submittedAt)
   const body = `We've received your bid for ${opts.projectName}, submitted ${submittedDisplay}.\n\nBudget: ${opts.budgetSummary}\nTimeline: ${opts.timelineSummary}\n\nThe agency will review your bid and be in touch.`
-  const signUpUrl = `https://withligament.com/auth/sign-up?email=${encodeURIComponent(opts.vendorEmail)}&source=magic_link`
+  const signUpUrl = `${siteBaseUrl()}/auth/sign-up?email=${encodeURIComponent(opts.vendorEmail)}&source=magic_link`
   return {
     subject,
     html: buildBrandedEmailHtml({
@@ -615,9 +648,12 @@ export async function readOrgContactAsCaller(
   return (await readOrgRecipients(orgId, client, "caller", {}))?.recipients[0] ?? null
 }
 
-/** How a recipient is greeted. Never blank, and never their address. */
+/**
+ * How a recipient is greeted: the person first. A colleague's own profile can carry the name of another
+ * company, so that name is used only when the person has none. Never blank, and never their address.
+ */
 export function orgRecipientName(recipient: OrgRecipient): string {
-  return recipient.company_name?.trim() || recipient.full_name?.trim() || "there"
+  return recipient.full_name?.trim() || recipient.company_name?.trim() || "there"
 }
 
 /**

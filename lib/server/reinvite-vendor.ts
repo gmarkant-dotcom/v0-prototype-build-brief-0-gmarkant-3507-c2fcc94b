@@ -13,6 +13,7 @@ import { orgIdFromColumn } from "@/lib/entitlements"
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from "@/lib/email"
 import { recordMilestone } from "@/lib/milestone-events"
 import { notifyPartnershipInvitation } from "@/lib/notifications"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export type ReinviteFrom = "terminated" | "removed"
 
@@ -64,7 +65,7 @@ export async function reinviteVendor(
     .select("company_name, full_name")
     .eq("id", userId)
     .single()
-  const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || "A lead agency"
+  const agencyName = await companyNameOf(supabase, reactivated.lead_org_id, "A lead agency", agencyProfile)
 
   if (vendorOrgId) {
     await notifyPartnershipInvitation(supabase, vendorOrgId, agencyName, partnershipId)

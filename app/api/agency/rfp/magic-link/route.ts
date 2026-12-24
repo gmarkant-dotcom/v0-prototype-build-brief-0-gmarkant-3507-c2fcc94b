@@ -35,6 +35,7 @@ import {
   missingColumnName,
   setLinkColumn,
 } from "@/lib/server/rfp-record"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = "force-dynamic"
 
@@ -549,8 +550,7 @@ export async function POST(request: NextRequest) {
         })) && recordLinksOk
     }
 
-    const agencyName =
-      auth.profile?.company_name?.trim() || auth.profile?.full_name?.trim() || auth.profile?.display_name?.trim() || "A lead agency"
+    const agencyName = await companyNameOf(service, writeOrgId, "A lead agency", auth.profile)
     // STEP C (leak #8): the email carries the client name only when this RFP shows it (D3), and a
     // budget only when this line's budget is released (D2) - the released figure, not the
     // project's whole budget range.
@@ -837,8 +837,7 @@ async function resendInvitation(ctx: {
 
   // The client name only as the token releases it (D3). No budget: the token carries no released
   // figure, and a resend does not read the record, so the vendor is told less, never more (D2).
-  const agencyName =
-    ctx.profile?.company_name?.trim() || ctx.profile?.full_name?.trim() || ctx.profile?.display_name?.trim() || "A lead agency"
+  const agencyName = await companyNameOf(service, tokenRow.org_id, "A lead agency", ctx.profile)
   const clientNameReleased = tokenRow.client_name_released?.trim() || null
   const scopeItemName = tokenRow.scope_item_name?.trim() || null
   const scopeSummary = [

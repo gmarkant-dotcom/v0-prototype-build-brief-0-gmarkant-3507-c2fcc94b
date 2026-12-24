@@ -6,6 +6,7 @@ import { agencyGateResponse } from '@/lib/api-auth'
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecipients, siteBaseUrl } from '@/lib/email'
+import { companyNameOf } from "@/lib/server/company-name"
 
 /** Partner marks NDA or SOW as signed (or lead agency updates status). */
 export async function PATCH(
@@ -114,8 +115,12 @@ export async function PATCH(
 
     // The other COMPANY's id, not a person's.
     const counterpartOrgId = isPartner ? projectRow?.org_id || null : partnership?.vendor_org_id || null
-    const partyName =
-      profile?.company_name?.trim() || profile?.full_name?.trim() || profile?.email?.trim() || 'A teammate'
+    const partyName = await companyNameOf(
+      supabase,
+      isPartner ? partnership?.vendor_org_id : projectRow?.org_id,
+      isPartner ? 'Your vendor' : 'Your lead agency',
+      profile
+    )
     const projectName = projectRow?.name?.trim() || 'Project'
     try {
       if (counterpartOrgId) {

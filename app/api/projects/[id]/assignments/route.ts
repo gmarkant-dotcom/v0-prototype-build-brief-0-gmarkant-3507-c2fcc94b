@@ -26,6 +26,7 @@ import {
 import { dbRefusalResponse } from '@/lib/server/db-refusal'
 import { readVendorProjects } from '@/lib/server/vendor-projects'
 import { statusAfterAward } from '@/lib/project-status'
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = 'force-dynamic'
 
@@ -206,7 +207,7 @@ export async function POST(
       .eq('id', user.id)
       .single()
 
-    const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency'
+    const agencyName = await companyNameOf(supabase, partnership.lead_org_id, 'Lead agency', agencyProfile)
     const projectName = project.name || 'Project'
 
     await notifyProjectAssignment(
@@ -352,7 +353,7 @@ export async function PATCH(
         .eq('id', user.id)
         .single()
 
-      const partnerName = partnerProfile?.company_name || partnerProfile?.full_name || 'Vendor'
+      const partnerName = await companyNameOf(supabase, assignment.partnership.vendor_org_id, 'Vendor', partnerProfile)
       // 126: the vendor-safe read answers only for awarded work, so an invited vendor usually gets no
       // name here. The reader is the agency that owns the project, hence "your project".
       const { data: vendorProjects } = await readVendorProjects(supabase, callerOrgIds, [projectId])
@@ -448,7 +449,7 @@ export async function PATCH(
           .eq('id', user.id)
           .single()
 
-        const agencyName = agencyProfile?.company_name || agencyProfile?.full_name || 'Lead agency'
+        const agencyName = await companyNameOf(supabase, assignment.partnership.lead_org_id, 'Lead agency', agencyProfile)
         const projectTitle = project?.name || 'Project'
 
         await notifyProjectAwarded(

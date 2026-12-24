@@ -14,6 +14,7 @@ import { buildBrandedEmailHtml, resolveOrgNotificationRecipients, sendToOrgRecip
 import { createOrgNotification } from "@/lib/notifications"
 import { recordMilestone } from "@/lib/milestone-events"
 import { normalizeMeetingUrlForHref } from "@/lib/utils"
+import { companyNameOf } from "@/lib/server/company-name"
 import { withdrawSecondClick } from "@/lib/server/one-click"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
 export const dynamic = "force-dynamic"
@@ -426,7 +427,7 @@ export async function POST(
       })
     }
 
-    const agencyName = profile?.company_name || profile?.full_name || "Your lead agency"
+    const agencyName = await companyNameOf(supabase, partnership.lead_org_id, "Your lead agency", profile)
     const projectTitle = project.name || "Project"
     const packageSubject = projectTitle
       ? `Your onboarding documents are ready - ${projectTitle}`

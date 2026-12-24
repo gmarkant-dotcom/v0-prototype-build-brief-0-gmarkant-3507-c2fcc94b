@@ -19,6 +19,7 @@ import { isRfpClosureStatus } from "@/lib/rfp-closure"
 import { resolveVendorBidStatus, type VendorRequestedStatus } from "@/lib/vendor-bid-status"
 import { bidAttachmentProblem } from "@/lib/server/bid-attachments"
 import { dbRefusalResponse } from "@/lib/server/db-refusal"
+import { companyNameOf } from "@/lib/server/company-name"
 
 export const dynamic = "force-dynamic"
 
@@ -321,11 +322,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           ? parsedTermsDisclosure
           : null
 
-    const partner_display_name =
-      profile.company_name?.trim() ||
-      profile.full_name?.trim() ||
-      profile.email?.trim() ||
-      "Vendor"
+    const partner_display_name = await companyNameOf(supabase, writeOrgId, profile.email?.trim() || "Vendor", profile)
 
     const row = {
       proposal_text,

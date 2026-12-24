@@ -36,6 +36,7 @@ import {
   missingColumnName,
   type RfpRecordLineInput,
 } from "@/lib/server/rfp-record"
+import { companyNameOf } from "@/lib/server/company-name"
 
 const RECORD_SITE = "POST /api/agency/broadcast-rfp"
 
@@ -210,8 +211,7 @@ export async function POST(request: NextRequest) {
       verifiedProject = projectRow as { id: string; client_name: string | null }
     }
 
-    const agencyDisplay =
-      profile?.company_name?.trim() || profile?.full_name?.trim() || "Lead agency"
+    const agencyDisplay = await companyNameOf(supabase, writeOrgId, "Lead agency", profile)
     const baseUrl = siteBaseUrl()
 
     // STEP C (leak #8): what a vendor may hold of this RFP. Every inbox row below is built through

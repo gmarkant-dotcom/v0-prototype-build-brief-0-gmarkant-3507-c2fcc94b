@@ -12,6 +12,7 @@ import { agencyGateResponse } from '@/lib/api-auth'
 import { buildBrandedEmailHtml, sendTransactionalEmail, siteBaseUrl } from '@/lib/email'
 import { createOrgNotification } from '@/lib/notifications'
 import { recordMilestone } from '@/lib/milestone-events'
+import { companyNameOf } from '@/lib/server/company-name'
 
 export async function POST(
   request: NextRequest,
@@ -122,8 +123,7 @@ export async function POST(
       )
     }
 
-    const agencyName =
-      profile?.company_name || profile?.full_name || 'Your lead agency'
+    const agencyName = await companyNameOf(supabase, writeOrgId, 'Your lead agency', profile)
 
     const { data: deployment, error: depErr } = await supabase
       .from('onboarding_deployments')
@@ -188,11 +188,7 @@ export async function POST(
     if (customMessage && String(customMessage).trim()) {
       deployBody += `\n\nMessage from ${agencyName}:\n${String(customMessage).trim()}`
     }
-    // 079-EMBED. The company name leads, then the contact's name, then the address.
-    // orgGreetingName() puts the person first; here the package is addressed to the
-    // company, which is the pre-079 ordering at this site and is preserved deliberately.
-    const partnerRecipientName =
-      vendorContact.orgName ?? vendorContact.contactFullName ?? vendorContact.contactEmail ?? "there"
+    const partnerRecipientName = vendorContact.contactFullName ?? vendorContact.orgName ?? "there"
     await sendTransactionalEmail({
       to: vendorContact.contactEmail,
       subject: `Your onboarding package is ready - ${projectTitle}`,

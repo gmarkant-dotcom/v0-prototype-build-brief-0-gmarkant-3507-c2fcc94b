@@ -100,7 +100,7 @@ function serviceClient(cfg: ScenarioConfig): SupabaseClient {
 
 class StopRun extends Error {}
 
-type Captured = { subject: string | null; html?: string | null; recipients: { field: string; address: string; decision: string }[]; decision?: string }
+type Captured = { subject: string | null; html?: string | null; text?: string | null; reply_to?: unknown; recipients: { field: string; address: string; decision: string }[]; decision?: string }
 
 function readCaptured(dir: string | null, runId: string): Captured[] | null {
   if (!dir) return null
