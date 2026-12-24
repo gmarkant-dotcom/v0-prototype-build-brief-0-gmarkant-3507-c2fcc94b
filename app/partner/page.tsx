@@ -954,7 +954,7 @@ export default function PartnerDashboardPage() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display font-bold text-lg text-vendor-foreground">Upcoming payments</h2>
             <Link href="/partner/payments" className="font-mono text-xs text-vendor-foreground hover:underline">
-              Payment Settings →
+              View all payments →
             </Link>
           </div>
           {!isDemo && paymentsLoading ? (

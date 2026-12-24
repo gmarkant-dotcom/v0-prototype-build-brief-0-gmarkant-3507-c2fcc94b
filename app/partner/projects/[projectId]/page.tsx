@@ -307,7 +307,7 @@ function PartnerActiveEngagementInner() {
 
   return (
     <PartnerLayout>
-      <div className="p-8 max-w-3xl mx-auto space-y-6">
+      <div className="sm:p-8 max-w-3xl mx-auto space-y-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <Link

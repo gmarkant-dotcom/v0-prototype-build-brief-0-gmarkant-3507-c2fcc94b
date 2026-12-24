@@ -63,14 +63,14 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { number: "01", title: "Open RFPs", href: "/partner/rfps", tooltip: "Requests for proposal (RFPs) that agencies sent you, and the bid form for each" },
       { number: "02", title: "My Bids", href: "/partner/bids", tooltip: "Bids you have submitted, and the history of every outcome including awarded and declined" },
       { number: "03", title: "Onboarding", href: "/partner/onboarding", tooltip: "Kickoff packages and documents from your lead agencies" },
-      { number: "04", title: "Delivery & Projects", href: "/partner/projects", tooltip: "The jobs you won, their progress and their payments" },
+      { number: "04", title: "Delivery & Projects", href: "/partner/projects", tooltip: "The jobs you won, and their progress" },
     ],
   },
   {
     label: "Resources",
     items: [
       { icon: "◎", title: "Legal & Compliance", href: "/partner/legal", tooltip: "Business designations, insurance coverage, and legal entity information" },
-      { icon: "$", title: "Payments", href: "/partner/payments", tooltip: "Open a project to see its payments and confirm what you received" },
+      { icon: "$", title: "Invoices & Payments", href: "/partner/payments", tooltip: "Send an invoice, see where each one stands, and confirm the payments you received" },
       { icon: "?", title: "FAQ", href: "/faq", tooltip: "Help and guidance for using the platform" },
     ],
   },

@@ -92,7 +92,7 @@ function ProjectBudget() {
           <WaitingInvoicesBanner projectId={projectId} onReview={() => setTab("documents")} />
 
           <Tabs value={tab} onValueChange={setTab} className="gap-6">
-            <TabsList className="bg-white/5 border border-border rounded-full h-10 p-1">
+            <TabsList className="bg-white/5 border border-border rounded-full h-10 p-1 max-w-full justify-start overflow-x-auto">
               <TabsTrigger value="budget" className={tabTrigger}>
                 Budget
               </TabsTrigger>

@@ -8,17 +8,16 @@ import { cn } from "@/lib/utils"
 import { sayError } from "@/lib/say-error"
 import { createClient } from "@/lib/supabase/client"
 import { compositeScoreColorClass } from "@/lib/bid-scoring"
-import { isMilestoneOverdue, isMilestonePaid, isMilestoneSettled } from "@/lib/partner-payments"
-import { vendorReceiptNote } from "@/lib/payment-receipt"
 import {
   Search, Filter, ChevronDown, ChevronRight, Building2,
-  X, Loader2, CheckCircle, AlertTriangle, DollarSign, Clock, Award,
+  X, Loader2, CheckCircle, Award,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { relationshipNotice, relationshipTag } from "@/lib/relationship-copy"
 import { VendorInvoicesPanel } from "@/components/invoices/vendor-invoices-panel"
+import { PaymentSchedule } from "@/components/payments/payment-schedule"
 import { VendorStatusPill, VendorWorkStatus } from "@/components/vendor-work-status"
 import { isAgencyOverrideNote, statusNoteText, type VendorWorkUpdate } from "@/lib/latest-status-update"
 
@@ -72,23 +71,6 @@ type PartnerDeliveryReview = {
   overall_satisfaction: number | null
 }
 
-type MilestoneRow = {
-  id: string
-  title: string
-  amount: number
-  currency: string
-  due_date: string
-  status: string
-  /** The agency's date. */
-  paid_at: string | null
-  /** The vendor's own confirmation (migration 128). */
-  receipt_confirmed_at: string | null
-  notes: string | null
-  partnership_id: string | null
-  project_id: string
-  scope_item_name?: string | null
-}
-
 type RateInfo = {
   hourly_rate: string
   project_minimum: string
@@ -121,11 +103,6 @@ const BUDGET_LABEL: Record<string,string> = {
   on_budget:"On Budget", over_budget:"Over Budget",
   incremental_needed:"Incremental Budget Needed", scope_creep:"Scope Creep Identified",
 }
-/** The agency's own statuses, the only three payment_milestones allows. */
-const MILESTONE_LABEL: Record<string,string> = {
-  pending:"Pending", invoiced:"Invoiced", paid:"Marked paid by agency",
-}
-
 /** Dark green on pale green, as in components/vendor-work-status.tsx: text-success is too faint on this light page. */
 const GOOD_BADGE = "bg-green-100 text-green-900 border-green-300"
 
@@ -321,7 +298,6 @@ function StatusTab({ project }: { project: PartnerProject }) {
 
 function CashFlowTab({ project }: { project: PartnerProject }) {
   const [rateInfo, setRateInfo] = useState<RateInfo|null>(null)
-  const [milestones, setMilestones] = useState<MilestoneRow[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingRequest, setPendingRequest] = useState<{proposed_rate:string;proposed_terms:string;notes:string}|null>(null)
   const [requestForm, setRequestForm] = useState(false)
@@ -329,30 +305,16 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
   const [reqTerms, setReqTerms] = useState("")
   const [reqNotes, setReqNotes] = useState("")
   const [reqSaving, setReqSaving] = useState(false)
-  const [confirmingMilestone, setConfirmingMilestone] = useState<string|null>(null)
-  const [receiptsAvailable, setReceiptsAvailable] = useState(false)
-  const [receiptError, setReceiptError] = useState<{ id: string; text: string }|null>(null)
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       setLoading(true)
       try {
-        const [rateRes, milRes] = await Promise.all([
-          fetch(`/api/partner/rate-info?partnershipId=${encodeURIComponent(project.partnership_id)}`, { credentials: "same-origin" }),
-          fetch("/api/partner/payments", { credentials: "same-origin" }),
-        ])
-        if (!cancelled) {
-          if (rateRes.ok) {
-            const d = await rateRes.json().catch(()=>({}))
-            setRateInfo(d?.rate_info || null)
-          }
-          if (milRes.ok) {
-            const d = await milRes.json().catch(()=>({}))
-            const all: MilestoneRow[] = d?.milestones || []
-            setMilestones(all.filter(m => m.project_id === project.project_id))
-            setReceiptsAvailable(d?.receipts_available === true)
-          }
+        const rateRes = await fetch(`/api/partner/rate-info?partnershipId=${encodeURIComponent(project.partnership_id)}`, { credentials: "same-origin" })
+        if (!cancelled && rateRes.ok) {
+          const d = await rateRes.json().catch(()=>({}))
+          setRateInfo(d?.rate_info || null)
         }
         // Check for pending payment_terms_requests
         const supabase = createClient()
@@ -370,7 +332,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
       finally { if (!cancelled) setLoading(false) }
     })()
     return () => { cancelled = true }
-  }, [project.partnership_id, project.project_id])
+  }, [project.partnership_id])
 
   const handleRequestSubmit = useCallback(async () => {
     setReqSaving(true)
@@ -387,24 +349,6 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
     } catch {}
     finally { setReqSaving(false) }
   }, [project.partnership_id, reqRate, reqTerms, reqNotes])
-
-  /** Saves the vendor's own word, never the agency's record. The screen shows what the server stored. */
-  const handleReceipt = useCallback(async (milestoneId: string, received: boolean) => {
-    setConfirmingMilestone(milestoneId)
-    setReceiptError(null)
-    try {
-      const res = await fetch(`/api/partner/payments/${encodeURIComponent(milestoneId)}/receipt`, {
-        method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ received }),
-      })
-      const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d?.error || "That was not saved. Please try again.")
-      setMilestones(prev => prev.map(m => m.id === milestoneId ? { ...m, receipt_confirmed_at: d.receipt_confirmed_at ?? null } : m))
-    } catch (e) {
-      setReceiptError({ id: milestoneId, text: sayError(e, "That was not saved. Please try again.") })
-    } finally { setConfirmingMilestone(null) }
-  }, [])
 
   if (loading) return <div className="flex items-center gap-2 text-vendor-muted p-6"><Loader2 className="w-5 h-5 animate-spin" /><span className="font-mono text-sm">Loading…</span></div>
 
@@ -457,52 +401,7 @@ function CashFlowTab({ project }: { project: PartnerProject }) {
         )}
       </section>
 
-      {/* Milestones */}
-      <section className="space-y-3">
-        <h3 className="font-display font-bold text-base text-vendor-foreground">Payment schedule</h3>
-        {milestones.length === 0 ? (
-          <p className="text-sm text-vendor-muted">No payment milestones scheduled yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {milestones.map(m => {
-              const isPaid = isMilestonePaid(m.status)
-              const overdue = isMilestoneOverdue(m)
-              const settled = isMilestoneSettled(m)
-              const receiptNote = receiptsAvailable ? vendorReceiptNote(m.status, m.receipt_confirmed_at) : null
-              return (
-                <div key={m.id} className={cn("rounded-lg border p-3 space-y-1.5", settled ? "border-success/30 bg-success/15" : overdue ? "border-destructive/30 bg-destructive/15" : "border-vendor-border bg-vendor-surface")}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="font-display font-bold text-sm text-vendor-foreground">{m.title}</div>
-                      <div className="flex items-center gap-2 mt-0.5 font-mono text-2xs text-vendor-muted flex-wrap">
-                        <span className="flex items-center gap-1"><DollarSign className="w-3 h-3" />{m.currency} {m.amount.toLocaleString("en-US")}</span>
-                        <span className={cn("flex items-center gap-1", overdue && "text-destructive")}><Clock className="w-3 h-3" />Due {fmtDate(m.due_date)}</span>
-                        <span className={cn("px-1.5 py-0.5 rounded font-mono text-2xs uppercase", isPaid ? GOOD_BADGE : overdue ? "bg-destructive/15 text-destructive" : "bg-gray-100 text-vendor-muted-strong")}>
-                          {overdue ? "Overdue" : MILESTONE_LABEL[m.status]||m.status}
-                        </span>
-                      </div>
-                      {m.notes && <p className="text-xs text-vendor-muted mt-1 italic">{m.notes}</p>}
-                      {m.paid_at && <p className="font-mono text-2xs text-green-900 mt-1">Marked paid by the agency {fmtDate(m.paid_at)}</p>}
-                      {m.receipt_confirmed_at && <p className="font-mono text-2xs text-green-900 mt-1">You confirmed receipt {fmtDate(m.receipt_confirmed_at)}</p>}
-                      {receiptNote && <p className="text-xs text-vendor-muted-strong mt-1">{receiptNote}</p>}
-                      {receiptError?.id === m.id && <p role="alert" className="text-xs text-red-600 mt-1">{receiptError.text}</p>}
-                    </div>
-                    {receiptsAvailable && (
-                      <Button size="sm" variant="vendor-outline"
-                        className="h-7 shrink-0"
-                        disabled={confirmingMilestone === m.id}
-                        onClick={() => handleReceipt(m.id, !m.receipt_confirmed_at)}>
-                        {confirmingMilestone === m.id ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : m.receipt_confirmed_at ? null : <CheckCircle className="w-3 h-3 mr-1" />}
-                        {m.receipt_confirmed_at ? "Take back" : "Confirm receipt"}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+      <PaymentSchedule projectId={project.project_id} />
 
       <VendorInvoicesPanel projectId={project.project_id} />
     </div>
@@ -811,7 +710,7 @@ export default function PartnerProjectsPage() {
               inside its project group. Filtering here would also be ARITHMETIC on a
               vendor-facing surface, which this change deliberately does not take. No query,
               no count and no row set changed; this is copy only. */}
-          <p className="text-vendor-muted-strong mt-1">The jobs you won: report progress, and open one to see its payments</p>
+          <p className="text-vendor-muted-strong mt-1">The jobs you won: report progress, and open one to see its invoices and payments</p>
         </div>
 
         <VendorInvoicesPanel className="bg-vendor-surface rounded-xl border border-vendor-border p-5" />
@@ -847,7 +746,7 @@ export default function PartnerProjectsPage() {
                 live or finished, not when they have none that are active. Now it says the
                 same thing the heading says. */}
             <div className="font-display font-bold text-xl text-vendor-foreground mb-2">{search ? "No results" : "No projects yet"}</div>
-            <p className="text-vendor-muted-strong">{search ? "Try a different search." : "Jobs you win appear here. This is where you report progress and see and confirm your payments."}</p>
+            <p className="text-vendor-muted-strong">{search ? "Try a different search." : "Jobs you win appear here. This is where you report progress and send your invoices."}</p>
             {!search && (
               <Button asChild variant="vendor-outline" className="mt-5">
                 <Link href="/partner/bids">See your bids</Link>
