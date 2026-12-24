@@ -184,7 +184,11 @@ test("an award made in the browser reaches vendor 1", async ({ browser }) => {
   await agency.context.close()
 
   const v1 = await asRole(browser, "vendor1")
+  // Decided, so it has left the open requests, which say where it went; the bid is in the history, as won.
   await v1.page.goto("/partner/rfps")
-  await expect(v1.page.getByText("Awarded").first()).toBeVisible({ timeout: 30_000 })
+  await v1.page.getByRole("link", { name: "See your bids" }).click({ timeout: 30_000 })
+  await expect(v1.page).toHaveURL(/\/partner\/bids\?tab=history/)
+  await expect(v1.page.getByText("Awarded", { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(v1.page.getByText(f.scopeName).first()).toBeVisible()
   await v1.context.close()
 })

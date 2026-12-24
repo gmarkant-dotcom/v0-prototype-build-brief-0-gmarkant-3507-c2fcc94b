@@ -126,8 +126,9 @@ sign-up, invitations, bids or emails.
 
 ## The browser pass
 
-Nine Playwright tests for what only a browser proves: both portals load, the main navigation of
-each has no console errors or 5xx responses, the client name tag, and an award clicked in the
+Ten Playwright tests for what only a browser proves: both portals load, the main navigation of
+each has no console errors or 5xx responses, a narrow window, cancelling a project, the guest-link form, a new
+vendor profile, the client name tag, and an award clicked in the
 browser reaching vendor 1. Each role signs in once and the session is reused.
 
 ```bash
