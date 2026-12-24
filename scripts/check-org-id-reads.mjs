@@ -399,7 +399,7 @@ const KNOWN_OPEN_MIRROR = [
   },
   {
     file: "app/api/partner/projects/[projectId]/active-engagement/route.ts",
-    count: 2,
+    count: 1,
     tiers: "PARAM",
     why:
       "partnerId and agencyId locals derived from partnership rows. Needs a read of each to separate the two cases.",

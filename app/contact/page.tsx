@@ -26,16 +26,18 @@ const PORTALS: Record<string, { side: string; back: string }> = {
 /** Who is signed in, read as themselves, so that the form need not ask. Nobody signed in: null. */
 async function whoIsAsking(): Promise<{ name: string; email: string; company: string } | null> {
   const supabase = createClient()
-  const { data } = await supabase.auth.getUser()
-  if (!data.user) return null
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return null
   const [{ data: profile }, { data: members }] = await Promise.all([
-    supabase.from("profiles").select("full_name, company_name, active_org_id").eq("id", data.user.id).maybeSingle(),
-    supabase.from("org_members").select("org_id").eq("user_id", data.user.id),
+    supabase.from("profiles").select("full_name, company_name, active_org_id").eq("id", user.id).maybeSingle(),
+    supabase.from("org_members").select("org_id").eq("user_id", user.id),
   ])
   const ids = (members ?? []).map((m) => m.org_id as string)
   const acting = ids.find((id) => id === profile?.active_org_id) ?? (ids.length === 1 ? ids[0] : null)
   const { data: company } = acting ? await supabase.from("organizations").select("name").eq("id", acting).maybeSingle() : { data: null }
-  return { name: profile?.full_name ?? "", email: data.user.email ?? "", company: company?.name ?? profile?.company_name ?? "" }
+  return { name: profile?.full_name ?? "", email: user.email ?? "", company: company?.name ?? profile?.company_name ?? "" }
 }
 
 function ContactFormContent() {
