@@ -125,10 +125,35 @@ test("vendor navigation has no console errors and no 5xx", async ({ browser }) =
   await sweep(browser, "vendor1", VENDOR_NAV, /^\/partner/)
 })
 
+test("the guest-link form knows the project already, and keeps what was typed", async ({ browser }) => {
+  const { context, page } = await asRole(browser, "agencyAdmin")
+  await page.addInitScript((id) => window.localStorage.setItem("selectedProjectId", id as string), ids.projectA)
+  await page.goto("/agency/magic-rfp")
+  const name = page.getByRole("textbox", { name: "Project name" })
+  await expect(name).toHaveValue(f.projectA, { timeout: 30_000 })
+  await expect(page.getByRole("textbox", { name: "Client name" })).toHaveValue(f.clientA)
+  // The project's description is the agency's own and is not put into a vendor's request unasked.
+  expect(await page.content()).not.toContain(f.overview)
+  await name.fill("Typed by hand")
+  await page.waitForTimeout(500)
+  await expect(name).toHaveValue("Typed by hand")
+  await context.close()
+})
+
+test("a new vendor profile starts empty and says who reads the notes for one agency", async ({ browser }) => {
+  const { context, page } = await asRole(browser, "vendor2")
+  await page.goto("/partner/profile")
+  await expect(page.getByRole("combobox", { name: "Primary Discipline" })).toHaveValue("", { timeout: 30_000 })
+  await expect(page.getByRole("combobox", { name: "Team Size" })).toHaveValue("")
+  await expect(page.getByRole("combobox", { name: "Company Type" })).toHaveValue("")
+  await expect(page.getByText("Ligament does not show them to any agency", { exact: false })).toBeVisible()
+  await context.close()
+})
+
 test("the client name tag shows the agency a hidden client, and vendors never see the name", async ({ browser }) => {
   const agency = await asRole(browser, "agencyAdmin")
   await agency.page.goto("/agency/bids")
-  const tag = agency.page.getByRole("button", { name: /Client hidden to vendors/ }).first()
+  const tag = agency.page.getByRole("button", { name: /Client name hidden from vendors/ }).first()
   await expect(tag).toBeVisible({ timeout: 30_000 })
   await expect(tag).toHaveAttribute("title", `Client: ${f.clientA}`)
   await agency.context.close()

@@ -650,7 +650,7 @@ export default function PartnerProfilePage() {
       setTimeout(() => setContextSaved(false), 2000)
     } catch (error) {
       console.error("[partner/profile] partnership context save failure", error)
-      setMessage(sayError(error, "Failed to save partnership context."))
+      setMessage(sayError(error, "Failed to save your notes."))
     } finally {
       setContextSaving(false)
     }
@@ -992,9 +992,10 @@ export default function PartnerProfilePage() {
         <div className="bg-vendor-surface rounded-xl border border-vendor-border p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-6">
             <div>
-              <h2 className="font-display font-bold text-lg text-vendor-foreground">Partnership context</h2>
+              <h2 className="font-display font-bold text-lg text-vendor-foreground">Notes for each agency</h2>
               <p className="text-sm text-vendor-muted-strong mt-1">
-                Tailor your profile details for each active lead agency partnership.
+                Keep the bio, links and payment terms you would use with one agency. For now these are your
+                own notes: Ligament does not show them to any agency. Agencies read the company profile above.
               </p>
             </div>
             <Button
@@ -1006,21 +1007,21 @@ export default function PartnerProfilePage() {
                 contextSaved && "bg-success hover:bg-success text-accent-foreground"
               )}
             >
-              {contextSaving ? "Saving..." : contextSaved ? "Saved ✓" : "Save Context"}
+              {contextSaving ? "Saving..." : contextSaved ? "Saved ✓" : "Save notes"}
             </Button>
           </div>
 
           {activePartnershipOptions.length === 0 ? (
             <div className="rounded-lg border border-dashed border-vendor-border p-4 text-sm text-vendor-muted">
-              No active partnerships found.
+              Once you work with an agency on Ligament, you can keep notes for it here.
             </div>
           ) : (
             <div className="space-y-6">
               <div>
                 <label className="block font-mono text-2xs text-vendor-muted uppercase tracking-wider mb-2">
-                  Partnership
+                  Agency
                 </label>
-                <select aria-label="Partnership"
+                <select aria-label="Agency"
                   value={selectedPartnershipId}
                   onChange={(e) => {
                     setContextSaved(false)
@@ -1044,7 +1045,7 @@ export default function PartnerProfilePage() {
                   value={selectedPartnershipContext.bio}
                   onChange={(e) => updateSelectedPartnershipContext({ bio: e.target.value })}
                   className="min-h-[120px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
-                  placeholder="Describe how you'd like to present yourself for this specific partnership."
+                  placeholder="How you would describe your company to this agency."
                 />
               </div>
 
@@ -1056,7 +1057,7 @@ export default function PartnerProfilePage() {
                   <Input aria-label="Reel URL"
                     value={selectedPartnershipContext.reel_url}
                     onChange={(e) => updateSelectedPartnershipContext({ reel_url: e.target.value })}
-                    placeholder="https://vimeo.com/partnership-specific-reel"
+                    placeholder="https://vimeo.com/your-reel"
                     className="border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
                   />
                 </div>
@@ -1085,7 +1086,7 @@ export default function PartnerProfilePage() {
                   value={selectedPartnershipContext.credentials_notes}
                   onChange={(e) => updateSelectedPartnershipContext({ credentials_notes: e.target.value })}
                   className="min-h-[100px] border-vendor-border text-vendor-foreground placeholder:text-vendor-muted"
-                  placeholder="Plain-text credentials notes for this partnership."
+                  placeholder="The work you would point this agency to."
                 />
               </div>
 

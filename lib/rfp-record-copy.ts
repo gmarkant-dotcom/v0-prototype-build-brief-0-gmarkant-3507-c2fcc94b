@@ -25,10 +25,10 @@ export const SHOW_CLIENT_TO_VENDORS_EXISTING_HINT = RFP_VENDOR_COPY_SCRUBBED
 
 export const SHOW_CLIENT_TO_VENDORS_NOT_ENABLED = "This setting cannot be changed yet. Nothing was changed."
 
-export const RELEASE_BUDGET_LABEL ="Release budget to this line's vendors"
+export const RELEASE_BUDGET_LABEL = "Show this part's budget to its vendors"
 
 export const RELEASE_BUDGET_HINT = RFP_VENDOR_COPY_SCRUBBED
-  ? "Hidden by default. When on, vendors on this line see its budget and nothing else of yours."
+  ? "Off: they do not see any budget. On: the vendors you send this part to see its budget, and none of your other figures."
   : "Hidden by default and saved on your RFP record. Vendors still see budgets in this release; this choice takes effect for vendors in the next release."
 
 /** Lightning: "release budget" is on and the budget box is empty. The send releases nothing. */

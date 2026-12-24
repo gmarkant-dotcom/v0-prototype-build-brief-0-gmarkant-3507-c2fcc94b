@@ -1272,7 +1272,7 @@ function MagicRfpContent() {
             </GlassCard>
 
             {/* OV-A: warn at send, never block. A Lightning brief is its one line's own text, so
-                figures in it are flagged only while "Release budget" is off. The project name is
+                figures in it are flagged only while the budget is not shown to vendors. The project name is
                 warned about but edited on the project, so it is not offered for a rewrite here.
                 G4: the budget categories and requirements set on this page are shared text. */}
             <VendorTextWarnings

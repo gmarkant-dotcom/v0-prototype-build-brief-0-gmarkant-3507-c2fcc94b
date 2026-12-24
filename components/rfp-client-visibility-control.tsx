@@ -61,10 +61,10 @@ export function ClientVisibilitySwitch({
       )}
     >
       {visible ? <Eye className="w-3 h-3" aria-hidden /> : <EyeOff className="w-3 h-3" aria-hidden />}
-      <span>{visible ? "Client visible" : "Client hidden"}</span>
+      <span>{visible ? "Client name shown to vendors" : "Client name hidden from vendors"}</span>
       {saving && <span className="normal-case tracking-normal text-foreground-muted">Saving...</span>}
       <span className="sr-only">
-        {hover}.{saving && savingTarget !== null ? ` Saving: client ${savingTarget ? "visible" : "hidden"} to vendors.` : ""}
+        {hover}.{saving && savingTarget !== null ? ` Saving: client name ${savingTarget ? "shown to" : "hidden from"} vendors.` : ""}
       </span>
     </button>
   )

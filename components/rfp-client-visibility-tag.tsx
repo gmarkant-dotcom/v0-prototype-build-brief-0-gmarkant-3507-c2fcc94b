@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils"
 /**
  * Owner ruling CV1 (2026-10-20): the client visibility decision is made where the brief is created
  * (the send step's switch, components/rfp-client-visibility-control.tsx). In Bid Management each brief
- * header shows this READ-ONLY status tag instead: "Client hidden" (muted) or "Client shown"
- * (highlighted), the client name on hover. Activating it (click, Enter or Space) opens a small menu
+ * header shows this READ-ONLY status tag instead: "Client name hidden from vendors" (muted)
+ * or "Client name shown to vendors" (highlighted), the client name on hover. Activating it (click, Enter or Space) opens a small menu
  * with exactly one action, one line naming who is affected, and Confirm and Cancel; Escape closes it.
  * Nothing changes until Confirm, which saves through the shared hook
  * (hooks/use-rfp-record-client-visibility.ts: one save at a time, the latest intent after an
@@ -52,7 +52,7 @@ export function RfpClientVisibilityTag({
   const show = !intended
   const name = clientName?.trim() || null
   const hover = name ? `Client: ${name}` : "No client name on this RFP"
-  const status = visible ? "Client shown" : "Client hidden"
+  const status = visible ? "Client name shown to vendors" : "Client name hidden from vendors"
 
   return (
     <span className={cn("inline-flex flex-col items-end gap-1", className)}>
@@ -60,7 +60,7 @@ export function RfpClientVisibilityTag({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`${status} to vendors. ${hover}.${saving ? " Saving." : ""} Change client visibility`}
+            aria-label={`${status}. ${hover}.${saving ? " Saving." : ""} Change client visibility`}
             aria-busy={saving || undefined}
             title={hover}
             // Inside a clickable header the tag must not also open or close the group.
